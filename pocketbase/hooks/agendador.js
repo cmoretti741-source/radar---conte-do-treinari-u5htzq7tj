@@ -3,23 +3,11 @@
 // Fuso: cronAdd avalia em UTC. Sao Paulo e UTC-3, entao 09:00 local = 12:00 UTC.
 // Cron "0 12 * * 1,3,5" = segunda, quarta, sexta as 12:00 UTC.
 //
-// O motor gasta credito de IA, entao a rota manual exige a chave do agendador.
+// O motor gasta credito de IA, entao exige a chave do agendador.
 // A publicacao continua manual: o agendador gera rascunho, nunca publica.
-
-function chamarMotor(clienteId, chave) {
-  // URL real do backend. 127.0.0.1 nao alcanca o proprio servico a partir do
-  // hook (timeout) — tem que ser o host publico interno.
-  const base = 'https://radar-conteudo-treinari-41232.shrd01.internal.goskip.dev'
-  const res = $http.send({
-    url: base + '/backend/v1/disparar',
-    method: 'POST',
-    timeout: 300,
-    headers: { 'Content-Type': 'application/json', 'X-Radar-Key': chave },
-    body: JSON.stringify({ cliente: clienteId, chave: chave }),
-  })
-  return res
-}
-
+//
+// Cada callback tem a sua propria copia da chamada: o JSVM do PocketBase
+// executa callback em outro pool de VM e nao enxerga funcao de topo.
 routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
   let chave = ''
   try {
@@ -43,7 +31,13 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
 
   let resultado = null
   try {
-    const res = chamarMotor(clienteId, chave)
+    const res = $http.send({
+      url: 'https://radar-conteudo-treinari-41232.shrd01.internal.goskip.dev/backend/v1/disparar',
+      method: 'POST',
+      timeout: 300,
+      headers: { 'Content-Type': 'application/json', 'X-Radar-Key': chave },
+      body: JSON.stringify({ cliente: clienteId, chave: chave }),
+    })
     if (res.statusCode === 200) {
       resultado = JSON.parse(new TextDecoder().decode(new Uint8Array(res.body)))
     } else {
@@ -68,12 +62,21 @@ cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
   try {
     clienteId = $app.findFirstRecordByFilter('clientes', "tipo = 'proprio'").id
   } catch (_) {
+    clienteId = ''
+  }
+  if (!chave || !clienteId) {
+    $app.logger().warn('radar: agendador sem chave ou sem cliente, nada a fazer')
     return
   }
-  if (!chave || !clienteId) return
 
   try {
-    const res = chamarMotor(clienteId, chave)
+    const res = $http.send({
+      url: 'https://radar-conteudo-treinari-41232.shrd01.internal.goskip.dev/backend/v1/disparar',
+      method: 'POST',
+      timeout: 300,
+      headers: { 'Content-Type': 'application/json', 'X-Radar-Key': chave },
+      body: JSON.stringify({ cliente: clienteId, chave: chave }),
+    })
     $app.logger().info('radar: disparo agendado', 'status', res.statusCode, 'cliente', clienteId)
   } catch (err) {
     $app.logger().error('radar: falha no disparo agendado', 'erro', String(err))
