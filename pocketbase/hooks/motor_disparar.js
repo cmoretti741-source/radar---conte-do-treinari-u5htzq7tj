@@ -136,21 +136,72 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // A raiz precisa comecar numa fronteira de palavra. Sem isto "aco" casa
   // dentro de "concentracao"/"ataque" e materia de politica entra como se
   // fosse do setor. Com a fronteira, "aco" casa "aco" e "acos", nao o resto.
-  function casarComRaiz(texto, palavra) {
-    const r = palavra.length > 5 ? palavra.slice(0, 5) : palavra
-    const re = new RegExp('\\b' + r)
-    return re.test(texto)
+  // Abreviacao nao e variacao de palavra: e sinonimo. Um termo "IA" tem que
+  // achar "inteligencia artificial" e vice-versa, senao o assunto some.
+  const ABREV = {
+    ia: ['inteligencia artificial', 'inteligenciaartificial'],
+    ti: ['tecnologia da informacao'],
+    pcp: ['planejamento e controle da producao'],
+    kpi: ['indicador', 'indicadores'],
+    sku: ['item', 'itens'],
+    mrp: ['planejamento de materiais'],
+    oee: ['eficiencia global dos equipamentos'],
+    lgpd: ['lei geral de protecao de dados'],
+    antt: ['agencia nacional de transportes terrestres'],
+  }
+
+  // Variacoes que NAO podem exigir digitar duas vezes: plural, e separador.
+  // "5 x 2" e "5x2" sao o mesmo assunto; "just-in-time" e "just in time" tambem.
+  function variantesDaPalavra(p) {
+    const v = [p]
+    if (p.length > 4 && p.slice(-3) === 'oes') v.push(p.slice(0, -3) + 'ao')
+    else if (p.length > 4 && p.slice(-2) === 'es') v.push(p.slice(0, -2))
+    else if (p.length > 3 && p.slice(-1) === 's') v.push(p.slice(0, -1))
+    const extra = ABREV[p]
+    if (extra) for (let i = 0; i < extra.length; i++) v.push(extra[i])
+    return v
+  }
+
+  function achaPalavra(texto, textoCompacto, palavra) {
+    const alvos = variantesDaPalavra(palavra)
+    for (let i = 0; i < alvos.length; i++) {
+      const v = alvos[i]
+      if (v.length <= 2) {
+        // Palavra de 1-2 letras: exige fronteira dos dois lados, senao "ia"
+        // casa dentro de "familia".
+        if (new RegExp('\\b' + v + '\\b').test(texto)) return true
+      } else if (new RegExp('\\b' + v.slice(0, 5)).test(texto)) {
+        return true
+      }
+    }
+    // Numero e sigla colada: "5x2" casa "5 x 2" e vice-versa.
+    if (/[0-9]/.test(palavra)) {
+      const cp = palavra.replace(/[^a-z0-9]/g, '')
+      if (cp && textoCompacto.indexOf(cp) >= 0) return true
+    }
+    return false
+  }
+
+  function compactar(s) {
+    return semAcento(s).replace(/[^a-z0-9]/g, '')
   }
 
   function casarTermo(titulo, resumo, listaTermos) {
     const t = semAcento(titulo)
     const r = semAcento(resumo)
+    const tc = compactar(titulo)
+    const rc = compactar(resumo)
 
     for (let i = 0; i < listaTermos.length; i++) {
+      // Antes exigia p.length > 2, e isso apagava justamente os termos que o
+      // dono usa de verdade: "IA", "5S", "5x2". Agora so palavra de ligacao sai.
       const partes = semAcento(listaTermos[i].nome)
         .split(/\s+/)
         .filter(function (p) {
-          return p.length > 2 && ['dos', 'das', 'com', 'para', 'por', 'uma'].indexOf(p) < 0
+          return (
+            p.length > 0 &&
+            ['dos', 'das', 'com', 'para', 'por', 'uma', 'de', 'do', 'da', 'e', 'em'].indexOf(p) < 0
+          )
         })
       if (partes.length === 0) continue
 
@@ -178,21 +229,22 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       let ancoras = 0
 
       for (let p = 0; p < partes.length; p++) {
-        const raizP = partes[p].length > 5 ? partes[p].slice(0, 5) : partes[p]
-        const noT = casarComRaiz(t, partes[p])
-        const noR = casarComRaiz(r, partes[p])
+        const raizP = p.length > 5 ? p.slice(0, 5) : p
+        const noT = achaPalavra(t, tc, p)
+        const noR = achaPalavra(r, rc, p)
         if (noT || noR) casadas++
         if (COMUNS.indexOf(raizP) >= 0) continue
         if (noT) ancoras++
       }
 
-      // Medido em 28/11 contra 336 itens de 8 fontes:
-      //   exigir 3 palavras do termo -> 0 resultados (o termo e assunto, nao frase)
-      //   exigir 2 + ancora rara     -> 3 resultados, 2 corretos
-      //   isso e o melhor equilibrio sem IA no filtro. O falso positivo que
-      //   escapa sai na tela de aprovacao, onde voce descarta em 1 clique.
-      if (ancoras === 0) continue
-      if (casadas < 2) continue
+      // Regra revisada em 28/11 (a anterior quebrava termo curto):
+      // - Termo de UMA palavra ("aço", "IA", "5x2"): basta casar. Antes exigia
+      //   duas e nenhum termo curto funcionava.
+      // - Termo de duas ou mais: exige 2 casadas e ao menos uma palavra forte
+      //   no titulo (ou o termo inteiro casado).
+      const exigido = partes.length === 1 ? 1 : 2
+      if (casadas < exigido) continue
+      if (partes.length > 1 && ancoras === 0 && casadas < partes.length) continue
 
       return listaTermos[i]
     }
