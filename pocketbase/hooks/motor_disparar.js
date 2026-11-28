@@ -199,7 +199,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RadarTreinari/1.0)' },
       })
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        texto = new TextDecoder().decode(res.body)
+        // res.body chega como array de bytes (nao ArrayBuffer): converter e
+        // obrigatorio. TextDecoder direto no array lanca TypeError.
+        texto = new TextDecoder().decode(new Uint8Array(res.body))
       } else {
         deu = false
       }
