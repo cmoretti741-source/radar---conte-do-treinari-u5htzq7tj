@@ -12,6 +12,23 @@
 // o handler em outro pool de VM, entao funcao declarada no topo do arquivo
 // existe na hora de registrar e nao existe na hora de rodar.
 routerAdd('POST', '/backend/v1/disparar', (e) => {
+  // O motor gasta credito de IA: nao pode ser publico. Aceita duas origens:
+  // usuario autenticado (a tela) ou a chave do agendador (o cron).
+  const cab = e.requestInfo().body || {}
+  let chaveCron = ''
+  try {
+    chaveCron = String($secrets.get('CRON_KEY') || '')
+  } catch (_) {
+    chaveCron = ''
+  }
+  const enviada = String(cab.chave || e.request.header.get('X-Radar-Key') || '')
+  const ehCron = chaveCron !== '' && enviada === chaveCron
+  const ehUsuario = e.auth && e.auth.id
+
+  if (!ehCron && !ehUsuario) {
+    return e.unauthorizedError('Precisa estar autenticado.')
+  }
+
   const body = e.requestInfo().body || {}
   const clienteId = String(body.cliente || '')
 
