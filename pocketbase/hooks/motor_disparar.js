@@ -296,6 +296,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       pilares: m.getString('pilares'),
       o_que_nao_dizer: m.getString('o_que_nao_dizer'),
       publico: m.getString('publico'),
+      visual_cena: m.getString('visual_cena'),
+      visual_estilo: m.getString('visual_estilo'),
+      visual_proporcao: m.getString('visual_proporcao'),
+      visual_cores: m.getString('visual_cores'),
     }
   }
 
@@ -414,13 +418,170 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     } catch (_) {}
   }
 
+  // Briefing do carrossel: como o Carlos monta (resposta do agente Conteudo,
+  // 28/11). Ele leva esse briefing ao Higgsfield, que gera SO A CENA de cada
+  // slide — o texto entra na diagramacao, porque IA de imagem escreve errado
+  // e deforma letra.
+  //
+  // Regras embutidas:
+  //  - 7 laminas por padrao (a capa sempre com resultado ou afirmacao forte).
+  //  - Nem toda lamina tem imagem: 1 a 3 imagens por carrossel, o resto e
+  //    tipografico. Sete imagens custam 7x e saem inconsistentes.
+  //  - Cena, nao conceito: "estoque parado" nao gera imagem; "pilhas de pecas
+  //    em pallets num corredor de galpao" gera.
+  //  - Nunca rosto gerado por IA. Se a lamina pede o Carlos, usa foto real.
+  function montarBriefing(noticia, varianteTexto, marca, rede) {
+    const cena = marca.visual_cena || 'fabrica_real'
+    const estilo = marca.visual_estilo || 'foto_real'
+    const proporcao = marca.visual_proporcao || '4:5'
+    const cores = marca.visual_cores || ''
+    const ehEu = varianteTexto.voz === 'eu'
+
+    // Template de cena que o agente Conteudo usa e que funciona.
+    function cena(tema, comPessoa) {
+      let base = String(tema)
+      if (estilo === 'foto_tratada_escura')
+        base += ' Luz industrial fria, contraste alto, tratamento escuro.'
+      else if (estilo === 'ilustracao_limpa')
+        base += ' Ilustracao vetorial limpa, sem textura, paleta reduzida.'
+      else
+        base += ' Luz industrial fria, sem sol direto. Parece registro real, nao peca publicitaria.'
+      base += ' Plano medio, profundidade de campo, camera na altura do olho.'
+      if (comPessoa && ehEu) base += ' FOTO REAL DO CARLOS a inserir — nao gerar pessoa por IA.'
+      else base += ' Sem pessoas, sem logo, sem texto.'
+      base +=
+        ' ' +
+        (proporcao === '4:5' ? '1080x1350' : proporcao === '1:1' ? '1080x1080' : '1080x1920') +
+        '.'
+      return base
+    }
+
+    function lamina(n, papel, texto, imagem, instrucao) {
+      return { n: n, papel: papel, texto: texto, imagem: imagem, instrucao: instrucao }
+    }
+
+    const titulo = noticia.titulo || ''
+    const fonte = noticia.fonte || ''
+    const resumo = String(noticia.resumo || '').substring(0, 400)
+
+    // 1 a 3 imagens conforme o que a marca aceita, no maximo 3.
+    const querImagem = cena !== 'tipografico'
+
+    const laminas = []
+    laminas.push(
+      lamina(
+        1,
+        'capa',
+        varianteTexto.gancho,
+        querImagem
+          ? cena(
+              'Cena industrial ampla que represente o assunto da noticia: ' +
+                titulo.substring(0, 90) +
+                '.',
+              false,
+            )
+          : 'fundo solido' +
+              (cores ? ' na cor ' + cores : '') +
+              ', numero ou frase grande centralizada',
+        'SO texto na diagramacao. A imagem nao leva texto. Capa reprovada se servisse a qualquer outro consultor do mesmo tema.',
+      ),
+    )
+    laminas.push(
+      lamina(
+        2,
+        'contexto',
+        'O fato: ' + titulo,
+        querImagem
+          ? cena(
+              'Detalhe de chao de fabrica ligado ao fato: ' + titulo.substring(0, 80) + '.',
+              false,
+            )
+          : 'fundo solido, texto grande, sem imagem',
+        'Uma ideia por lamina. Se precisar de "e" ou "mas", sao duas laminas.',
+      ),
+    )
+    laminas.push(
+      lamina(
+        3,
+        'leitura',
+        'O que isso significa para quem opera',
+        'tipografico: frase de impacto sobre fundo solido',
+        'Aqui entra a opiniao — e o que diferencia esta peca.',
+      ),
+    )
+    laminas.push(
+      lamina(
+        4,
+        'consequencia',
+        'O custo de ignorar',
+        querImagem
+          ? cena('Ativo industrial parado ou material acumulado em area de producao.', false)
+          : 'fundo solido, texto grande',
+        'Sem numero inventado. Se nao ha numero real, escreva sem numero.',
+      ),
+    )
+    laminas.push(
+      lamina(
+        5,
+        'virada',
+        'O que fazer diferente',
+        'tipografico: passo ou contramedida em texto grande',
+        'Acao concreta, nao conselho generico.',
+      ),
+    )
+    laminas.push(
+      lamina(
+        6,
+        'opiniao',
+        'Minha leitura como quem esta no chao de fabrica',
+        ehEu
+          ? cena('Ambiente industrial real, sem pessoas.', true)
+          : 'fundo solido com assinatura da marca',
+        ehEu
+          ? 'Se a lamina pede o Carlos, e FOTO REAL, nunca gerada por IA.'
+          : 'Voz "nos": assinatura Treinari.',
+      ),
+    )
+    laminas.push(
+      lamina(
+        7,
+        'cta',
+        'Falar no WhatsApp',
+        'tipografico: fundo solido com assinatura e contato',
+        'CTA leva a wa.me/5511939037460 com texto pre-preenchido. Nunca "link na bio".',
+      ),
+    )
+
+    return {
+      formato: 'carrossel',
+      proporcao: proporcao,
+      total_laminas: laminas.length,
+      imagens_a_gerar: laminas.filter(function (l) {
+        return l.imagem && l.imagem.indexOf('1080x') >= 0
+      }).length,
+      cor_base: cores,
+      fonte_noticia: { veiculo: fonte, titulo: titulo, resumo: resumo },
+      regras: [
+        'A IA de imagem gera SO a cena. O texto entra na diagramacao.',
+        'Nunca gerar rosto de pessoa por IA. Carlos, quando aparece, e foto real.',
+        'Uma ideia por lamina.',
+        'Nenhum numero que nao esteja na noticia.',
+        'Capa que anunciasse o assunto em vez do resultado esta reprovada.',
+      ],
+      laminas: laminas,
+    }
+  }
+
   const TETO_IA = 8
   let chamadas = 0
   let geradas = 0
   const erros = []
 
+  // Instagram = carrossel. Decisao do Carlos em 28/11: carrossel vindo de
+  // NOTICIA e de OPINIAO — nao exige numero medido, porque noticia nao traz
+  // antes/depois. Por isso o angulo e "opiniao" e nao "objecao".
   const porRede = {
-    instagram: { angulo: 'objecao', publico: 'dono_industria', formato: 'carrossel' },
+    instagram: { angulo: 'opiniao', publico: 'dono_industria', formato: 'carrossel' },
     linkedin: { angulo: 'autoridade', publico: 'gestor_operacoes', formato: 'artigo' },
     facebook: { angulo: 'prova', publico: 'dono_industria', formato: 'estatico' },
     youtube: { angulo: 'opiniao', publico: 'dono_industria', formato: 'artigo' },
@@ -499,7 +660,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         maxTags +
         ' hashtags no final. ' +
         (regra.cta ? 'Inclua chamada para acao no fim. ' : '') +
-        'Angulo: ' +
+        (escolha.angulo === 'opiniao'
+          ? '\n\nESTE E UM CARROSSEL DE OPINIAO sobre uma noticia. A primeira linha (gancho) e a CAPA e precisa ser uma AFIRMACAO que so voce faria sobre o fato — nao o anuncio do assunto. ' +
+            'Reprovado: "O que a alta do aco significa". Aprovado: "Aco subindo com demanda fraca e o sinal que o distribuidor nao quer ver". ' +
+            'O gancho tem que caber em 8 palavras e nao pode ter numero que nao esteja na noticia.'
+          : '') +
+        '\nAngulo: ' +
         escolha.angulo +
         '. Nao explique o que fez.'
 
@@ -558,6 +724,24 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       variante.set('status', 'rascunho')
       variante.set('texto_gerado_original', partes.corpo)
       variante.set('disparo_id', 'disparo-' + new Date().getTime())
+
+      // Carrossel: o Carlos leva este briefing ao Higgsfield. Sem formato
+      // carrossel nao ha briefing — Reel e artigo tem outra montagem.
+      if (escolha.formato === 'carrossel') {
+        try {
+          variante.set(
+            'briefing_carrossel',
+            montarBriefing(
+              { titulo: titulo, fonte: fonteNome, resumo: resumo },
+              { voz: voz, gancho: partes.gancho },
+              marca,
+              rede,
+            ),
+          )
+        } catch (_) {
+          erros.push('Briefing do carrossel falhou em ' + canal.getString('nome'))
+        }
+      }
 
       try {
         $app.save(variante)
