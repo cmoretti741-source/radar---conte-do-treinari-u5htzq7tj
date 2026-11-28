@@ -112,7 +112,7 @@ export default function Correcao() {
               <p className="text-xs text-slate-500 mt-1">{rotuloTaxa()}</p>
               <p className="text-xs text-slate-400 mt-2">
                 {resumo.total === 0
-                  ? 'Aprove nada ainda.'
+                  ? 'Nenhum texto com par gerado/aprovado para comparar.'
                   : `${resumo.editados} de ${resumo.total} textos foram editados antes de aprovar`}
               </p>
             </CardContent>
