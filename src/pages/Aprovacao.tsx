@@ -31,7 +31,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
-import { ArrowUpRight, Check, ExternalLink, X } from 'lucide-react'
+import { ArrowUpRight, Check, ExternalLink, Pencil, X } from 'lucide-react'
 
 const COR_ANGULO: Record<string, string> = {
   prova: 'bg-blue-100 text-blue-800',
@@ -58,6 +58,8 @@ export default function Aprovacao() {
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState<string>('')
   const [editando, setEditando] = useState<Record<string, string>>({})
+  const [editandoGanchoId, setEditandoGanchoId] = useState<string>('')
+  const [valorGancho, setValorGancho] = useState('')
 
   const [canal, setCanal] = useState('todos')
   const [angulo, setAngulo] = useState('todos')
@@ -126,6 +128,21 @@ export default function Aprovacao() {
       })
     } catch {
       toast({ title: 'Não consegui aprovar', description: 'Tente de novo.' })
+    } finally {
+      setSalvando('')
+    }
+  }
+
+  async function salvarGancho(v: Variante) {
+    setSalvando(v.id)
+    try {
+      const gancho = valorGancho
+      await pb.collection('variantes').update(v.id, { gancho })
+      setVariantes((atual) => atual.map((x) => (x.id === v.id ? { ...x, gancho } : x)))
+      setEditandoGanchoId('')
+      toast({ title: 'Gancho atualizado' })
+    } catch {
+      toast({ title: 'Não consegui salvar o gancho', description: 'Tente de novo.' })
     } finally {
       setSalvando('')
     }
@@ -263,10 +280,57 @@ export default function Aprovacao() {
               </div>
 
               <div className="space-y-1">
-                <div className="text-[10px] uppercase tracking-wide text-slate-400">Gancho</div>
-                <p className="text-sm leading-snug text-slate-800 bg-slate-50 border rounded p-2">
-                  {v.gancho}
-                </p>
+                <div className="flex items-center justify-between">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Gancho</div>
+                  {editandoGanchoId !== v.id && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-1.5 text-[10px] text-slate-500"
+                      aria-label="Editar gancho"
+                      onClick={() => {
+                        setEditandoGanchoId(v.id)
+                        setValorGancho(v.gancho)
+                      }}
+                    >
+                      <Pencil className="h-3 w-3 mr-0.5" />
+                      Editar
+                    </Button>
+                  )}
+                </div>
+                {editandoGanchoId === v.id ? (
+                  <div className="space-y-2">
+                    <Textarea
+                      value={valorGancho}
+                      onChange={(e) => setValorGancho(e.target.value)}
+                      aria-label="Texto do gancho"
+                      className="min-h-[80px] text-sm leading-snug bg-slate-50"
+                      disabled={salvando === v.id}
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => salvarGancho(v)}
+                        disabled={salvando === v.id}
+                      >
+                        <Check className="h-3.5 w-3.5 mr-1" />
+                        Salvar gancho
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditandoGanchoId('')}
+                        disabled={salvando === v.id}
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm leading-snug text-slate-800 bg-slate-50 border rounded p-2">
+                    {v.gancho}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1">
