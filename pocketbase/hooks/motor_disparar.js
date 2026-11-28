@@ -182,7 +182,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         // casa dentro de "familia".
         if (new RegExp('\\b' + v + '\\b').test(texto)) return true
       } else {
-        const raiz = v.substring(0, 5)
+        // A raiz so pode ser MAIS CURTA que a palavra se a palavra for longa.
+        // Usar raiz de 5 numa palavra de 3 letras transforma "aco" em "acon",
+        // e "acontece"/"aconteceu" passam a casar. Esse foi o erro que trouxe
+        // 137 noticias de politica e futebol.
+        const raiz = v.length > 6 ? v.substring(0, 5) : v
         if (new RegExp('\\b' + raiz).test(texto)) return true
       }
     }
