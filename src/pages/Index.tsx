@@ -71,7 +71,15 @@ const Index = ({ modo }: Props) => {
         navigate('/painel', { replace: true })
         return
       }
-      setErro('Não consegui definir o acesso. Se já tiver senha, use a tela de entrada.')
+      if (msg.indexOf('ja tem senha') >= 0 || msg.indexOf('acesso ja foi definido') >= 0) {
+        setPrecisaDefinir(false)
+        setSenha('')
+        setSenha2('')
+        setErro('')
+        setAviso('Sua conta já tem senha. Use o e-mail e a senha para entrar.')
+        return
+      }
+      setErro('Não consegui definir o acesso agora. Tente de novo em instantes.')
     } finally {
       setCarregando(false)
     }

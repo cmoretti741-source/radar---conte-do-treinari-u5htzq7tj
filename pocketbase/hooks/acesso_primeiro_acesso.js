@@ -59,10 +59,13 @@ routerAdd('POST', '/backend/v1/acesso/primeiro-acesso', (e) => {
     registro.set('perfil_completo', false)
     $app.save(registro)
   } else if (registro.getBool('perfil_completo')) {
+    // Conta com senha ja definida por quem e dono dela: nao reemitimos token.
+    // O caminho aqui e a tela de entrada, e a recuperacao de senha por e-mail
+    // em producao. Um token novo aqui seria troca de senha sem autenticacao.
     return e.json(409, {
       ok: false,
       motivo: 'acesso_ja_definido',
-      mensagem: 'Este acesso ja foi definido. Use a tela de entrada.',
+      mensagem: 'Este acesso ja tem senha. Use a tela de entrada.',
     })
   }
 
