@@ -5,7 +5,9 @@ import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Index from './pages/Index'
 import Aprovacao from './pages/Aprovacao'
+import Aprovados from './pages/Aprovados'
 import Noticias from './pages/Noticias'
+import Disparar from './pages/Disparar'
 import Correcao from './pages/Correcao'
 import Config from './pages/Config'
 import Publico from './pages/Publico'
@@ -23,7 +25,9 @@ const App = () => (
         <Route path="/publico" element={<Publico />} />
         <Route element={<Layout />}>
           <Route path="/painel" element={<Aprovacao />} />
+          <Route path="/painel/aprovados" element={<Aprovados />} />
           <Route path="/painel/noticias" element={<Noticias />} />
+          <Route path="/painel/disparar" element={<Disparar />} />
           <Route path="/painel/correcao" element={<Correcao />} />
           <Route path="/painel/config" element={<Config />} />
         </Route>

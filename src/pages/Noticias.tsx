@@ -1,22 +1,40 @@
 import { useEffect, useState } from 'react'
-import pb, { type Noticia } from '@/lib/pocketbase/client'
+import pb, {
+  ANGULO_LABEL,
+  FORMATO_LABEL,
+  STATUS_LABEL,
+  type Noticia,
+  type Variante,
+} from '@/lib/pocketbase/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ExternalLink } from 'lucide-react'
 
+type NoticiaComVariantes = Noticia & { variantes: Variante[] }
+
 export default function Noticias() {
-  const [noticias, setNoticias] = useState<Noticia[]>([])
+  const [noticias, setNoticias] = useState<NoticiaComVariantes[]>([])
   const [carregando, setCarregando] = useState(true)
 
   useEffect(() => {
     ;(async () => {
       try {
-        const l = await pb.collection('noticias').getFullList<Noticia>({
-          sort: '-data_publicacao',
-          expand: 'termo',
+        const [lista, variantes] = await Promise.all([
+          pb.collection('noticias').getFullList<Noticia>({
+            sort: '-data_publicacao',
+            expand: 'termo',
+          }),
+          pb.collection('variantes').getFullList<Variante>({ expand: 'canal' }),
+        ])
+
+        const porNoticia: Record<string, Variante[]> = {}
+        variantes.forEach((v) => {
+          if (!porNoticia[v.noticia]) porNoticia[v.noticia] = []
+          porNoticia[v.noticia].push(v)
         })
-        setNoticias(l)
+
+        setNoticias(lista.map((n) => ({ ...n, variantes: porNoticia[n.id] || [] })))
       } finally {
         setCarregando(false)
       }
@@ -28,8 +46,8 @@ export default function Noticias() {
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Notícias</h2>
         <p className="text-sm text-slate-600">
-          O que as fontes trouxeram. A coleta automática ainda está desligada: por enquanto só o
-          conteúdo de amostra está aqui.
+          O fato e, dentro dele, os textos que nasceram dele. Uma notícia rende vários posts — é
+          essa ligação que, meses depois, diz qual assunto rendeu.
         </p>
       </div>
 
@@ -38,7 +56,7 @@ export default function Noticias() {
       {!carregando && noticias.length === 0 && (
         <Card>
           <CardContent className="py-10 text-center text-sm text-slate-600">
-            Nenhuma notícia ainda. Quando a coleta estiver ligada, as fontes ativas aparecem aqui.
+            Nenhuma notícia ainda. Rode um disparo para buscar.
           </CardContent>
         </Card>
       )}
@@ -46,7 +64,7 @@ export default function Noticias() {
       <div className="space-y-3">
         {noticias.map((n) => (
           <Card key={n.id}>
-            <CardContent className="p-4 space-y-2">
+            <CardContent className="p-4 space-y-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge variant="outline" className="font-normal">
                   {n.fonte}
@@ -70,23 +88,57 @@ export default function Noticias() {
                 >
                   relevância {n.relevancia}
                 </span>
-                {n.virou_conteudo && (
-                  <Badge className="font-normal bg-emerald-600 hover:bg-emerald-600">
-                    virou conteúdo
-                  </Badge>
-                )}
               </div>
 
               <p className="text-sm font-medium text-slate-900 leading-snug">{n.titulo}</p>
               <p className="text-sm text-slate-600 leading-snug">{n.resumo}</p>
 
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => window.open(n.url, '_blank', 'noopener')}
-              >
-                Abrir a matéria <ExternalLink className="h-3.5 w-3.5 ml-1" />
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => window.open(n.url, '_blank', 'noopener')}
+                >
+                  Abrir a matéria <ExternalLink className="h-3.5 w-3.5 ml-1" />
+                </Button>
+                <span className="text-xs text-slate-500">
+                  {n.variantes.length === 0
+                    ? 'nenhum texto gerado ainda'
+                    : `${n.variantes.length} texto(s) nasceram desta notícia`}
+                </span>
+              </div>
+
+              {n.variantes.length > 0 && (
+                <div className="border-t pt-2 space-y-2">
+                  {n.variantes.map((v) => (
+                    <div key={v.id} className="flex items-start gap-2 text-xs">
+                      <Badge variant="outline" className="font-normal shrink-0 text-[10px]">
+                        {v.expand?.canal?.nome || 'canal'}
+                      </Badge>
+                      <Badge variant="outline" className="font-normal shrink-0 text-[10px]">
+                        {FORMATO_LABEL[v.formato] || v.formato}
+                      </Badge>
+                      <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                        {ANGULO_LABEL[v.angulo] || v.angulo}
+                      </span>
+                      <span
+                        className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded ${
+                          v.status === 'publicado'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : v.status === 'aprovado'
+                              ? 'bg-blue-100 text-blue-800'
+                              : v.status === 'descartado'
+                                ? 'bg-slate-200 text-slate-600'
+                                : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {STATUS_LABEL[v.status] || v.status}
+                      </span>
+                      <span className="text-slate-500 line-clamp-1 flex-1">{v.gancho}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         ))}

@@ -6,7 +6,9 @@ import { cn } from '@/lib/utils'
 
 const ABAS = [
   { rota: '/painel', nome: 'Aprovar' },
+  { rota: '/painel/aprovados', nome: 'Aprovados' },
   { rota: '/painel/noticias', nome: 'Notícias' },
+  { rota: '/painel/disparar', nome: 'Disparar' },
   { rota: '/painel/correcao', nome: 'Score de correção' },
   { rota: '/painel/config', nome: 'Configuração' },
 ]
