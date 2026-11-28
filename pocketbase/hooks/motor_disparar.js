@@ -237,7 +237,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       //   em texto solto; "importacao", "chines", "plano" nao.
       //
       // Palavra comum e ignorada como ancora. As demais valem como assunto.
-      const COMUNS = ['aco', 'preco', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
+      // Palavra comum nao ancora sozinha. Mas palavra de 3+ letras que nao
+      // esta nesta lista ancora: "aco" e generico, "aplicacao"/"chines" nao.
+      // Era o que faltava para "preco do aco" casar com "Aco importado".
+      const COMUNS = ['aco', 'preco', 'plano', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
       let ancoras = 0
 
       for (let p = 0; p < partes.length; p++) {
@@ -267,13 +270,17 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       //
       // Termo de duas ou mais: exige 2 casadas E ao menos uma palavra forte
       //   no titulo (ou o termo inteiro casado).
+      // Regra final (testada em 28/11 com termos reais):
+      //
+      // Uma palavra  -> precisa estar no TITULO.
+      // Duas ou mais -> pelo menos 2 casadas E uma ancora no titulo.
+      //                 Sem ancora, ou casa o termo inteiro, ou nada.
       if (partes.length === 1) {
         if (ancoras === 0) continue
       } else {
         if (casadas < 2) continue
         if (ancoras === 0 && casadas < partes.length) continue
       }
-
       return listaTermos[i]
     }
     return null
