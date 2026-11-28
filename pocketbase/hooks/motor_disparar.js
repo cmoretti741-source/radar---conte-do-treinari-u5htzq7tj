@@ -166,6 +166,19 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         if (noT) ancoras++
       }
 
+      // Se o termo TEM digito, o numero e o discriminante. "Escala 5 x 2" sem
+      // o "5x2" vira so "escala", e "escala" aparece em noticia de advocacia,
+      // de restaurante, de tudo. Foi exatamente o falso positivo que entrou
+      // (JuriAcess "busca escala"). Entao o grupo numerico e OBRIGATORIO.
+      const compactoTermo = compactar(lista[i].nome)
+      const grupoNum = compactoTermo.match(/\d+[a-z]?\d+/)
+      if (grupoNum) {
+        const g = grupoNum[0]
+        const noTitulo = tc.indexOf(g) >= 0
+        const noResumo = rc.indexOf(g) >= 0
+        if (!noTitulo && !noResumo) continue
+      }
+
       // Se o termo NAO tem palavra que sirva de assunto (todas sao comuns,
       // como "preco do aco"), nao existe ancora: ai a unica protecao e exigir
       // o termo INTEIRO. Sem isso, "preco" sozinho casava qualquer noticia
