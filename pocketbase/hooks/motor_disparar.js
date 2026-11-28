@@ -142,13 +142,22 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         })
       if (partes.length === 0) continue
 
+      // Token so de digito/letra solta ("5", "x", "2") sai da conta ANTES de
+      // medir. Antes ele era ignorado no casamento mas continuava somando em
+      // partes.length — e "Escala 5 x 2" exigia 2 de 4 quando so 1 podia
+      // casar. Resultado: o termo NUNCA casava nada.
+      const uteis = []
+      for (let q = 0; q < partes.length; q++) {
+        if (/[a-z]/.test(String(partes[q])) && String(partes[q]).length > 1) uteis.push(partes[q])
+      }
+      if (uteis.length === 0) continue
+
       let casadas = 0
       let ancoras = 0
       let ancoraveis = 0
 
-      for (let p = 0; p < partes.length; p++) {
-        const ps = String(partes[p])
-        if (!/[a-z]/.test(ps)) continue
+      for (let p = 0; p < uteis.length; p++) {
+        const ps = String(uteis[p])
         const raizP = ps.length > 5 ? ps.substring(0, 5) : ps
         const noT = achaPalavra(t, tc, ps)
         const noR = achaPalavra(r, rc, ps)
@@ -162,9 +171,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // o termo INTEIRO. Sem isso, "preco" sozinho casava qualquer noticia
       // de preco — foi o que trouxe Black Friday e diesel como "aco".
       let minimoTotal
-      if (partes.length === 1) minimoTotal = 1
-      else if (ancoraveis === 0) minimoTotal = partes.length
-      else minimoTotal = Math.ceil(partes.length / 2)
+      if (uteis.length === 1) minimoTotal = 1
+      else if (ancoraveis === 0) minimoTotal = uteis.length
+      else minimoTotal = Math.ceil(uteis.length / 2)
       if (casadas < minimoTotal) continue
       if (ancoraveis > 0 && ancoras === 0) continue
 
