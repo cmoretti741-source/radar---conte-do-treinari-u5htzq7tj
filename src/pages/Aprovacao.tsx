@@ -76,7 +76,6 @@ export default function Aprovacao() {
     try {
       const lista = await pb.collection('variantes').getFullList<Variante>({
         filter: 'status = "rascunho"',
-        sort: '-created',
         expand: 'noticia,canal',
       })
       setVariantes(lista)

@@ -33,7 +33,7 @@ export default function Correcao() {
       try {
         const l = await pb.collection('variantes').getFullList<Variante>({
           filter: 'status != "rascunho"',
-          sort: '-updated',
+          sort: '-aprovado_em',
         })
         setLinhas(
           l.map((v) => ({
