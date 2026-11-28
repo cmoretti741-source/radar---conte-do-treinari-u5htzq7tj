@@ -126,7 +126,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const r = semAcento(resumo)
     const tc = compactar(titulo)
     const rc = compactar(resumo)
-    const COMUNS = ['aco', 'preco', 'plano', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
+    // "aco" SAI desta lista: com a fronteira de palavra ja corrigida, "aco"
+    // no titulo e o melhor sinal de assunto que existe. So palavra generica
+    // de verdade fica aqui.
+    const COMUNS = ['preco', 'plano', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
 
     for (let i = 0; i < lista.length; i++) {
       const partes = semAcento(lista[i].nome)
