@@ -245,8 +245,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   }
 
   // ---------- 3. Buscar as fontes ----------
+  // 7 dias, nao 3: o sistema publica segunda, quarta e sexta. Rodando na
+  // segunda, a janela de 3 dias deixaria de fora o que saiu no fim de semana.
+  // Noticia repetida nao entra (dedupe por URL), entao a janela maior nao
+  // infla o resultado — so garante que nada fica para tras.
   const desde = new Date()
-  desde.setDate(desde.getDate() - 3)
+  desde.setDate(desde.getDate() - 7)
   const novos = []
   const fontesComErro = []
 
