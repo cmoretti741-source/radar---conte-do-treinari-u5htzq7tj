@@ -205,15 +205,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         })
       if (partes.length === 0) continue
 
-      let noTitulo = 0
       let casadas = 0
-
-      for (let p = 0; p < partes.length; p++) {
-        const achouTitulo = casarComRaiz(t, partes[p])
-        const achouResumo = casarComRaiz(r, partes[p])
-        if (achouTitulo) noTitulo++
-        if (achouTitulo || achouResumo) casadas++
-      }
 
       // Regra medida em 28/11 contra 290 itens de 6 fontes:
       //
