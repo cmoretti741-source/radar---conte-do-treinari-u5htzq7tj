@@ -18,6 +18,9 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
 import { CalendarClock, CheckCircle2, ExternalLink, Info } from 'lucide-react'
+import CardPublicado from '@/components/aprovados/CardPublicado'
+
+export type FiltroAprovados = 'esperando' | 'publicados'
 
 type Calendario = {
   id: string
@@ -69,6 +72,7 @@ export default function Aprovados() {
   const [cal, setCal] = useState<Calendario[]>([])
   const [carregando, setCarregando] = useState(true)
   const [ocupado, setOcupado] = useState('')
+  const [filtro, setFiltro] = useState<FiltroAprovados>('esperando')
 
   async function carregar() {
     setCarregando(true)
@@ -141,6 +145,31 @@ export default function Aprovados() {
 
   const proximoEmGeral = useMemo(() => proximaJanela(cal, 'carrossel'), [cal])
 
+  const renderPublicadas = () => {
+    if (carregando) return <p className="text-sm text-slate-500">Carregando…</p>
+    if (publicadas.length === 0)
+      return (
+        <Card>
+          <CardContent className="py-10 text-center space-y-2">
+            <p className="text-sm text-slate-700 font-medium">Nada publicado ainda.</p>
+            <p className="text-sm text-slate-500">
+              Quando você clicar em "Já publiquei" na fila, o post aparece aqui com o texto
+              completo.
+            </p>
+          </CardContent>
+        </Card>
+      )
+    return (
+      <div className="space-y-3">
+        {publicadas.map((p) => {
+          const v = p.expand?.variante as Variante | undefined
+          if (!v) return null
+          return <CardPublicado key={p.id} publicacao={p} variante={v} />
+        })}
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <div>
@@ -175,148 +204,165 @@ export default function Aprovados() {
         </Alert>
       )}
 
-      {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
-
-      {!carregando && variantes.length === 0 && (
-        <Card>
-          <CardContent className="py-10 text-center space-y-2">
-            <p className="text-sm text-slate-700 font-medium">Nada aprovado esperando.</p>
-            <p className="text-sm text-slate-500">
-              Quando você aprovar um rascunho, ele aparece aqui até ser publicado.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="space-y-3">
-        {variantes.map((v) => {
-          const janela = proximaJanela(cal, v.formato)
-          return (
-            <Card key={v.id}>
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <Badge variant="outline" className="font-normal">
-                    {v.expand?.canal?.nome || 'Canal'}
-                  </Badge>
-                  <Badge variant="outline" className="font-normal">
-                    {FORMATO_LABEL[v.formato] || v.formato}
-                  </Badge>
-                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
-                    {ANGULO_LABEL[v.angulo] || v.angulo}
-                  </span>
-                  <Badge className="font-normal bg-emerald-600 hover:bg-emerald-600 text-[10px]">
-                    aprovado
-                  </Badge>
-                </div>
-
-                <p className="text-sm font-medium text-slate-900 leading-snug">
-                  {v.expand?.noticia?.titulo || 'Notícia'}
-                </p>
-
-                {janela && (
-                  <p className="text-xs text-slate-600 flex items-center gap-1">
-                    <CalendarClock className="h-3.5 w-3.5" />
-                    Próxima janela para {FORMATO_LABEL[v.formato] || v.formato}:{' '}
-                    {DIA_ROTULO[janela.dia]}, {janela.data.toLocaleDateString('pt-BR')} às{' '}
-                    {janela.data.toLocaleTimeString('pt-BR', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </p>
-                )}
-
-                <Separator />
-
-                <div className="space-y-1">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Gancho</div>
-                  <p className="text-sm text-slate-800 bg-slate-50 border rounded p-2">
-                    {v.gancho}
-                  </p>
-                </div>
-
-                <details className="text-sm">
-                  <summary className="cursor-pointer text-xs text-slate-500 select-none">
-                    Ver o texto completo
-                  </summary>
-                  <p className="mt-2 whitespace-pre-line text-slate-700 leading-relaxed">
-                    {v.texto}
-                  </p>
-                </details>
-
-                {v.expand?.noticia?.url && (
-                  <a
-                    href={v.expand.noticia.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[11px] underline text-slate-500 inline-flex items-center gap-1"
-                  >
-                    matéria de origem <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button size="sm" disabled={ocupado === v.id}>
-                        <CheckCircle2 className="h-4 w-4 mr-1" />
-                        Já publiquei
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Registrar que este post saiu?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Isto <strong>não publica</strong> nada — publicação por API ainda não está
-                          ligada. Serve para tirar da fila e marcar a data no histórico, que é onde
-                          a métrica vai se pendurar depois.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => registrarPublicacao(v)}>
-                          Registrar
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => devolver(v)}
-                    disabled={ocupado === v.id}
-                  >
-                    Devolver para aprovação
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          )
-        })}
+      <div
+        className="inline-flex rounded-lg border bg-muted p-1"
+        role="tablist"
+        aria-label="Filtrar por situação"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filtro === 'esperando'}
+          onClick={() => setFiltro('esperando')}
+          className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+            filtro === 'esperando'
+              ? 'bg-background shadow-sm text-foreground'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Esperando ({variantes.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filtro === 'publicados'}
+          onClick={() => setFiltro('publicados')}
+          className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+            filtro === 'publicados'
+              ? 'bg-background shadow-sm text-foreground'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Publicados ({publicadas.length})
+        </button>
       </div>
 
-      {publicadas.length > 0 && (
-        <Card>
-          <CardContent className="p-4 space-y-2">
-            <p className="text-sm font-medium text-slate-700">
-              Já publicados ({publicadas.length})
-            </p>
-            <div className="space-y-1">
-              {publicadas.slice(0, 10).map((p) => (
-                <div key={p.id} className="flex items-center gap-2 text-xs text-slate-600">
-                  <Badge variant="outline" className="font-normal text-[10px]">
-                    {new Date(p.publicado_em).toLocaleDateString('pt-BR')}
-                  </Badge>
-                  <span className="truncate">
-                    {p.expand?.variante?.expand?.noticia?.titulo ||
-                      p.expand?.canal?.nome ||
-                      'publicação'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+      {filtro === 'publicados' && renderPublicadas()}
+
+      {filtro === 'esperando' && (
+        <>
+          {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
+
+          {!carregando && variantes.length === 0 && (
+            <Card>
+              <CardContent className="py-10 text-center space-y-2">
+                <p className="text-sm text-slate-700 font-medium">Nada aprovado esperando.</p>
+                <p className="text-sm text-slate-500">
+                  Quando você aprovar um rascunho, ele aparece aqui até ser publicado.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="space-y-3">
+            {variantes.map((v) => {
+              const janela = proximaJanela(cal, v.formato)
+              return (
+                <Card key={v.id}>
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Badge variant="outline" className="font-normal">
+                        {v.expand?.canal?.nome || 'Canal'}
+                      </Badge>
+                      <Badge variant="outline" className="font-normal">
+                        {FORMATO_LABEL[v.formato] || v.formato}
+                      </Badge>
+                      <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
+                        {ANGULO_LABEL[v.angulo] || v.angulo}
+                      </span>
+                      <Badge className="font-normal bg-emerald-600 hover:bg-emerald-600 text-[10px]">
+                        aprovado
+                      </Badge>
+                    </div>
+
+                    <p className="text-sm font-medium text-slate-900 leading-snug">
+                      {v.expand?.noticia?.titulo || 'Notícia'}
+                    </p>
+
+                    {janela && (
+                      <p className="text-xs text-slate-600 flex items-center gap-1">
+                        <CalendarClock className="h-3.5 w-3.5" />
+                        Próxima janela para {FORMATO_LABEL[v.formato] || v.formato}:{' '}
+                        {DIA_ROTULO[janela.dia]}, {janela.data.toLocaleDateString('pt-BR')} às{' '}
+                        {janela.data.toLocaleTimeString('pt-BR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </p>
+                    )}
+
+                    <Separator />
+
+                    <div className="space-y-1">
+                      <div className="text-[10px] uppercase tracking-wide text-slate-400">
+                        Gancho
+                      </div>
+                      <p className="text-sm text-slate-800 bg-slate-50 border rounded p-2">
+                        {v.gancho}
+                      </p>
+                    </div>
+
+                    <details className="text-sm">
+                      <summary className="cursor-pointer text-xs text-slate-500 select-none">
+                        Ver o texto completo
+                      </summary>
+                      <p className="mt-2 whitespace-pre-line text-slate-700 leading-relaxed">
+                        {v.texto}
+                      </p>
+                    </details>
+
+                    {v.expand?.noticia?.url && (
+                      <a
+                        href={v.expand.noticia.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] underline text-slate-500 inline-flex items-center gap-1"
+                      >
+                        matéria de origem <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button size="sm" disabled={ocupado === v.id}>
+                            <CheckCircle2 className="h-4 w-4 mr-1" />
+                            Já publiquei
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Registrar que este post saiu?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Isto <strong>não publica</strong> nada — publicação por API ainda não
+                              está ligada. Serve para tirar da fila e marcar a data no histórico,
+                              que é onde a métrica vai se pendurar depois.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => registrarPublicacao(v)}>
+                              Registrar
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => devolver(v)}
+                        disabled={ocupado === v.id}
+                      >
+                        Devolver para aprovação
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        </>
       )}
     </div>
   )
