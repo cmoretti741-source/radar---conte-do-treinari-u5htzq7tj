@@ -1,19 +1,9 @@
-// Motor de um disparo: busca as fontes ativas, filtra pelos termos ativos e
-// gera uma variante por canal ativo. Nunca publica. Sempre grava o que fez.
-//
-// Custo: uma chamada de IA por variante gerada. Por isso o teto por disparo —
-// o gasto fica previsivel mesmo com muitas noticias novas.
-//
-// Regra de direito autoral (R-15/R-16 da spec): o modelo recebe titulo e resumo
-// da materia, NUNCA o corpo. Nao e para reescrever a materia: e para escrever
-// sobre o fato.
-//
-// IMPORTANTE: todo o codigo vive DENTRO do callback. O JSVM do PocketBase executa
-// o handler em outro pool de VM, entao funcao declarada no topo do arquivo
-// existe na hora de registrar e nao existe na hora de rodar.
+// Motor de um disparo: le fontes ativas, filtra por termos ativos, gera uma
+// variante por canal ativo. NUNCA publica. Sempre registra o que fez.
+// Custo: 1 chamada de IA por variante, teto 8 por disparo.
+// Direito autoral: o modelo recebe titulo e resumo, nunca o corpo da materia.
+// Todo o codigo vive DENTRO do callback (o JSVM roda o handler em outro VM).
 routerAdd('POST', '/backend/v1/disparar', (e) => {
-  // O motor gasta credito de IA: nao pode ser publico. Aceita duas origens:
-  // usuario autenticado (a tela) ou a chave do agendador (o cron).
   const cab = e.requestInfo().body || {}
   let chaveCron = ''
   try {
@@ -23,70 +13,17 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   }
   const enviada = String(cab.chave || e.request.header.get('X-Radar-Key') || '')
   const ehCron = chaveCron !== '' && enviada === chaveCron
-  const ehUsuario = e.auth && e.auth.id
+  const ehUsuario = !!(e.auth && e.auth.id)
+  if (!ehCron && !ehUsuario) return e.unauthorizedError('Precisa estar autenticado.')
 
-  if (!ehCron && !ehUsuario) {
-    return e.unauthorizedError('Precisa estar autenticado.')
-  }
-
-  const body = e.requestInfo().body || {}
-  const clienteId = String(body.cliente || '')
-
+  const clienteId = String(cab.cliente || '')
   if (!clienteId) return e.badRequestError('Informe o cliente.')
-
   try {
     $app.findRecordById('clientes', clienteId)
   } catch (_) {
     return e.notFoundError('Cliente nao encontrado.')
   }
 
-  // ---------- helpers inline ----------
-  function pegarTag(bloco, tag) {
-    const re = new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)</' + tag + '>', 'i')
-    const m = bloco.match(re)
-    if (!m) return ''
-    let v = m[1]
-    v = v.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    v = v.replace(/<[^>]+>/g, ' ')
-    v = v.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    v = v
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&nbsp;/g, ' ')
-    return v.replace(/\s+/g, ' ').trim()
-  }
-
-  function extrairItens(xml) {
-    const itens = []
-    const blocos = xml.split(/<item[\s>]/i)
-    for (let i = 1; i < blocos.length; i++) {
-      const b = blocos[i]
-      itens.push({
-        titulo: pegarTag(b, 'title'),
-        link: pegarTag(b, 'link'),
-        data: pegarTag(b, 'pubDate'),
-        resumo: pegarTag(b, 'description'),
-      })
-    }
-    if (itens.length === 0) {
-      const entradas = xml.split(/<entry[\s>]/i)
-      for (let i = 1; i < entradas.length; i++) {
-        const b = entradas[i]
-        const lm = b.match(/<link[^>]*href="([^"]+)"/i)
-        itens.push({
-          titulo: pegarTag(b, 'title'),
-          link: lm ? lm[1] : '',
-          data: pegarTag(b, 'published') || pegarTag(b, 'updated'),
-          resumo: pegarTag(b, 'summary'),
-        })
-      }
-    }
-    return itens
-  }
-
-  // Compara sem acento e sem caixa: "preco do aco plano" precisa casar com
-  // "preço do aço plano" na materia. Sem isso o termo nunca acha nada — e o
-  // silencio parece "nao tem noticia", que e pior que erro.
   function semAcento(s) {
     const mapa = {
       á: 'a',
@@ -123,38 +60,21 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return saida
   }
 
-  // Regra de casamento, em tres partes:
-  //
-  // 1. Compara por RAIZ de 5 letras, nao por palavra inteira. Sem isso
-  //    "importacao" nunca casa com "importado" e "aco" nunca casa com "acos".
-  // 2. Nao exige TODAS as palavras: um termo de consulta ("importacao de aco
-  //    chines") descreve um assunto, nao uma frase que precise estar escrita.
-  //    Exige 2 raizes casadas — ou 1, se o termo tiver uma palavra so.
-  // 3. Pelo menos uma dessas raizes tem que estar no TITULO. E isto que
-  //    impede a materia de politica que cita "aco" de passagem no meio do
-  //    texto de entrar como se fosse noticia do setor.
-  // A raiz precisa comecar numa fronteira de palavra. Sem isto "aco" casa
-  // dentro de "concentracao"/"ataque" e materia de politica entra como se
-  // fosse do setor. Com a fronteira, "aco" casa "aco" e "acos", nao o resto.
-  // Abreviacao nao e variacao de palavra: e sinonimo. Um termo "IA" tem que
-  // achar "inteligencia artificial" e vice-versa, senao o assunto some.
+  function compactar(s) {
+    return semAcento(s).replace(/[^a-z0-9]/g, '')
+  }
+
   const ABREV = {
-    ia: ['inteligencia artificial', 'inteligenciaartificial'],
+    ia: ['inteligencia artificial'],
     ti: ['tecnologia da informacao'],
     pcp: ['planejamento e controle da producao'],
     kpi: ['indicador', 'indicadores'],
     sku: ['item', 'itens'],
-    mrp: ['planejamento de materiais'],
     oee: ['eficiencia global dos equipamentos'],
     lgpd: ['lei geral de protecao de dados'],
     antt: ['agencia nacional de transportes terrestres'],
   }
 
-  // Variacoes que NAO podem exigir digitar duas vezes: plural, e separador.
-  // "5 x 2" e "5x2" sao o mesmo assunto; "just-in-time" e "just in time" tambem.
-  // Atencao: no goja, valor de record as vezes chega como objeto Go sem os
-  // metodos de string (slice, endsWith). Por isso a palavra e convertida para
-  // string de verdade antes de qualquer operacao.
   function variantesDaPalavra(bruto) {
     const p = String(bruto)
     const v = [p]
@@ -165,9 +85,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     } else if (p.length > 3 && p.charAt(p.length - 1) === 's') {
       v.push(p.substring(0, p.length - 1))
     }
-    const extra = ABREV[p]
-    if (extra) {
-      for (let i = 0; i < extra.length; i++) v.push(String(extra[i]))
+    const ex = ABREV[p]
+    if (ex) {
+      for (let i = 0; i < ex.length; i++) v.push(String(ex[i]))
     }
     return v
   }
@@ -178,23 +98,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     for (let i = 0; i < alvos.length; i++) {
       const v = String(alvos[i])
       if (v.length <= 2) {
-        // Palavra de 1-2 letras: exige fronteira dos dois lados, senao "ia"
-        // casa dentro de "familia".
         if (new RegExp('\\b' + v + '\\b').test(texto)) return true
       } else {
-        // A raiz so pode ser MAIS CURTA que a palavra se a palavra for longa.
-        // Usar raiz de 5 numa palavra de 3 letras transforma "aco" em "acon",
-        // e "acontece"/"aconteceu" passam a casar. Esse foi o erro que trouxe
-        // 137 noticias de politica e futebol.
         const raiz = v.length > 6 ? v.substring(0, 5) : v
         if (new RegExp('\\b' + raiz).test(texto)) return true
       }
     }
-    // Numero e sigla colada: "5x2" casa "5 x 2" e vice-versa — mas SO se o
-    // token tiver letra junto do numero. Um token que e so digito ("5") nao
-    // pode casar por indexOf em texto compactado: "5" aparece em quase toda
-    // materia (datas, valores, percentuais) e foi isso que fez "Escala 5 x 2"
-    // capturar 167 noticias de politica e futebol.
+    // So token com letra E numero casa colado ("5x2" = "5 x 2").
+    // Token so de digito nao casa: o "5" casa em qualquer materia.
     if (/[0-9]/.test(palavra) && /[a-z]/.test(palavra)) {
       const cp = palavra.replace(/[^a-z0-9]/g, '')
       if (cp.length >= 2 && textoCompacto.indexOf(cp) >= 0) return true
@@ -202,20 +113,15 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return false
   }
 
-  function compactar(s) {
-    return semAcento(s).replace(/[^a-z0-9]/g, '')
-  }
-
-  function casarTermo(titulo, resumo, listaTermos) {
+  function casarTermo(titulo, resumo, lista) {
     const t = semAcento(titulo)
     const r = semAcento(resumo)
     const tc = compactar(titulo)
     const rc = compactar(resumo)
+    const COMUNS = ['aco', 'preco', 'plano', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
 
-    for (let i = 0; i < listaTermos.length; i++) {
-      // Antes exigia p.length > 2, e isso apagava justamente os termos que o
-      // dono usa de verdade: "IA", "5S", "5x2". Agora so palavra de ligacao sai.
-      const partes = semAcento(listaTermos[i].nome)
+    for (let i = 0; i < lista.length; i++) {
+      const partes = semAcento(lista[i].nome)
         .split(/\s+/)
         .filter(function (p) {
           return (
@@ -226,30 +132,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       if (partes.length === 0) continue
 
       let casadas = 0
-
-      // Regra medida em 28/11 contra 290 itens de 6 fontes:
-      //
-      // - Exigir TODAS as palavras zera o resultado: termo de consulta
-      //   ("importacao de aco chines") descreve assunto, nao frase escrita.
-      // - Exigir 2 de 3 deixa passar futebol e advocacia.
-      // - A combinacao que separa setor de ruido: pelo menos UMA palavra
-      //   RARA do termo no titulo. "aco" e "preco" aparecem em nome proprio e
-      //   em texto solto; "importacao", "chines", "plano" nao.
-      //
-      // Palavra comum e ignorada como ancora. As demais valem como assunto.
-      // Palavra comum demais para servir de assunto sozinha. "aco" e generico
-      // (aparece em qualquer texto de economia); as demais idem.
-      const COMUNS = ['aco', 'preco', 'plano', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
       let ancoras = 0
       let ancoraveis = 0
 
       for (let p = 0; p < partes.length; p++) {
-        const ps = String(p)
-        const raizP = ps.length > 5 ? ps.substring(0, 5) : ps
-        // Token so de digito nunca conta como palavra: "5" em "Escala 5 x 2"
-        // nao pode ser o que identifica o assunto.
+        const ps = String(partes[p])
         if (!/[a-z]/.test(ps)) continue
-
+        const raizP = ps.length > 5 ? ps.substring(0, 5) : ps
         const noT = achaPalavra(t, tc, ps)
         const noR = achaPalavra(r, rc, ps)
         if (noT || noR) casadas++
@@ -257,38 +146,61 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         if (noT) ancoras++
       }
 
-      // ---- Regra final, medida em 28/11 com termos reais do cliente ----
-      //
-      // O que cada tentativa ensinou:
-      //   "todas as palavras"  -> 0 resultados (termo e assunto, nao frase)
-      //   "2 de 3 palavras"    -> entra futebol e advocacia
-      //   "so digitos contam"  -> o "5" de "Escala 5 x 2" captura tudo
-      //
-      // O que separa assunto de ruido, de fato:
-      //   1. Pelo menos uma palavra do termo tem que estar no TITULO.
-      //      "Palmeiras enfrentara o Boca" nao tem palavra de nenhum termo.
-      //   2. E o total casado tem que ser pelo menos metade do termo.
-      //      "preco do aco" casa com "Aco importado" porque "aco" esta no
-      //      titulo — e o leitor entende que e o mesmo assunto.
-      //
-      // Se nada casar, devolve null: noticia sem assunto NAO entra.
       const minimoTotal = partes.length === 1 ? 1 : Math.ceil(partes.length / 2)
-
       if (casadas < minimoTotal) continue
-
-      // Exige ancora no titulo SO quando o termo tem palavra que serve de
-      // assunto. Em "preco do aco" todas as palavras sao comuns ("preco",
-      // "aco"), entao nao ha ancora possivel — e exigir uma zerava o termo.
-      // Nesse caso a exigencia de titulo cai para "metade do termo casada".
       if (ancoraveis > 0 && ancoras === 0) continue
 
-      return listaTermos[i]
+      return lista[i]
     }
     return null
   }
 
+  function pegarTag(bloco, tag) {
+    const re = new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)</' + tag + '>', 'i')
+    const m = bloco.match(re)
+    if (!m) return ''
+    let v = m[1]
+    v = v.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    v = v.replace(/<[^>]+>/g, ' ')
+    v = v.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    v = v
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+    v = v.replace(/&#\d+;/g, ' ')
+    return v.replace(/\s+/g, ' ').trim()
+  }
+
+  function extrairItens(xml) {
+    const itens = []
+    const blocos = xml.split(/<item[\s>]/i)
+    for (let i = 1; i < blocos.length; i++) {
+      const b = blocos[i]
+      itens.push({
+        titulo: pegarTag(b, 'title'),
+        link: pegarTag(b, 'link'),
+        data: pegarTag(b, 'pubDate'),
+        resumo: pegarTag(b, 'description'),
+      })
+    }
+    if (itens.length === 0) {
+      const ents = xml.split(/<entry[\s>]/i)
+      for (let i = 1; i < ents.length; i++) {
+        const b = ents[i]
+        const lm = b.match(/<link[^>]*href="([^"]+)"/i)
+        itens.push({
+          titulo: pegarTag(b, 'title'),
+          link: lm ? lm[1] : '',
+          data: pegarTag(b, 'published') || pegarTag(b, 'updated'),
+          resumo: pegarTag(b, 'summary'),
+        })
+      }
+    }
+    return itens
+  }
+
   function limpar(s) {
-    return s
+    return String(s)
       .replace(/^```[a-z]*\s*/i, '')
       .replace(/```\s*$/i, '')
       .trim()
@@ -297,13 +209,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   function separarGancho(texto) {
     const linhas = texto
       .split(/\n+/)
-      .map((l) => l.trim())
+      .map(function (l) {
+        return l.trim()
+      })
       .filter(Boolean)
-    if (linhas.length <= 1) return { gancho: texto.slice(0, 150), corpo: texto }
+    if (linhas.length <= 1) return { gancho: texto.substring(0, 150), corpo: texto }
     return { gancho: linhas[0], corpo: linhas.slice(1).join('\n\n') }
   }
 
-  // ---------- 1. Fontes / termos / canais ativos ----------
   const fontes = $app.findRecordsByFilter(
     'fontes',
     "cliente = '" + clienteId + "' && ativo = true",
@@ -326,40 +239,35 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     0,
   )
 
-  if (fontes.length === 0) {
+  if (fontes.length === 0)
     return e.json(200, {
       ok: false,
       motivo: 'sem_fonte',
-      mensagem: 'Nenhuma fonte ativa. Ligue pelo menos uma na Configuracao.',
+      mensagem: 'Nenhuma fonte ativa.',
       noticias: 0,
       variantes: 0,
     })
-  }
-  if (termos.length === 0) {
+  if (termos.length === 0)
     return e.json(200, {
       ok: false,
       motivo: 'sem_termo',
-      mensagem: 'Nenhum termo ativo. Sem termo, toda noticia passaria — entao nada passa.',
+      mensagem: 'Nenhum termo ativo.',
       noticias: 0,
       variantes: 0,
     })
-  }
-  if (canais.length === 0) {
+  if (canais.length === 0)
     return e.json(200, {
       ok: false,
       motivo: 'sem_canal',
-      mensagem: 'Nenhum canal ativo. Ligue pelo menos um na Configuracao.',
+      mensagem: 'Nenhum canal ativo.',
       noticias: 0,
       variantes: 0,
     })
-  }
 
   const listaTermos = []
-  for (let i = 0; i < termos.length; i++) {
+  for (let i = 0; i < termos.length; i++)
     listaTermos.push({ id: termos[i].id, nome: termos[i].getString('nome') })
-  }
 
-  // ---------- 2. Base de marca e regras ----------
   const marcasReg = $app.findRecordsByFilter('marcas', "cliente = '" + clienteId + "'", '', 0, 0)
   const mapaMarca = {}
   for (let i = 0; i < marcasReg.length; i++) {
@@ -373,30 +281,26 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     }
   }
 
-  const regras = $app.findRecordsByFilter('regras_engajamento', '', '', 0, 0)
+  const regrasRec = $app.findRecordsByFilter('regras_engajamento', '', '', 0, 0)
   const mapaRegra = {}
-  for (let i = 0; i < regras.length; i++) {
-    mapaRegra[regras[i].getString('tipo_rede')] = {
-      limite: regras[i].getInt('limite_caracteres'),
-      ganchoAte: regras[i].getInt('gancho_ate'),
-      maxHashtags: regras[i].getInt('max_hashtags'),
-      cta: regras[i].getBool('cta_obrigatorio'),
+  for (let i = 0; i < regrasRec.length; i++) {
+    mapaRegra[regrasRec[i].getString('tipo_rede')] = {
+      limite: regrasRec[i].getInt('limite_caracteres'),
+      ganchoAte: regrasRec[i].getInt('gancho_ate'),
+      maxHashtags: regrasRec[i].getInt('max_hashtags'),
+      cta: regrasRec[i].getBool('cta_obrigatorio'),
     }
   }
 
-  // ---------- 3. Buscar as fontes ----------
-  // 7 dias, nao 3: o sistema publica segunda, quarta e sexta. Rodando na
-  // segunda, a janela de 3 dias deixaria de fora o que saiu no fim de semana.
-  // Noticia repetida nao entra (dedupe por URL), entao a janela maior nao
-  // infla o resultado — so garante que nada fica para tras.
   const desde = new Date()
   desde.setDate(desde.getDate() - 7)
   const novos = []
   const fontesComErro = []
+  const funil = []
 
   for (let f = 0; f < fontes.length; f++) {
     const fonte = fontes[f]
-    let texto = ''
+    let xml = ''
     let deu = true
     try {
       const res = $http.send({
@@ -406,9 +310,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RadarTreinari/1.0)' },
       })
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        // res.body chega como array de bytes (nao ArrayBuffer): converter e
-        // obrigatorio. TextDecoder direto no array lanca TypeError.
-        texto = new TextDecoder().decode(new Uint8Array(res.body))
+        xml = new TextDecoder().decode(new Uint8Array(res.body))
       } else {
         deu = false
       }
@@ -435,55 +337,56 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       $app.save(fonte)
     } catch (_) {}
 
-    const itens = extrairItens(texto)
+    const itens = extrairItens(xml)
+    let casou = 0
+
     for (let i = 0; i < itens.length; i++) {
       const it = itens[i]
       if (!it.titulo || !it.link) continue
 
-      const quando = new Date(it.data)
+      const quando = new Date(String(it.data))
       if (!isNaN(quando.getTime()) && quando < desde) continue
 
-      // Cortar ANTES de casar. Casar no texto completo e gravar cortado fazia
-      // o termo casar num trecho que nao existia mais no registro salvo — e
-      // entrava materia de politica como se fosse de aco.
-      const resumoCurto = it.resumo.slice(0, 1200)
-
+      const resumoCurto = String(it.resumo).substring(0, 1200)
       const alvo = casarTermo(it.titulo, resumoCurto, listaTermos)
       if (!alvo) continue
+      casou++
 
-      let existe = true
+      let existe = false
       try {
         $app.findFirstRecordByFilter(
           'noticias',
-          "cliente = '" + clienteId + "' && url = '" + it.link.replace(/'/g, "\\'") + "'",
+          "cliente = '" + clienteId + "' && url = '" + String(it.link).replace(/'/g, "\\'") + "'",
         )
+        existe = true
       } catch (_) {
         existe = false
       }
       if (existe) continue
 
       novos.push({
-        titulo: it.titulo,
+        titulo: String(it.titulo).substring(0, 400),
         fonte: fonte.getString('nome'),
-        url: it.link,
+        url: String(it.link),
         data: quando.getTime() ? quando.toISOString() : agora,
-        resumo: it.resumo,
+        resumo: resumoCurto,
         termo: alvo.id,
       })
     }
+
+    funil.push({ fonte: fonte.getString('nome'), itens: itens.length, casaram: casou })
   }
 
-  // ---------- 4. Gravar noticias ----------
   const gravadas = []
   for (let i = 0; i < novos.length; i++) {
     const n = novos[i]
     const rec = new Record($app.findCollectionByNameOrId('noticias'))
     rec.set('cliente', clienteId)
-    rec.set('titulo', n.titulo.slice(0, 400))
+    rec.set('titulo', n.titulo)
     rec.set('fonte', n.fonte)
     rec.set('url', n.url)
     rec.set('data_publicacao', n.data)
-    rec.set('resumo', n.resumo.slice(0, 1200))
+    rec.set('resumo', n.resumo)
     rec.set('termo', n.termo)
     rec.set('relevancia', 'alta')
     rec.set('virou_conteudo', false)
@@ -493,7 +396,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     } catch (_) {}
   }
 
-  // ---------- 5. Gerar variantes ----------
   const TETO_IA = 8
   let chamadas = 0
   let geradas = 0
@@ -511,7 +413,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     prova: 'ja tentei reduzir custo e o ganho nao se sustentou',
     opiniao: 'o mercado esta ruim, nao e hora de mexer em nada',
   }
-  const hashtagsPorRede = {
+  const tagsPorRede = {
     instagram: '#custos #industria #lean #gestao',
     linkedin: '#custos #industria',
     facebook: '#industria #custos',
@@ -526,7 +428,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const noticia = gravadas[i]
     const titulo = noticia.getString('titulo')
     const resumo = noticia.getString('resumo')
-    const fonte = noticia.getString('fonte')
+    const fonteNome = noticia.getString('fonte')
 
     for (let c = 0; c < canais.length; c++) {
       if (chamadas >= TETO_IA) break
@@ -536,19 +438,19 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       const marca = mapaMarca[voz] || mapaMarca['eu'] || {}
       const regra = mapaRegra[rede] || {}
       const escolha = porRede[rede] || porRede.instagram
+      const objecao = objecaoPorAngulo[escolha.angulo] || ''
 
       const limite = regra.limite || 2200
       const ganchoAte = regra.ganchoAte || 125
       const maxTags = regra.maxHashtags || 5
-      const objecao = objecaoPorAngulo[escolha.angulo] || ''
 
       const sistema =
-        'Voce e redator de conteudo B2B. Escreve sobre industria e custo operacional.\n' +
+        'Voce e redator de conteudo B2B sobre industria e custo operacional.\n' +
         'Quem assina: ' +
         (marca.posicionamento || 'consultor de reducao de custo industrial') +
         '\n' +
         'Tom: ' +
-        (marca.tom || 'direto, sem jargao de consultoria, sem adjetivo vazio') +
+        (marca.tom || 'direto, sem jargao, sem adjetivo vazio') +
         '\n' +
         'Publico: ' +
         (marca.publico || 'dono de industria de pequeno e medio porte') +
@@ -557,50 +459,40 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         (marca.pilares || 'prova, objecao, autoridade') +
         '\n' +
         'Voz: ' +
-        (voz === 'eu'
-          ? 'primeira pessoa do singular, falando como o consultor.'
-          : 'primeira pessoa do plural, falando em nome da empresa.') +
-        '\n\nREGRA MAIS IMPORTANTE, ACIMA DE TODAS:\n' +
-        'Voce NAO PODE INVENTAR NENHUM NUMERO. Nenhuma porcentagem, nenhum valor em reais, nenhuma quantidade, nenhum prazo, nenhuma pesquisa, nenhuma estatistica que nao esteja literalmente nos dados recebidos.\n' +
-        'Se voce nao tem numero real, escreva sem numero. Um texto sem numero e honesto; um texto com numero inventado e um processo.\n' +
-        'NAO invente tambem: nome de cliente, nome de pessoa, nome de empresa, caso real, depoimento, data.\n\n' +
-        'OUTRAS REGRAS:\n' +
-        '1. Escreva sobre o FATO da noticia. Nao copie nem parafraseie em sequencia o texto recebido.\n' +
-        '2. Se citar o dado da noticia, credite a fonte no corpo (ex.: "segundo a ' +
-        fonte +
+        (voz === 'eu' ? 'primeira pessoa do singular.' : 'primeira pessoa do plural.') +
+        '\n\nREGRA ACIMA DE TODAS:\n' +
+        'NAO INVENTE NUMERO. Nenhuma porcentagem, valor, quantidade, prazo, pesquisa ou estatistica que nao esteja literalmente nos dados recebidos. ' +
+        'Sem numero real, escreva sem numero. Nao invente nome de cliente, pessoa, empresa, caso ou depoimento.\n\n' +
+        'OUTRAS:\n' +
+        '1. Escreva sobre o FATO. Nao copie nem parafraseie em sequencia o texto recebido.\n' +
+        '2. Cite a fonte do dado (ex.: "segundo ' +
+        fonteNome +
         '").\n' +
         '3. Nao prometa percentual de resultado. Nao fale mal de concorrente.\n' +
-        (marca.o_que_nao_dizer ? '4. O que NAO dizer: ' + marca.o_que_nao_dizer + '\n' : '') +
-        '\nFORMATO DA RESPOSTA: apenas o texto do post, em portugues do Brasil, texto corrido em paragrafos. ' +
-        'NAO use lista numerada, NAO use topicos, NAO use markdown, NAO escreva titulo. ' +
-        'A primeira linha e o gancho, com no maximo ' +
+        (marca.o_que_nao_dizer ? '4. Nao dizer: ' + marca.o_que_nao_dizer + '\n' : '') +
+        '\nFORMATO: apenas o texto do post em portugues do Brasil, paragrafos corridos. ' +
+        'Sem lista numerada, sem topico, sem markdown, sem titulo. ' +
+        'Primeira linha = gancho, ate ' +
         ganchoAte +
-        ' caracteres. ' +
-        'Depois uma linha em branco e o corpo. ' +
-        'No maximo ' +
+        ' caracteres. Linha em branco. Corpo. ' +
+        'Total ate ' +
         limite +
-        ' caracteres no total. ' +
-        'Maximo ' +
+        ' caracteres. Ate ' +
         maxTags +
-        ' hashtags, no final. ' +
-        (regra.cta ? 'Inclua uma chamada para acao clara no fim. ' : '') +
-        'Angulo deste post: ' +
+        ' hashtags no final. ' +
+        (regra.cta ? 'Inclua chamada para acao no fim. ' : '') +
+        'Angulo: ' +
         escolha.angulo +
-        '. ' +
-        'Nao explique o que voce fez, nao comente a tarefa.'
+        '. Nao explique o que fez.'
 
       const usuario =
-        'NOTICIA (dados, nao texto para copiar):\n' +
-        'Titulo: ' +
+        'NOTICIA (dados, nao texto para copiar):\nTitulo: ' +
         titulo +
-        '\n' +
-        'Fonte: ' +
-        fonte +
-        '\n' +
-        'Resumo: ' +
+        '\nFonte: ' +
+        fonteNome +
+        '\nResumo: ' +
         resumo +
-        '\n\n' +
-        'Escreva o post para ' +
+        '\n\nEscreva o post para ' +
         canal.getString('nome') +
         ' (' +
         rede +
@@ -611,9 +503,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       let conteudo = ''
       try {
         chamadas++
-        // 'reasoning': escrever texto que vai ao ar em nome de uma empresa nao
-        // e tarefa para o modelo rapido. O custo por chamada e maior, e por
-        // isso o teto de chamadas existe — qualidade aqui vale mais que preco.
         const resposta = $ai.chat({
           model: 'reasoning',
           messages: [
@@ -625,13 +514,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           conteudo = String(resposta.choices[0].message.content || '')
         }
       } catch (err) {
-        erros.push('IA falhou em "' + titulo.slice(0, 40) + '"')
+        erros.push('IA falhou em "' + titulo.substring(0, 40) + '"')
         continue
       }
 
       const texto = limpar(conteudo)
       if (!texto || texto.length < 80) {
-        erros.push('Geracao vazia em "' + titulo.slice(0, 40) + '"')
+        erros.push('Geracao vazia em "' + titulo.substring(0, 40) + '"')
         continue
       }
 
@@ -644,13 +533,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       variante.set('angulo', escolha.angulo)
       variante.set('publico', escolha.publico)
       variante.set('objecao', objecao)
-      variante.set('gancho', partes.gancho.slice(0, 400))
+      variante.set('gancho', partes.gancho.substring(0, 400))
       variante.set('texto', partes.corpo)
-      variante.set('hashtags', hashtagsPorRede[rede] || '')
+      variante.set('hashtags', tagsPorRede[rede] || '')
       variante.set('formato', escolha.formato)
       variante.set('status', 'rascunho')
       variante.set('texto_gerado_original', partes.corpo)
-      variante.set('disparo_id', 'disparo-' + Date.now())
+      variante.set('disparo_id', 'disparo-' + new Date().getTime())
 
       try {
         $app.save(variante)
@@ -661,7 +550,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     }
   }
 
-  // ---------- 6. Registrar o disparo ----------
   try {
     const d = new Record($app.findCollectionByNameOrId('disparos'))
     d.set('cliente', clienteId)
@@ -687,5 +575,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     chamadas_ia: chamadas,
     erros: erros,
     fontes_com_erro: fontesComErro,
+    funil: funil,
   })
 })
