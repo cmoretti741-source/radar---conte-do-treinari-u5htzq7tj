@@ -164,9 +164,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         if (achouTitulo || achouResumo) casadas++
       }
 
-      const minimo = partes.length === 1 ? 1 : 2
-
-      if (casadas < minimo) continue
+      // Exige o termo INTEIRO casado, nao "2 de 3". Com 2 de 3 entraram
+      // materia de futebol e de advocacia: "aco" sozinho casa "Palmeiras x
+      // Estudiantes" por causa de nome proprio. A regra estrita e a unica que
+      // deixa o feed util.
+      if (casadas < partes.length) continue
       if (noTitulo === 0) continue
 
       return listaTermos[i]
