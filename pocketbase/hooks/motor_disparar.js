@@ -154,7 +154,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         if (noT) ancoras++
       }
 
-      const minimoTotal = partes.length === 1 ? 1 : Math.ceil(partes.length / 2)
+      // Se o termo NAO tem palavra que sirva de assunto (todas sao comuns,
+      // como "preco do aco"), nao existe ancora: ai a unica protecao e exigir
+      // o termo INTEIRO. Sem isso, "preco" sozinho casava qualquer noticia
+      // de preco — foi o que trouxe Black Friday e diesel como "aco".
+      let minimoTotal
+      if (partes.length === 1) minimoTotal = 1
+      else if (ancoraveis === 0) minimoTotal = partes.length
+      else minimoTotal = Math.ceil(partes.length / 2)
       if (casadas < minimoTotal) continue
       if (ancoraveis > 0 && ancoras === 0) continue
 
