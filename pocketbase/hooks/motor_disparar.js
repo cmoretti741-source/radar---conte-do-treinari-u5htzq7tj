@@ -67,10 +67,55 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return itens
   }
 
+  // Compara sem acento e sem caixa: "preco do aco plano" precisa casar com
+  // "preço do aço plano" na materia. Sem isso o termo nunca acha nada — e o
+  // silencio parece "nao tem noticia", que e pior que erro.
+  function semAcento(s) {
+    const mapa = {
+      á: 'a',
+      à: 'a',
+      ã: 'a',
+      â: 'a',
+      ä: 'a',
+      é: 'e',
+      è: 'e',
+      ê: 'e',
+      ë: 'e',
+      í: 'i',
+      ì: 'i',
+      î: 'i',
+      ï: 'i',
+      ó: 'o',
+      ò: 'o',
+      õ: 'o',
+      ô: 'o',
+      ö: 'o',
+      ú: 'u',
+      ù: 'u',
+      û: 'u',
+      ü: 'u',
+      ç: 'c',
+      ñ: 'n',
+    }
+    let saida = ''
+    const baixo = String(s).toLowerCase()
+    for (let i = 0; i < baixo.length; i++) {
+      const c = baixo.charAt(i)
+      saida += mapa[c] !== undefined ? mapa[c] : c
+    }
+    return saida
+  }
+
   function casarTermo(texto, listaTermos) {
-    const alvo = texto.toLowerCase()
+    const alvo = semAcento(texto)
     for (let i = 0; i < listaTermos.length; i++) {
-      const partes = listaTermos[i].nome.toLowerCase().split(/\s+/).filter(Boolean)
+      // Palavra de ligacao nao pode ser exigencia: "piso DO frete" nao deve
+      // depender de o texto ter "do" perto.
+      const partes = semAcento(listaTermos[i].nome)
+        .split(/\s+/)
+        .filter(function (p) {
+          return p.length > 2 && ['dos', 'das', 'com', 'para', 'por'].indexOf(p) < 0
+        })
       if (partes.length === 0) continue
       let todos = true
       for (let p = 0; p < partes.length; p++) {
