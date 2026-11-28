@@ -116,8 +116,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // 3. Pelo menos uma dessas raizes tem que estar no TITULO. E isto que
   //    impede a materia de politica que cita "aco" de passagem no meio do
   //    texto de entrar como se fosse noticia do setor.
-  function raiz(palavra) {
-    return palavra.length > 5 ? palavra.slice(0, 5) : palavra
+  // A raiz precisa comecar numa fronteira de palavra. Sem isto "aco" casa
+  // dentro de "concentracao"/"ataque" e materia de politica entra como se
+  // fosse do setor. Com a fronteira, "aco" casa "aco" e "acos", nao o resto.
+  function casarComRaiz(texto, palavra) {
+    const r = palavra.length > 5 ? palavra.slice(0, 5) : palavra
+    const re = new RegExp('\\b' + r)
+    return re.test(texto)
   }
 
   function casarTermo(titulo, resumo, listaTermos) {
@@ -136,9 +141,8 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       let casadas = 0
 
       for (let p = 0; p < partes.length; p++) {
-        const rp = raiz(partes[p])
-        const achouTitulo = t.indexOf(rp) >= 0
-        const achouResumo = r.indexOf(rp) >= 0
+        const achouTitulo = casarComRaiz(t, partes[p])
+        const achouResumo = casarComRaiz(r, partes[p])
         if (achouTitulo) noTitulo++
         if (achouTitulo || achouResumo) casadas++
       }
