@@ -106,25 +106,43 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return saida
   }
 
-  function casarTermo(texto, listaTermos) {
-    const alvo = semAcento(texto)
+  // Regra: TODAS as palavras do termo precisam aparecer no titulo OU no
+  // resumo. Palavra de ligacao ("do", "de") nao conta como exigencia.
+  // E preciso distinguir duas coisas que se confundiam: "o termo casou" e
+  // "o termo casou por acidente". Por isso a funcao devolve tambem onde casou.
+  function casarTermo(titulo, resumo, listaTermos) {
+    const t = semAcento(titulo)
+    const r = semAcento(resumo)
+
     for (let i = 0; i < listaTermos.length; i++) {
-      // Palavra de ligacao nao pode ser exigencia: "piso DO frete" nao deve
-      // depender de o texto ter "do" perto.
       const partes = semAcento(listaTermos[i].nome)
         .split(/\s+/)
         .filter(function (p) {
           return p.length > 2 && ['dos', 'das', 'com', 'para', 'por'].indexOf(p) < 0
         })
       if (partes.length === 0) continue
-      let todos = true
+
+      let noTitulo = 0
+      let noResumo = 0
+      let total = 0
+
       for (let p = 0; p < partes.length; p++) {
-        if (alvo.indexOf(partes[p]) < 0) {
-          todos = false
-          break
-        }
+        const palavra = partes[p]
+        const achouTitulo = t.indexOf(palavra) >= 0
+        const achouResumo = r.indexOf(palavra) >= 0
+        if (achouTitulo) noTitulo++
+        if (achouResumo) noResumo++
+        if (achouTitulo || achouResumo) total++
       }
-      if (todos) return listaTermos[i]
+
+      if (total < partes.length) continue
+
+      // Exigencia extra: o assunto principal tem que estar no titulo.
+      // Noticia de politica pode citar "aco" de passagem no corpo — isso nao
+      // faz dela uma noticia sobre aco.
+      if (noTitulo === 0) continue
+
+      return listaTermos[i]
     }
     return null
   }
@@ -281,7 +299,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       const quando = new Date(it.data)
       if (!isNaN(quando.getTime()) && quando < desde) continue
 
-      const alvo = casarTermo(it.titulo + ' ' + it.resumo, listaTermos)
+      // Cortar ANTES de casar. Casar no texto completo e gravar cortado fazia
+      // o termo casar num trecho que nao existia mais no registro salvo — e
+      // entrava materia de politica como se fosse de aco.
+      const resumoCurto = it.resumo.slice(0, 1200)
+
+      const alvo = casarTermo(it.titulo, resumoCurto, listaTermos)
       if (!alvo) continue
 
       let existe = true
@@ -376,14 +399,15 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       const objecao = objecaoPorAngulo[escolha.angulo] || ''
 
       const sistema =
-        'Voce escreve conteudo para ' +
-        (marca.posicionamento || 'uma consultoria de reducao de custo industrial') +
-        '.\n' +
+        'Voce e redator de conteudo B2B. Escreve sobre industria e custo operacional.\n' +
+        'Quem assina: ' +
+        (marca.posicionamento || 'consultor de reducao de custo industrial') +
+        '\n' +
         'Tom: ' +
-        (marca.tom || 'direto, com numero na frente, sem jargao de consultoria') +
+        (marca.tom || 'direto, sem jargao de consultoria, sem adjetivo vazio') +
         '\n' +
         'Publico: ' +
-        (marca.publico || 'dono de industria metalurgica de pequeno e medio porte') +
+        (marca.publico || 'dono de industria de pequeno e medio porte') +
         '\n' +
         'Pilares: ' +
         (marca.pilares || 'prova, objecao, autoridade') +
@@ -392,14 +416,19 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         (voz === 'eu'
           ? 'primeira pessoa do singular, falando como o consultor.'
           : 'primeira pessoa do plural, falando em nome da empresa.') +
-        '\n\nREGRAS QUE VOCE NAO PODE QUEBRAR:\n' +
-        '1. Escreva sobre o FATO. Nunca copie nem parafraseie em sequencia o texto da materia. Nao invente numero que nao esteja nos dados recebidos.\n' +
-        '2. Cite a fonte do dado no corpo do texto (ex.: "segundo a ' +
+        '\n\nREGRA MAIS IMPORTANTE, ACIMA DE TODAS:\n' +
+        'Voce NAO PODE INVENTAR NENHUM NUMERO. Nenhuma porcentagem, nenhum valor em reais, nenhuma quantidade, nenhum prazo, nenhuma pesquisa, nenhuma estatistica que nao esteja literalmente nos dados recebidos.\n' +
+        'Se voce nao tem numero real, escreva sem numero. Um texto sem numero e honesto; um texto com numero inventado e um processo.\n' +
+        'NAO invente tambem: nome de cliente, nome de pessoa, nome de empresa, caso real, depoimento, data.\n\n' +
+        'OUTRAS REGRAS:\n' +
+        '1. Escreva sobre o FATO da noticia. Nao copie nem parafraseie em sequencia o texto recebido.\n' +
+        '2. Se citar o dado da noticia, credite a fonte no corpo (ex.: "segundo a ' +
         fonte +
         '").\n' +
-        '3. Nao cite nome de cliente. Nao prometa percentual de resultado. Nao fale mal de concorrente.\n' +
+        '3. Nao prometa percentual de resultado. Nao fale mal de concorrente.\n' +
         (marca.o_que_nao_dizer ? '4. O que NAO dizer: ' + marca.o_que_nao_dizer + '\n' : '') +
-        '\nFORMATO DA RESPOSTA: apenas o texto do post, em portugues do Brasil. ' +
+        '\nFORMATO DA RESPOSTA: apenas o texto do post, em portugues do Brasil, texto corrido em paragrafos. ' +
+        'NAO use lista numerada, NAO use topicos, NAO use markdown, NAO escreva titulo. ' +
         'A primeira linha e o gancho, com no maximo ' +
         ganchoAte +
         ' caracteres. ' +
@@ -414,7 +443,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         'Angulo deste post: ' +
         escolha.angulo +
         '. ' +
-        'Nao use markdown, nao use titulo, nao explique o que voce fez.'
+        'Nao explique o que voce fez, nao comente a tarefa.'
 
       const usuario =
         'NOTICIA (dados, nao texto para copiar):\n' +
@@ -438,8 +467,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       let conteudo = ''
       try {
         chamadas++
+        // 'reasoning': escrever texto que vai ao ar em nome de uma empresa nao
+        // e tarefa para o modelo rapido. O custo por chamada e maior, e por
+        // isso o teto de chamadas existe — qualidade aqui vale mais que preco.
         const resposta = $ai.chat({
-          model: 'fast',
+          model: 'reasoning',
           messages: [
             { role: 'system', content: sistema },
             { role: 'user', content: usuario },
