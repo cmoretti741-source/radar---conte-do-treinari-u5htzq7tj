@@ -1,10 +1,179 @@
-/* Home Page - Replace this page layout, components, content, behavior with what you want and translate to the language of the user */
-const Index = () => {
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import pb from '@/lib/pocketbase/client'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+
+type Props = { modo: 'primeiro' | 'entrar' }
+
+const Index = ({ modo }: Props) => {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('c.moretti@treinari.com.br')
+  const [senha, setSenha] = useState('')
+  const [senha2, setSenha2] = useState('')
+  const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
+  const [carregando, setCarregando] = useState(false)
+  const [precisaDefinir, setPrecisaDefinir] = useState(modo === 'primeiro')
+
+  useEffect(() => {
+    if (pb.authStore.isValid) {
+      navigate('/painel', { replace: true })
+    }
+  }, [navigate])
+
+  async function entrar() {
+    setErro('')
+    setCarregando(true)
+    try {
+      await pb.collection('users').authWithPassword(email.trim().toLowerCase(), senha)
+      navigate('/painel', { replace: true })
+    } catch {
+      setErro('E-mail ou senha não conferem.')
+    } finally {
+      setCarregando(false)
+    }
+  }
+
+  async function definirAcesso() {
+    setErro('')
+    if (senha.length < 8) {
+      setErro('A senha precisa ter pelo menos 8 caracteres.')
+      return
+    }
+    if (senha !== senha2) {
+      setErro('As duas senhas não são iguais.')
+      return
+    }
+    setCarregando(true)
+    try {
+      const resp: any = await pb.send('/backend/v1/acesso/primeiro-acesso', {
+        method: 'POST',
+        body: { email: email.trim().toLowerCase() },
+      })
+      if (!resp?.token) {
+        setErro('Não consegui preparar o acesso. Tente de novo.')
+        return
+      }
+      await pb.collection('users').confirmPasswordReset(resp.token, senha, senha)
+      await pb.collection('users').authWithPassword(email.trim().toLowerCase(), senha)
+      const eu: any = pb.authStore.record
+      if (eu?.id) {
+        await pb.collection('users').update(eu.id, { perfil_completo: true })
+      }
+      navigate('/painel', { replace: true })
+    } catch (e: any) {
+      const msg = String(e?.message || '')
+      if (msg.indexOf('perfil_completo') >= 0) {
+        navigate('/painel', { replace: true })
+        return
+      }
+      setErro('Não consegui definir o acesso. Se já tiver senha, use a tela de entrada.')
+    } finally {
+      setCarregando(false)
+    }
+  }
+
   return (
-    <div className="container mx-auto py-8 px-4">
-      <h1 className="text-3xl font-bold mb-6">
-        This is a example page ready to be rewritten with your own content
-      </h1>
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
+      <div className="w-full max-w-md space-y-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Radar</h1>
+          <p className="text-sm text-slate-600">Conteúdo da Treinari a partir da notícia do dia.</p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">
+              {precisaDefinir ? 'Definir seu acesso' : 'Entrar'}
+            </CardTitle>
+            <CardDescription>
+              {precisaDefinir
+                ? 'A senha é sua. Ela não passa por mim, nem fica registrada em nenhum lugar além daqui.'
+                : 'Use o e-mail e a senha que você definiu.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {erro && (
+              <Alert variant="destructive">
+                <AlertTitle>Não foi</AlertTitle>
+                <AlertDescription>{erro}</AlertDescription>
+              </Alert>
+            )}
+            {aviso && (
+              <Alert>
+                <AlertDescription>{aviso}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="email">E-mail</Label>
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={precisaDefinir && carregando}
+                autoComplete="username"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="senha">Senha</Label>
+              <Input
+                id="senha"
+                type="password"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                autoComplete={precisaDefinir ? 'new-password' : 'current-password'}
+                placeholder={precisaDefinir ? 'mínimo 8 caracteres' : ''}
+              />
+            </div>
+
+            {precisaDefinir && (
+              <div className="space-y-2">
+                <Label htmlFor="senha2">Repetir a senha</Label>
+                <Input
+                  id="senha2"
+                  type="password"
+                  value={senha2}
+                  onChange={(e) => setSenha2(e.target.value)}
+                  autoComplete="new-password"
+                />
+              </div>
+            )}
+
+            <Button
+              className="w-full"
+              onClick={precisaDefinir ? definirAcesso : entrar}
+              disabled={carregando}
+            >
+              {carregando ? 'Aguarde…' : precisaDefinir ? 'Criar meu acesso' : 'Entrar'}
+            </Button>
+
+            <button
+              type="button"
+              className="text-xs text-slate-500 underline w-full text-center"
+              onClick={() => {
+                setErro('')
+                setPrecisaDefinir(!precisaDefinir)
+              }}
+            >
+              {precisaDefinir ? 'Já tenho senha, quero entrar' : 'Ainda não defini minha senha'}
+            </button>
+          </CardContent>
+        </Card>
+
+        <p className="text-xs text-slate-500 text-center">
+          Leitura pública das publicações:{' '}
+          <a className="underline" href="/publico">
+            página aberta
+          </a>
+        </p>
+      </div>
     </div>
   )
 }

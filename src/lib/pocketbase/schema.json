@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T20:42:47.397Z",
+  "generatedAt": "2026-11-28T20:49:36.283Z",
   "collections": [
     {
       "name": "users",
@@ -42,6 +42,12 @@
             "onCreate",
             "onUpdate"
           ]
+        },
+        {
+          "name": "perfil_completo",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

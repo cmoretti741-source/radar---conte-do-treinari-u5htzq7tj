@@ -4,11 +4,13 @@ import { Toaster } from '@/components/ui/toaster'
 import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Index from './pages/Index'
+import Aprovacao from './pages/Aprovacao'
+import Noticias from './pages/Noticias'
+import Correcao from './pages/Correcao'
+import Config from './pages/Config'
+import Publico from './pages/Publico'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
-
-// ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
-// AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
 
 const App = () => (
   <BrowserRouter>
@@ -16,9 +18,14 @@ const App = () => (
       <Toaster />
       <Sonner />
       <Routes>
+        <Route path="/" element={<Index modo="primeiro" />} />
+        <Route path="/entrar" element={<Index modo="entrar" />} />
+        <Route path="/publico" element={<Publico />} />
         <Route element={<Layout />}>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES MUST BE ADDED HERE */}
+          <Route path="/painel" element={<Aprovacao />} />
+          <Route path="/painel/noticias" element={<Noticias />} />
+          <Route path="/painel/correcao" element={<Correcao />} />
+          <Route path="/painel/config" element={<Config />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
