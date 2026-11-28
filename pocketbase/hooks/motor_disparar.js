@@ -152,26 +152,38 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
 
   // Variacoes que NAO podem exigir digitar duas vezes: plural, e separador.
   // "5 x 2" e "5x2" sao o mesmo assunto; "just-in-time" e "just in time" tambem.
-  function variantesDaPalavra(p) {
+  // Atencao: no goja, valor de record as vezes chega como objeto Go sem os
+  // metodos de string (slice, endsWith). Por isso a palavra e convertida para
+  // string de verdade antes de qualquer operacao.
+  function variantesDaPalavra(bruto) {
+    const p = String(bruto)
     const v = [p]
-    if (p.length > 4 && p.slice(-3) === 'oes') v.push(p.slice(0, -3) + 'ao')
-    else if (p.length > 4 && p.slice(-2) === 'es') v.push(p.slice(0, -2))
-    else if (p.length > 3 && p.slice(-1) === 's') v.push(p.slice(0, -1))
+    if (p.length > 4 && p.indexOf('oes', p.length - 3) >= 0) {
+      v.push(p.substring(0, p.length - 3) + 'ao')
+    } else if (p.length > 4 && p.indexOf('es', p.length - 2) >= 0) {
+      v.push(p.substring(0, p.length - 2))
+    } else if (p.length > 3 && p.charAt(p.length - 1) === 's') {
+      v.push(p.substring(0, p.length - 1))
+    }
     const extra = ABREV[p]
-    if (extra) for (let i = 0; i < extra.length; i++) v.push(extra[i])
+    if (extra) {
+      for (let i = 0; i < extra.length; i++) v.push(String(extra[i]))
+    }
     return v
   }
 
-  function achaPalavra(texto, textoCompacto, palavra) {
+  function achaPalavra(texto, textoCompacto, bruto) {
+    const palavra = String(bruto)
     const alvos = variantesDaPalavra(palavra)
     for (let i = 0; i < alvos.length; i++) {
-      const v = alvos[i]
+      const v = String(alvos[i])
       if (v.length <= 2) {
         // Palavra de 1-2 letras: exige fronteira dos dois lados, senao "ia"
         // casa dentro de "familia".
         if (new RegExp('\\b' + v + '\\b').test(texto)) return true
-      } else if (new RegExp('\\b' + v.slice(0, 5)).test(texto)) {
-        return true
+      } else {
+        const raiz = v.substring(0, 5)
+        if (new RegExp('\\b' + raiz).test(texto)) return true
       }
     }
     // Numero e sigla colada: "5x2" casa "5 x 2" e vice-versa.
@@ -221,9 +233,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       let ancoras = 0
 
       for (let p = 0; p < partes.length; p++) {
-        const raizP = p.length > 5 ? p.slice(0, 5) : p
-        const noT = achaPalavra(t, tc, p)
-        const noR = achaPalavra(r, rc, p)
+        const ps = String(p)
+        const raizP = ps.length > 5 ? ps.substring(0, 5) : ps
+        const noT = achaPalavra(t, tc, ps)
+        const noR = achaPalavra(r, rc, ps)
         if (noT || noR) casadas++
         if (COMUNS.indexOf(raizP) >= 0) continue
         if (noT) ancoras++
