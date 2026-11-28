@@ -1,2 +1,2 @@
-// Encerrada. Nao le nada, nao expoe nada.
+// ENCERRADA em 28/11/2026. Nao le, nao grava, nao expoe nada.
 routerAdd('GET', '/backend/v1/diag/casar', (e) => e.json(410, { ok: false }))
