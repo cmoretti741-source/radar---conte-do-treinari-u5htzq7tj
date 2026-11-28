@@ -241,6 +241,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // (aparece em qualquer texto de economia); as demais idem.
       const COMUNS = ['aco', 'preco', 'plano', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
       let ancoras = 0
+      let ancoraveis = 0
 
       for (let p = 0; p < partes.length; p++) {
         const ps = String(p)
@@ -252,7 +253,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         const noT = achaPalavra(t, tc, ps)
         const noR = achaPalavra(r, rc, ps)
         if (noT || noR) casadas++
-        if (COMUNS.indexOf(raizP) >= 0) continue
+        if (COMUNS.indexOf(raizP) < 0) ancoraveis++
         if (noT) ancoras++
       }
 
@@ -273,8 +274,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // Se nada casar, devolve null: noticia sem assunto NAO entra.
       const minimoTotal = partes.length === 1 ? 1 : Math.ceil(partes.length / 2)
 
-      if (ancoras === 0) continue
       if (casadas < minimoTotal) continue
+
+      // Exige ancora no titulo SO quando o termo tem palavra que serve de
+      // assunto. Em "preco do aco" todas as palavras sao comuns ("preco",
+      // "aco"), entao nao ha ancora possivel — e exigir uma zerava o termo.
+      // Nesse caso a exigencia de titulo cai para "metade do termo casada".
+      if (ancoraveis > 0 && ancoras === 0) continue
 
       return listaTermos[i]
     }
