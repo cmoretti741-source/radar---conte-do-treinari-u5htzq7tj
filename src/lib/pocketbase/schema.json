@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T20:38:09.877Z",
+  "generatedAt": "2026-11-28T20:42:47.397Z",
   "collections": [
     {
       "name": "users",
@@ -29,19 +29,1017 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate"]
+          "autodateTriggers": [
+            "onCreate"
+          ]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": ["onCreate", "onUpdate"]
+          "autodateTriggers": [
+            "onCreate",
+            "onUpdate"
+          ]
         }
       ],
       "indexes": [
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)",
         "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''"
+      ]
+    },
+    {
+      "name": "clientes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "proprio",
+            "cliente"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "ativo",
+            "pausado",
+            "encerrado"
+          ]
+        },
+        {
+          "name": "inicio",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fim",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "publico",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_clientes_nome ON clientes (nome)"
+      ]
+    },
+    {
+      "name": "termos",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prioridade",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_termos_cliente_nome ON termos (cliente, nome)"
+      ]
+    },
+    {
+      "name": "fontes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "rss",
+            "pagina"
+          ]
+        },
+        {
+          "name": "escopo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "setor",
+            "economia",
+            "geral"
+          ]
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_leitura",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultimo_status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "ok",
+            "erro"
+          ]
+        },
+        {
+          "name": "leituras_em_erro",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_fontes_cliente_url ON fontes (cliente, url)"
+      ]
+    },
+    {
+      "name": "canais",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo_rede",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "instagram",
+            "linkedin",
+            "facebook",
+            "youtube"
+          ]
+        },
+        {
+          "name": "perfil_ref",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "voz",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "eu",
+            "nos"
+          ]
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status_implementacao",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "pronto",
+            "nao_disponivel"
+          ]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_canais_cliente_nome ON canais (cliente, nome)"
+      ]
+    },
+    {
+      "name": "calendario_publicacao",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "dia_semana",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "segunda",
+            "terca",
+            "quarta",
+            "quinta",
+            "sexta",
+            "sabado",
+            "domingo"
+          ]
+        },
+        {
+          "name": "formato",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "reel",
+            "carrossel",
+            "estatico",
+            "artigo"
+          ]
+        },
+        {
+          "name": "pilar",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "prova",
+            "objecao",
+            "autoridade"
+          ]
+        },
+        {
+          "name": "horario",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vigencia_inicio",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vigencia_fim",
+          "type": "date",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_calendario_cliente_dia ON calendario_publicacao (cliente, dia_semana)"
+      ]
+    },
+    {
+      "name": "tipos_criativo",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "gera_midia",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "disponivel_na_versao",
+          "type": "bool",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_tipos_cliente_nome ON tipos_criativo (cliente, nome)"
+      ]
+    },
+    {
+      "name": "regras_engajamento",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "tipo_rede",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "instagram",
+            "linkedin",
+            "facebook",
+            "youtube"
+          ]
+        },
+        {
+          "name": "limite_caracteres",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "gancho_ate",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "max_hashtags",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cta_obrigatorio",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "formatos_permitidos",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "melhor_horario",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_regras_rede ON regras_engajamento (tipo_rede)"
+      ]
+    },
+    {
+      "name": "marcas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "perfil",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "voz",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "eu",
+            "nos"
+          ]
+        },
+        {
+          "name": "posicionamento",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tom",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pilares",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "o_que_nao_dizer",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "publico",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "provas",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_marcas_cliente_perfil ON marcas (cliente, perfil)"
+      ]
+    },
+    {
+      "name": "noticias",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "fonte",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "url",
+          "type": "url",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "data_publicacao",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "resumo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "termo",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "termos"
+        },
+        {
+          "name": "relevancia",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "alta",
+            "media",
+            "baixa"
+          ]
+        },
+        {
+          "name": "virou_conteudo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_noticias_cliente_url ON noticias (cliente, url)",
+        "CREATE INDEX idx_noticias_data ON noticias (data_publicacao DESC)"
+      ]
+    },
+    {
+      "name": "variantes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "noticia",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "noticias"
+        },
+        {
+          "name": "canal",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "canais"
+        },
+        {
+          "name": "voz",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "eu",
+            "nos"
+          ]
+        },
+        {
+          "name": "angulo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "opiniao",
+            "prova",
+            "objecao",
+            "autoridade"
+          ]
+        },
+        {
+          "name": "publico",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "dono_industria",
+            "gestor_operacoes",
+            "par_consultor"
+          ]
+        },
+        {
+          "name": "objecao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "gancho",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "texto",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "hashtags",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "formato",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "reel",
+            "carrossel",
+            "estatico",
+            "artigo"
+          ]
+        },
+        {
+          "name": "tipo_criativo",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "tipos_criativo"
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "rascunho",
+            "aprovado",
+            "publicado",
+            "descartado"
+          ]
+        },
+        {
+          "name": "aprovado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "motivo_descarte",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "criticidade",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "banal",
+            "leve",
+            "grave",
+            "gravissimo"
+          ]
+        },
+        {
+          "name": "texto_gerado_original",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "disparo_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_variantes_noticia ON variantes (noticia)",
+        "CREATE INDEX idx_variantes_status ON variantes (status)"
+      ]
+    },
+    {
+      "name": "publicacoes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "variante",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "variantes"
+        },
+        {
+          "name": "canal",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "canais"
+        },
+        {
+          "name": "publicado_em",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "id_externo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "url_post",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "ok",
+            "falhou",
+            "indeterminado",
+            "na_fila"
+          ]
+        },
+        {
+          "name": "erro",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_publicacoes_variante ON publicacoes (variante)"
+      ]
+    },
+    {
+      "name": "metricas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "publicacao",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "publicacoes"
+        },
+        {
+          "name": "data_leitura",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "alcance",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "visualizacoes",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "curtidas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "comentarios",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "salvamentos",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "compartilhamentos",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cliques_link",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "seguidores_ganhos",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "disponibilidade",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "completa",
+            "parcial",
+            "indisponivel"
+          ]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_metricas_pub_data ON metricas (publicacao, data_leitura)"
+      ]
+    },
+    {
+      "name": "disparos",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "executado_em",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "variantes_geradas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "noticias_novas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resultado",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "ok",
+            "parcial",
+            "erro"
+          ]
+        },
+        {
+          "name": "mensagem",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_disparos_cliente ON disparos (cliente, executado_em DESC)"
       ]
     }
   ]
