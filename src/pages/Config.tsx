@@ -1,23 +1,57 @@
-import { useEffect, useState } from 'react'
-import pb, { type Canal } from '@/lib/pocketbase/client'
+import { useEffect, useMemo, useState } from 'react'
+import pb from '@/lib/pocketbase/client'
+import { COLECOES, acharColecao, type CampoDef, type ColecaoDef } from '@/lib/crud'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Separator } from '@/components/ui/separator'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useToast } from '@/hooks/use-toast'
+import { Pencil, Plus, Search, Trash2, AlertTriangle } from 'lucide-react'
 
-type Fonte = { id: string; nome: string; url: string; tipo: string; escopo: string; ativo: boolean }
-type Termo = { id: string; nome: string; ativo: boolean; prioridade: number }
-type Calendario = {
-  id: string
-  dia_semana: string
-  formato: string
-  pilar: string
-  horario: string
-  ativo: boolean
-}
+type Registro = Record<string, any>
 
-const DIA: Record<string, string> = {
+const ROTULO_OPCAO: Record<string, string> = {
+  rss: 'RSS',
+  pagina: 'Página',
+  setor: 'Setor',
+  economia: 'Economia',
+  geral: 'Geral',
+  instagram: 'Instagram',
+  linkedin: 'LinkedIn',
+  facebook: 'Facebook',
+  youtube: 'YouTube',
+  eu: 'eu',
+  nos: 'nós',
+  nao_disponivel: 'não disponível',
+  pronto: 'pronto',
   segunda: 'Segunda',
   terca: 'Terça',
   quarta: 'Quarta',
@@ -25,183 +59,350 @@ const DIA: Record<string, string> = {
   sexta: 'Sexta',
   sabado: 'Sábado',
   domingo: 'Domingo',
+  reel: 'Reel',
+  carrossel: 'Carrossel',
+  estatico: 'Estático',
+  artigo: 'Artigo',
+  prova: 'Prova',
+  objecao: 'Objeção',
+  autoridade: 'Autoridade',
+}
+
+function rotuloOpcao(v: string) {
+  return ROTULO_OPCAO[v] || v
 }
 
 export default function Config() {
   const { toast } = useToast()
-  const [fontes, setFontes] = useState<Fonte[]>([])
-  const [termos, setTermos] = useState<Termo[]>([])
-  const [canais, setCanais] = useState<Canal[]>([])
-  const [cal, setCal] = useState<Calendario[]>([])
+  const [aba, setAba] = useState<string>('fontes')
+  const [registros, setRegistros] = useState<Registro[]>([])
   const [carregando, setCarregando] = useState(true)
+  const [busca, setBusca] = useState('')
+  const [clienteId, setClienteId] = useState('')
+
+  // Formulario
+  const [formAberto, setFormAberto] = useState(false)
+  const [editando, setEditando] = useState<Registro | null>(null)
+  const [valores, setValores] = useState<Record<string, any>>({})
+  const [erros, setErros] = useState<Record<string, string>>({})
+  const [salvando, setSalvando] = useState(false)
+
+  // Exclusao
+  const [apagando, setApagando] = useState<Registro | null>(null)
+  const [dependentes, setDependentes] = useState<string[]>([])
+  const [checandoDep, setChecandoDep] = useState(false)
+
+  const def = acharColecao(aba) as ColecaoDef
+
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const cl = await pb.collection('clientes').getFullList({ filter: 'tipo = "proprio"' })
+        if (cl.length > 0) setClienteId(cl[0].id)
+      } catch {
+        /* sem cliente, as colecoes sem cliente ainda funcionam */
+      }
+    })()
+  }, [])
+
+  useEffect(() => {
+    carregar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aba])
 
   async function carregar() {
     setCarregando(true)
     try {
-      const [f, t, c, k] = await Promise.all([
-        pb.collection('fontes').getFullList<Fonte>({ sort: 'nome' }),
-        pb.collection('termos').getFullList<Termo>({ sort: 'prioridade' }),
-        pb.collection('canais').getFullList<Canal>({ sort: 'nome' }),
-        pb.collection('calendario_publicacao').getFullList<Calendario>({ sort: 'horario' }),
-      ])
-      setFontes(f)
-      setTermos(t)
-      setCanais(c)
-      setCal(k)
+      const lista = await pb.collection(def.chave).getFullList({ requestKey: null })
+      const ordenada = [...lista].sort((a, b) =>
+        String(a[def.campoExibicao] || '').localeCompare(String(b[def.campoExibicao] || '')),
+      )
+      setRegistros(ordenada)
     } catch {
-      toast({ title: 'Não consegui carregar a configuração' })
+      toast({ title: 'Não consegui carregar', description: 'Tente de novo.' })
+      setRegistros([])
     } finally {
       setCarregando(false)
     }
   }
 
-  useEffect(() => {
-    carregar()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  function abrirNovo() {
+    const iniciais: Record<string, any> = {}
+    def.campos.forEach((c) => {
+      if (c.padrao !== undefined) iniciais[c.nome] = c.padrao
+      else if (c.tipo === 'bool') iniciais[c.nome] = false
+      else iniciais[c.nome] = ''
+    })
+    if (def.campoAtivo) iniciais[def.campoAtivo] = true
+    setEditando(null)
+    setValores(iniciais)
+    setErros({})
+    setFormAberto(true)
+  }
 
-  async function alternar(colecao: string, id: string, ativo: boolean) {
+  function abrirEdicao(r: Registro) {
+    const iniciais: Record<string, any> = {}
+    def.campos.forEach((c) => {
+      iniciais[c.nome] = r[c.nome] ?? (c.tipo === 'bool' ? false : '')
+    })
+    setEditando(r)
+    setValores(iniciais)
+    setErros({})
+    setFormAberto(true)
+  }
+
+  function validar(): boolean {
+    const e: Record<string, string> = {}
+    def.campos.forEach((c) => {
+      if (!c.obrigatorio) return
+      const v = valores[c.nome]
+      if (v === undefined || v === null || String(v).trim() === '') {
+        e[c.nome] = 'Campo obrigatório.'
+      }
+    })
+    const campoUrl = def.campos.find((c) => c.tipo === 'url')
+    if (campoUrl && valores[campoUrl.nome]) {
+      const v = String(valores[campoUrl.nome]).trim()
+      if (!/^https?:\/\/.+\..+/.test(v)) {
+        e[campoUrl.nome] = 'Precisa começar com http:// ou https:// e ter um domínio.'
+      }
+    }
+    setErros(e)
+    return Object.keys(e).length === 0
+  }
+
+  async function salvar() {
+    if (!validar()) return
+    setSalvando(true)
     try {
-      await pb.collection(colecao).update(id, { ativo })
+      const corpo: Record<string, any> = {}
+      def.campos.forEach((c) => {
+        let v = valores[c.nome]
+        if (c.tipo === 'number') {
+          v = v === '' || v === null || v === undefined ? null : Number(v)
+        }
+        if (c.tipo === 'text' || c.tipo === 'textarea' || c.tipo === 'url') {
+          v = typeof v === 'string' ? v.trim() : v
+        }
+        if (v !== '' && v !== null && v !== undefined) corpo[c.nome] = v
+      })
+
+      if (def.temCliente && !editando) {
+        if (!clienteId) {
+          toast({ title: 'Sem cliente ativo', description: 'Não achei o cliente para vincular.' })
+          setSalvando(false)
+          return
+        }
+        corpo.cliente = clienteId
+      }
+
+      if (editando) {
+        await pb.collection(def.chave).update(editando.id, corpo)
+        toast({ title: 'Alterado', description: `O ${def.singular} foi atualizado.` })
+      } else {
+        await pb.collection(def.chave).create(corpo)
+        toast({ title: 'Criado', description: `Novo ${def.singular} cadastrado.` })
+      }
+      setFormAberto(false)
       await carregar()
-    } catch {
-      toast({ title: 'Não consegui salvar', description: 'Tente de novo.' })
+    } catch (err: any) {
+      const msg = String(err?.message || '')
+      if (msg.toLowerCase().includes('unique') || msg.includes('400')) {
+        toast({
+          title: 'Não salvou',
+          description: 'Já existe um registro igual, ou algum campo está fora do formato.',
+        })
+      } else {
+        toast({ title: 'Não salvou', description: 'Tente de novo.' })
+      }
+    } finally {
+      setSalvando(false)
     }
   }
 
-  if (carregando) return <p className="text-sm text-slate-500">Carregando…</p>
+  async function prepararExclusao(r: Registro) {
+    setApagando(r)
+    setDependentes([])
+    if (!def.dependentes || def.dependentes.length === 0) return
+    setChecandoDep(true)
+    const achados: string[] = []
+    for (const d of def.dependentes) {
+      try {
+        const n = await pb
+          .collection(d.colecao)
+          .getList(1, 1, { filter: `${d.campo} = "${r.id}"`, requestKey: null })
+        if (n.totalItems > 0) achados.push(`${n.totalItems} ${d.descricao}`)
+      } catch {
+        /* se a checagem falhar, nao bloqueia por engano */
+      }
+    }
+    setDependentes(achados)
+    setChecandoDep(false)
+  }
+
+  async function confirmarExclusao() {
+    if (!apagando) return
+    try {
+      await pb.collection(def.chave).delete(apagando.id)
+      toast({ title: 'Apagado', description: `O ${def.singular} foi removido.` })
+      setApagando(null)
+      await carregar()
+    } catch {
+      toast({
+        title: 'Não consegui apagar',
+        description: 'Pode haver registro ligado a este. Use Desativar em vez de apagar.',
+      })
+      setApagando(null)
+    }
+  }
+
+  async function alternarAtivo(r: Registro, v: boolean) {
+    if (!def.campoAtivo) return
+    try {
+      await pb.collection(def.chave).update(r.id, { [def.campoAtivo]: v })
+      setRegistros((atual) =>
+        atual.map((x) => (x.id === r.id ? { ...x, [def.campoAtivo as string]: v } : x)),
+      )
+    } catch {
+      toast({ title: 'Não consegui salvar' })
+    }
+  }
+
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase()
+    if (!q) return registros
+    return registros.filter((r) =>
+      def.campos.some((c) =>
+        String(r[c.nome] ?? '')
+          .toLowerCase()
+          .includes(q),
+      ),
+    )
+  }, [registros, busca, def])
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Configuração</h2>
         <p className="text-sm text-slate-600">
-          O que o sistema lê, sobre o que ele escreve e quando publica. Tudo aqui é dado editável:
-          mexer não exige mexer em código.
+          O que o sistema lê, sobre o que escreve e quando publica. Tudo editável aqui — sem me
+          chamar.
         </p>
       </div>
 
-      <Tabs defaultValue="fontes">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="fontes">Fontes ({fontes.length})</TabsTrigger>
-          <TabsTrigger value="termos">Termos ({termos.length})</TabsTrigger>
-          <TabsTrigger value="canais">Canais ({canais.length})</TabsTrigger>
-          <TabsTrigger value="calendario">Calendário ({cal.length})</TabsTrigger>
-        </TabsList>
+      <div className="flex flex-wrap gap-1 border-b pb-px overflow-x-auto">
+        {COLECOES.map((c) => (
+          <button
+            key={c.chave}
+            onClick={() => {
+              setAba(c.chave)
+              setBusca('')
+            }}
+            className={`px-3 py-2 text-sm border-b-2 whitespace-nowrap ${
+              aba === c.chave
+                ? 'border-slate-900 text-slate-900 font-medium'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            {c.rotulo}
+          </button>
+        ))}
+      </div>
 
-        <TabsContent value="fontes" className="space-y-3">
-          <p className="text-xs text-slate-500">
-            Todas foram testadas: abriram e trouxeram notícia do dia. Desligar uma fonte tira ela da
-            coleta sem apagar nada.
-          </p>
-          {fontes.map((f) => (
-            <Card key={f.id}>
-              <CardContent className="p-4 flex items-start justify-between gap-4">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-sm">{f.nome}</span>
-                    <Badge variant="outline" className="font-normal uppercase text-[10px]">
-                      {f.tipo}
-                    </Badge>
-                    <Badge variant="outline" className="font-normal text-[10px]">
-                      {f.escopo}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-slate-500 truncate" title={f.url}>
-                    {f.url}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-slate-500">{f.ativo ? 'ativa' : 'parada'}</span>
-                  <Switch checked={f.ativo} onCheckedChange={(v) => alternar('fontes', f.id, v)} />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </TabsContent>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="text-sm text-slate-600 max-w-2xl">{def.descricao}</p>
+        <div className="flex gap-2 shrink-0">
+          <div className="relative">
+            <Search className="h-4 w-4 absolute left-2.5 top-2.5 text-slate-400" />
+            <Input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar…"
+              className="h-9 w-44 pl-8"
+            />
+          </div>
+          <Button onClick={abrirNovo} size="sm" className="h-9">
+            <Plus className="h-4 w-4 mr-1" />
+            Novo
+          </Button>
+        </div>
+      </div>
 
-        <TabsContent value="termos" className="space-y-3">
-          <p className="text-xs text-slate-500">
-            Assunto que a coleta persegue. Termo amplo traz blog perene; termo estreito traz
-            notícia.
-          </p>
-          {termos.map((t) => (
-            <Card key={t.id}>
-              <CardContent className="p-4 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400 w-4">{t.prioridade}</span>
-                  <span className="text-sm font-medium capitalize">{t.nome}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-slate-500">{t.ativo ? 'ativo' : 'parado'}</span>
-                  <Switch checked={t.ativo} onCheckedChange={(v) => alternar('termos', t.id, v)} />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </TabsContent>
+      {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
 
-        <TabsContent value="canais" className="space-y-3">
-          <p className="text-xs text-slate-500">
-            Onde o conteúdo sai. Publicação por API ainda não está ligada em nenhum canal — hoje o
-            sistema para no rascunho aprovado.
-          </p>
-          {canais.map((c) => (
-            <Card key={c.id}>
-              <CardContent className="p-4 flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium">{c.nome}</span>
-                    <Badge variant="outline" className="font-normal text-[10px]">
-                      voz {c.voz === 'eu' ? '"eu"' : '"nós"'}
-                    </Badge>
-                    <Badge className="font-normal text-[10px] bg-amber-100 text-amber-900 hover:bg-amber-100">
-                      {c.status_implementacao === 'pronto'
-                        ? 'conectado'
-                        : 'sem publicação automática'}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-slate-500">{c.perfil_ref}</p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-slate-500">{c.ativo ? 'ligado' : 'desligado'}</span>
-                  <Switch checked={c.ativo} onCheckedChange={(v) => alternar('canais', c.id, v)} />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </TabsContent>
+      {!carregando && filtrados.length === 0 && (
+        <Card>
+          <CardContent className="py-10 text-center space-y-2">
+            <p className="text-sm text-slate-700 font-medium">
+              {busca ? 'Nada encontrado para esta busca.' : 'Nenhum registro ainda.'}
+            </p>
+            {!busca && (
+              <Button variant="outline" size="sm" onClick={abrirNovo}>
+                Cadastrar o primeiro
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-        <TabsContent value="calendario" className="space-y-3">
-          <p className="text-xs text-slate-500">
-            Aprovado fora do dia do calendário espera o próximo dia ativo. É isso que impede
-            publicação em rajada.
-          </p>
-          {cal.map((k) => (
-            <Card key={k.id}>
-              <CardContent className="p-4 flex items-center justify-between gap-4">
+      <div className="space-y-2">
+        {filtrados.map((r) => (
+          <Card key={r.id}>
+            <CardContent className="p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-medium w-20">{DIA[k.dia_semana]}</span>
-                  <Badge variant="outline" className="font-normal capitalize text-[10px]">
-                    {k.formato}
-                  </Badge>
-                  <Badge variant="outline" className="font-normal capitalize text-[10px]">
-                    {k.pilar}
-                  </Badge>
-                  <span className="text-xs text-slate-500">{k.horario}</span>
+                  <span className="font-medium text-sm capitalize">
+                    {String(r[def.campoExibicao] ?? '—')}
+                  </span>
+                  {def.campos
+                    .filter((c) => c.tipo === 'select' && r[c.nome])
+                    .slice(0, 3)
+                    .map((c) => (
+                      <Badge
+                        key={c.nome}
+                        variant="outline"
+                        className="font-normal text-[10px] capitalize"
+                      >
+                        {rotuloOpcao(String(r[c.nome]))}
+                      </Badge>
+                    ))}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-slate-500">{k.ativo ? 'ativo' : 'parado'}</span>
-                  <Switch
-                    checked={k.ativo}
-                    onCheckedChange={(v) => alternar('calendario_publicacao', k.id, v)}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </TabsContent>
-      </Tabs>
+                {def.campoExibicaoSec && (
+                  <p className="text-xs text-slate-500 truncate mt-0.5">
+                    {String(r[def.campoExibicaoSec] ?? '')}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {def.campoAtivo && (
+                  <div className="flex items-center gap-1.5 mr-1">
+                    <span className="text-[11px] text-slate-500 hidden sm:inline">
+                      {r[def.campoAtivo] ? 'ativo' : 'parado'}
+                    </span>
+                    <Switch
+                      checked={!!r[def.campoAtivo]}
+                      onCheckedChange={(v) => alternarAtivo(r, v)}
+                    />
+                  </div>
+                )}
+                <Button variant="ghost" size="sm" onClick={() => abrirEdicao(r)} title="Editar">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => prepararExclusao(r)}
+                  title="Apagar"
+                  className="text-slate-500 hover:text-red-700"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
 
       <Card>
         <CardHeader className="pb-2">
@@ -216,6 +417,146 @@ export default function Config() {
           <p>· Coleta de métrica depois de publicar</p>
         </CardContent>
       </Card>
+
+      {/* Formulario */}
+      <Dialog open={formAberto} onOpenChange={setFormAberto}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {editando ? `Editar ${def.singular}` : `Novo ${def.singular}`}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {def.campos.map((c) => (
+              <CampoForm
+                key={c.nome}
+                campo={c}
+                valor={valores[c.nome]}
+                erro={erros[c.nome]}
+                onChange={(v) => setValores((a) => ({ ...a, [c.nome]: v }))}
+              />
+            ))}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFormAberto(false)} disabled={salvando}>
+              Cancelar
+            </Button>
+            <Button onClick={salvar} disabled={salvando}>
+              {salvando ? 'Salvando…' : editando ? 'Salvar alteração' : 'Criar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Exclusao */}
+      <AlertDialog open={!!apagando} onOpenChange={(o) => !o && setApagando(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Apagar {def.singular} “{apagando ? String(apagando[def.campoExibicao]) : ''}”?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {checandoDep
+                ? 'Conferindo se algo depende deste registro…'
+                : dependentes.length > 0
+                  ? 'Isso está em uso. Apagar quebraria o histórico abaixo.'
+                  : 'Nada depende deste registro. A exclusão é definitiva.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {dependentes.length > 0 && (
+            <Alert>
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                <span className="font-medium">Bloqueado:</span> {dependentes.join(', ')}. Use{' '}
+                <strong>Desativar</strong> em vez de apagar — assim o histórico continua íntegro e o
+                registro para de ser usado.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <Separator />
+
+          <AlertDialogFooter>
+            <AlertDialogCancel>Fechar</AlertDialogCancel>
+            {dependentes.length === 0 && !checandoDep && (
+              <Button variant="destructive" onClick={confirmarExclusao}>
+                Apagar definitivo
+              </Button>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
+function CampoForm({
+  campo,
+  valor,
+  erro,
+  onChange,
+}: {
+  campo: CampoDef
+  valor: any
+  erro?: string
+  onChange: (v: any) => void
+}) {
+  const largura = campo.largura === 'metade' ? 'sm:col-span-1' : 'sm:col-span-2'
+
+  if (campo.tipo === 'bool') {
+    return (
+      <div className="flex items-center justify-between gap-3 border rounded p-3">
+        <div>
+          <div className="text-sm font-medium">{campo.rotulo}</div>
+          {campo.ajuda && <p className="text-xs text-slate-500">{campo.ajuda}</p>}
+        </div>
+        <Switch checked={!!valor} onCheckedChange={onChange} />
+      </div>
+    )
+  }
+
+  return (
+    <div className={`grid gap-1 ${largura}`}>
+      <Label htmlFor={campo.nome} className="text-sm">
+        {campo.rotulo}
+        {campo.obrigatorio && <span className="text-red-600 ml-0.5">*</span>}
+      </Label>
+
+      {campo.tipo === 'select' ? (
+        <Select value={String(valor ?? '')} onValueChange={(v) => onChange(v || '')}>
+          <SelectTrigger id={campo.nome}>
+            <SelectValue placeholder="Escolha" />
+          </SelectTrigger>
+          <SelectContent>
+            {(campo.opcoes || []).map((o) => (
+              <SelectItem key={o} value={o}>
+                {rotuloOpcao(o)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : campo.tipo === 'textarea' ? (
+        <Textarea
+          id={campo.nome}
+          value={String(valor ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+          rows={3}
+        />
+      ) : (
+        <Input
+          id={campo.nome}
+          type={campo.tipo === 'number' ? 'number' : 'text'}
+          value={String(valor ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={campo.tipo === 'url' ? 'https://' : ''}
+        />
+      )}
+
+      {campo.ajuda && !erro && <p className="text-xs text-slate-500">{campo.ajuda}</p>}
+      {erro && <p className="text-xs text-red-600">{erro}</p>}
     </div>
   )
 }

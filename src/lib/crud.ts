@@ -1,0 +1,291 @@
+// Descritores das colecoes de configuracao. O formulario, a lista e a
+// validacao sao gerados a partir daqui: uma tela generica em vez de sete telas
+// copiadas. Se um campo novo entrar numa colecao, entra aqui.
+
+export type TipoCampo = 'text' | 'textarea' | 'url' | 'bool' | 'number' | 'select'
+
+export type CampoDef = {
+  nome: string
+  rotulo: string
+  tipo: TipoCampo
+  opcoes?: string[]
+  obrigatorio?: boolean
+  ajuda?: string
+  padrao?: string | boolean | number
+  largura?: 'cheia' | 'metade'
+}
+
+export type Dependencia = { colecao: string; campo: string; descricao: string }
+
+export type ColecaoDef = {
+  chave: string
+  rotulo: string
+  singular: string
+  descricao: string
+  campoExibicao: string
+  campoExibicaoSec?: string
+  campoAtivo?: string
+  temCliente: boolean
+  campos: CampoDef[]
+  dependentes?: Dependencia[]
+}
+
+export const COLECOES: ColecaoDef[] = [
+  {
+    chave: 'fontes',
+    rotulo: 'Fontes',
+    singular: 'fonte',
+    descricao:
+      'De onde o sistema lê notícia. Só entra endereço que responde: catálogo com fonte quebrada é pior que catálogo nenhum.',
+    campoExibicao: 'nome',
+    campoExibicaoSec: 'url',
+    campoAtivo: 'ativo',
+    temCliente: true,
+    campos: [
+      { nome: 'nome', rotulo: 'Nome da fonte', tipo: 'text', obrigatorio: true },
+      {
+        nome: 'url',
+        rotulo: 'Endereço (URL)',
+        tipo: 'url',
+        obrigatorio: true,
+        ajuda: 'Para RSS, o endereço do feed. Ex.: https://portal.com.br/feed/',
+      },
+      {
+        nome: 'tipo',
+        rotulo: 'Tipo',
+        tipo: 'select',
+        opcoes: ['rss', 'pagina'],
+        obrigatorio: true,
+        padrao: 'rss',
+        largura: 'metade',
+      },
+      {
+        nome: 'escopo',
+        rotulo: 'Escopo',
+        tipo: 'select',
+        opcoes: ['setor', 'economia', 'geral'],
+        obrigatorio: true,
+        padrao: 'setor',
+        largura: 'metade',
+      },
+      { nome: 'observacao', rotulo: 'Observação', tipo: 'textarea' },
+    ],
+  },
+  {
+    chave: 'termos',
+    rotulo: 'Termos',
+    singular: 'termo',
+    descricao:
+      'Assunto que a coleta persegue. Termo amplo traz blog perene; termo estreito traz notícia do dia.',
+    campoExibicao: 'nome',
+    campoAtivo: 'ativo',
+    temCliente: true,
+    campos: [
+      { nome: 'nome', rotulo: 'Termo de busca', tipo: 'text', obrigatorio: true },
+      {
+        nome: 'prioridade',
+        rotulo: 'Prioridade',
+        tipo: 'number',
+        ajuda: '1 é o mais importante. Ordena a busca.',
+        largura: 'metade',
+        padrao: 1,
+      },
+      { nome: 'observacao', rotulo: 'Por que este termo', tipo: 'textarea' },
+    ],
+    dependentes: [
+      { colecao: 'noticias', campo: 'termo', descricao: 'notícia(s) apontam para este termo' },
+    ],
+  },
+  {
+    chave: 'canais',
+    rotulo: 'Canais',
+    singular: 'canal',
+    descricao:
+      'Onde o conteúdo sai. É esta lista que define quantas variantes por notícia: uma por canal ativo.',
+    campoExibicao: 'nome',
+    campoExibicaoSec: 'perfil_ref',
+    campoAtivo: 'ativo',
+    temCliente: true,
+    campos: [
+      { nome: 'nome', rotulo: 'Nome do canal', tipo: 'text', obrigatorio: true },
+      {
+        nome: 'tipo_rede',
+        rotulo: 'Rede',
+        tipo: 'select',
+        opcoes: ['instagram', 'linkedin', 'facebook', 'youtube'],
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 'instagram',
+      },
+      {
+        nome: 'voz',
+        rotulo: 'Voz',
+        tipo: 'select',
+        opcoes: ['eu', 'nos'],
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 'eu',
+        ajuda: '"eu" para perfil pessoal; "nós" para empresa.',
+      },
+      { nome: 'perfil_ref', rotulo: 'Perfil', tipo: 'text', ajuda: 'Ex.: ce.moretti' },
+      {
+        nome: 'status_implementacao',
+        rotulo: 'Publicação automática',
+        tipo: 'select',
+        opcoes: ['nao_disponivel', 'pronto'],
+        padrao: 'nao_disponivel',
+      },
+    ],
+    dependentes: [
+      { colecao: 'variantes', campo: 'canal', descricao: 'variante(s) usam este canal' },
+      {
+        colecao: 'publicacoes',
+        campo: 'canal',
+        descricao: 'publicação(ões) saíram por este canal',
+      },
+    ],
+  },
+  {
+    chave: 'calendario_publicacao',
+    rotulo: 'Calendário',
+    singular: 'horário do calendário',
+    descricao:
+      'Quando sai o quê. Aprovado fora do dia ativo espera o próximo — é isso que impede publicação em rajada.',
+    campoExibicao: 'dia_semana',
+    campoExibicaoSec: 'horario',
+    campoAtivo: 'ativo',
+    temCliente: true,
+    campos: [
+      {
+        nome: 'dia_semana',
+        rotulo: 'Dia da semana',
+        tipo: 'select',
+        opcoes: ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo'],
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 'segunda',
+      },
+      {
+        nome: 'formato',
+        rotulo: 'Formato',
+        tipo: 'select',
+        opcoes: ['reel', 'carrossel', 'estatico', 'artigo'],
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 'carrossel',
+      },
+      {
+        nome: 'pilar',
+        rotulo: 'Pilar',
+        tipo: 'select',
+        opcoes: ['prova', 'objecao', 'autoridade'],
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 'prova',
+      },
+      {
+        nome: 'horario',
+        rotulo: 'Horário',
+        tipo: 'text',
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: '18:00',
+        ajuda: 'Formato 24h: 18:00',
+      },
+    ],
+  },
+  {
+    chave: 'marcas',
+    rotulo: 'Base de marca',
+    singular: 'perfil de marca',
+    descricao:
+      'Sem isto o sistema escreve textos iguais. É a referência de voz que a geração vai consultar.',
+    campoExibicao: 'perfil',
+    temCliente: true,
+    campos: [
+      {
+        nome: 'perfil',
+        rotulo: 'Perfil',
+        tipo: 'text',
+        obrigatorio: true,
+        ajuda: 'Ex.: ce.moretti',
+      },
+      {
+        nome: 'voz',
+        rotulo: 'Voz',
+        tipo: 'select',
+        opcoes: ['eu', 'nos'],
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 'eu',
+      },
+      { nome: 'posicionamento', rotulo: 'Posicionamento', tipo: 'textarea' },
+      { nome: 'tom', rotulo: 'Tom de voz', tipo: 'textarea' },
+      { nome: 'pilares', rotulo: 'Pilares de conteúdo', tipo: 'textarea' },
+      {
+        nome: 'o_que_nao_dizer',
+        rotulo: 'O que NÃO dizer',
+        tipo: 'textarea',
+        ajuda: 'É a regra mais importante daqui: é ela que impede o erro grave.',
+      },
+      { nome: 'publico', rotulo: 'Público', tipo: 'textarea' },
+      { nome: 'provas', rotulo: 'Provas e resultados', tipo: 'textarea' },
+    ],
+  },
+  {
+    chave: 'regras_engajamento',
+    rotulo: 'Regras por rede',
+    singular: 'regra de rede',
+    descricao:
+      'O que cada rede aceita. Se virar texto solto, a geração interpreta frouxo e a regra deixa de restringir.',
+    campoExibicao: 'tipo_rede',
+    campoExibicaoSec: 'formatos_permitidos',
+    temCliente: false,
+    campos: [
+      {
+        nome: 'tipo_rede',
+        rotulo: 'Rede',
+        tipo: 'select',
+        opcoes: ['instagram', 'linkedin', 'facebook', 'youtube'],
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 'instagram',
+      },
+      {
+        nome: 'limite_caracteres',
+        rotulo: 'Limite de caracteres',
+        tipo: 'number',
+        obrigatorio: true,
+        largura: 'metade',
+        padrao: 2200,
+      },
+      { nome: 'gancho_ate', rotulo: 'Gancho até (caracteres)', tipo: 'number', largura: 'metade' },
+      { nome: 'max_hashtags', rotulo: 'Máximo de hashtags', tipo: 'number', largura: 'metade' },
+      { nome: 'cta_obrigatorio', rotulo: 'Exige chamada para ação', tipo: 'bool' },
+      { nome: 'formatos_permitidos', rotulo: 'Formatos permitidos', tipo: 'text' },
+      { nome: 'melhor_horario', rotulo: 'Melhor horário', tipo: 'text' },
+    ],
+  },
+  {
+    chave: 'tipos_criativo',
+    rotulo: 'Tipos de criativo',
+    singular: 'tipo de criativo',
+    descricao:
+      'Campo e lista agora; geração de mídia em versão futura. Sem o campo, quando a geração chegar as variantes antigas não sabem o que eram.',
+    campoExibicao: 'nome',
+    campoAtivo: 'ativo',
+    temCliente: true,
+    campos: [
+      { nome: 'nome', rotulo: 'Nome', tipo: 'text', obrigatorio: true },
+      { nome: 'gera_midia', rotulo: 'Gera mídia (imagem/vídeo)', tipo: 'bool' },
+      { nome: 'disponivel_na_versao', rotulo: 'Disponível nesta versão', tipo: 'bool' },
+    ],
+    dependentes: [
+      { colecao: 'variantes', campo: 'tipo_criativo', descricao: 'variante(s) usam este tipo' },
+    ],
+  },
+]
+
+export function acharColecao(chave: string): ColecaoDef | undefined {
+  return COLECOES.find((c) => c.chave === chave)
+}
