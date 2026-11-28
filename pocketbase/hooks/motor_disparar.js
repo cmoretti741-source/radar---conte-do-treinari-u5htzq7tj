@@ -176,7 +176,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // Palavra comum e ignorada como ancora. As demais valem como assunto.
       const COMUNS = ['aco', 'preco', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
       let ancoras = 0
-      let casadas = 0
 
       for (let p = 0; p < partes.length; p++) {
         const raizP = partes[p].length > 5 ? partes[p].slice(0, 5) : partes[p]
