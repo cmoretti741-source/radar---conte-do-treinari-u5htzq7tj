@@ -237,9 +237,8 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       //   em texto solto; "importacao", "chines", "plano" nao.
       //
       // Palavra comum e ignorada como ancora. As demais valem como assunto.
-      // Palavra comum nao ancora sozinha. Mas palavra de 3+ letras que nao
-      // esta nesta lista ancora: "aco" e generico, "aplicacao"/"chines" nao.
-      // Era o que faltava para "preco do aco" casar com "Aco importado".
+      // Palavra comum demais para servir de assunto sozinha. "aco" e generico
+      // (aparece em qualquer texto de economia); as demais idem.
       const COMUNS = ['aco', 'preco', 'plano', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
       let ancoras = 0
 
@@ -257,30 +256,26 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         if (noT) ancoras++
       }
 
-      // Regra revisada em 28/11 (a anterior quebrava termo curto):
-      // - Termo de UMA palavra ("aço", "IA", "5x2"): basta casar. Antes exigia
-      //   duas e nenhum termo curto funcionava.
-      // - Termo de duas ou mais: exige 2 casadas e ao menos uma palavra forte
-      //   no titulo (ou o termo inteiro casado).
-      // Regra corrigida (testada em 28/11 contra 142 itens reais):
+      // ---- Regra final, medida em 28/11 com termos reais do cliente ----
       //
-      // Termo de UMA palavra ("aço", "IA", "5x2", "5S"):
-      //   exige a palavra no TITULO. Só no resumo deixava passar tudo, porque
-      //   "aço" aparece no corpo de qualquer materia de economia.
+      // O que cada tentativa ensinou:
+      //   "todas as palavras"  -> 0 resultados (termo e assunto, nao frase)
+      //   "2 de 3 palavras"    -> entra futebol e advocacia
+      //   "so digitos contam"  -> o "5" de "Escala 5 x 2" captura tudo
       //
-      // Termo de duas ou mais: exige 2 casadas E ao menos uma palavra forte
-      //   no titulo (ou o termo inteiro casado).
-      // Regra final (testada em 28/11 com termos reais):
+      // O que separa assunto de ruido, de fato:
+      //   1. Pelo menos uma palavra do termo tem que estar no TITULO.
+      //      "Palmeiras enfrentara o Boca" nao tem palavra de nenhum termo.
+      //   2. E o total casado tem que ser pelo menos metade do termo.
+      //      "preco do aco" casa com "Aco importado" porque "aco" esta no
+      //      titulo — e o leitor entende que e o mesmo assunto.
       //
-      // Uma palavra  -> precisa estar no TITULO.
-      // Duas ou mais -> pelo menos 2 casadas E uma ancora no titulo.
-      //                 Sem ancora, ou casa o termo inteiro, ou nada.
-      if (partes.length === 1) {
-        if (ancoras === 0) continue
-      } else {
-        if (casadas < 2) continue
-        if (ancoras === 0 && casadas < partes.length) continue
-      }
+      // Se nada casar, devolve null: noticia sem assunto NAO entra.
+      const minimoTotal = partes.length === 1 ? 1 : Math.ceil(partes.length / 2)
+
+      if (ancoras === 0) continue
+      if (casadas < minimoTotal) continue
+
       return listaTermos[i]
     }
     return null
