@@ -92,16 +92,24 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return v
   }
 
+  function raiz5(p) {
+    return p.substring(0, 5)
+  }
+
   function achaPalavra(texto, textoCompacto, bruto) {
     const palavra = String(bruto)
     const alvos = variantesDaPalavra(palavra)
     for (let i = 0; i < alvos.length; i++) {
       const v = String(alvos[i])
-      if (v.length <= 2) {
-        if (new RegExp('\\b' + v + '\\b').test(texto)) return true
+      if (v.length > 6) {
+        // Palavra longa: raiz de 5 no inicio da palavra ("importacao" ->
+        // "impor", que casa "importado" e "importacoes").
+        if (new RegExp('\\b' + raiz5(v)).test(texto)) return true
       } else {
-        const raiz = v.length > 6 ? v.substring(0, 5) : v
-        if (new RegExp('\\b' + raiz).test(texto)) return true
+        // Palavra curta: precisa fechar a palavra tambem. Sem o \b final,
+        // "\baco" casa "acordo" e "acompanha" — foi isso que trouxe 39
+        // materias do G1 como se fossem de aco.
+        if (new RegExp('\\b' + v + '\\b').test(texto)) return true
       }
     }
     // So token com letra E numero casa colado ("5x2" = "5 x 2").
