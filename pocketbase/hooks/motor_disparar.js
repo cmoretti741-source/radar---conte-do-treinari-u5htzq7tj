@@ -431,7 +431,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   //    em pallets num corredor de galpao" gera.
   //  - Nunca rosto gerado por IA. Se a lamina pede o Carlos, usa foto real.
   function montarBriefing(noticia, varianteTexto, marca, rede) {
-    const cena = marca.visual_cena || 'fabrica_real'
+    const tipoCena = marca.visual_cena || 'fabrica_real'
     const estilo = marca.visual_estilo || 'foto_real'
     const proporcao = marca.visual_proporcao || '4:5'
     const cores = marca.visual_cores || ''
@@ -465,7 +465,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const resumo = String(noticia.resumo || '').substring(0, 400)
 
     // 1 a 3 imagens conforme o que a marca aceita, no maximo 3.
-    const querImagem = cena !== 'tipografico'
+    const querImagem = tipoCena !== 'tipografico'
 
     const laminas = []
     laminas.push(
