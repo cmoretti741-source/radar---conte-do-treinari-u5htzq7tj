@@ -247,9 +247,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       //   duas e nenhum termo curto funcionava.
       // - Termo de duas ou mais: exige 2 casadas e ao menos uma palavra forte
       //   no titulo (ou o termo inteiro casado).
-      const exigido = partes.length === 1 ? 1 : 2
-      if (casadas < exigido) continue
-      if (partes.length > 1 && ancoras === 0 && casadas < partes.length) continue
+      // Regra corrigida (testada em 28/11 contra 142 itens reais):
+      //
+      // Termo de UMA palavra ("aço", "IA", "5x2", "5S"):
+      //   exige a palavra no TITULO. Só no resumo deixava passar tudo, porque
+      //   "aço" aparece no corpo de qualquer materia de economia.
+      //
+      // Termo de duas ou mais: exige 2 casadas E ao menos uma palavra forte
+      //   no titulo (ou o termo inteiro casado).
+      if (partes.length === 1) {
+        if (ancoras === 0) continue
+      } else {
+        if (casadas < 2) continue
+        if (ancoras === 0 && casadas < partes.length) continue
+      }
 
       return listaTermos[i]
     }
