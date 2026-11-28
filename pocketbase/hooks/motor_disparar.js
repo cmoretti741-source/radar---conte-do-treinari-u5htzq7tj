@@ -190,10 +190,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         if (new RegExp('\\b' + raiz).test(texto)) return true
       }
     }
-    // Numero e sigla colada: "5x2" casa "5 x 2" e vice-versa.
-    if (/[0-9]/.test(palavra)) {
+    // Numero e sigla colada: "5x2" casa "5 x 2" e vice-versa — mas SO se o
+    // token tiver letra junto do numero. Um token que e so digito ("5") nao
+    // pode casar por indexOf em texto compactado: "5" aparece em quase toda
+    // materia (datas, valores, percentuais) e foi isso que fez "Escala 5 x 2"
+    // capturar 167 noticias de politica e futebol.
+    if (/[0-9]/.test(palavra) && /[a-z]/.test(palavra)) {
       const cp = palavra.replace(/[^a-z0-9]/g, '')
-      if (cp && textoCompacto.indexOf(cp) >= 0) return true
+      if (cp.length >= 2 && textoCompacto.indexOf(cp) >= 0) return true
     }
     return false
   }
@@ -239,6 +243,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       for (let p = 0; p < partes.length; p++) {
         const ps = String(p)
         const raizP = ps.length > 5 ? ps.substring(0, 5) : ps
+        // Token so de digito nunca conta como palavra: "5" em "Escala 5 x 2"
+        // nao pode ser o que identifica o assunto.
+        if (!/[a-z]/.test(ps)) continue
+
         const noT = achaPalavra(t, tc, ps)
         const noR = achaPalavra(r, rc, ps)
         if (noT || noR) casadas++
