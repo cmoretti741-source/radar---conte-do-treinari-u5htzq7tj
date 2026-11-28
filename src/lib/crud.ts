@@ -284,6 +284,16 @@ export const COLECOES: ColecaoDef[] = [
       { colecao: 'variantes', campo: 'tipo_criativo', descricao: 'variante(s) usam este tipo' },
     ],
   },
+  {
+    chave: 'motivos_descarte',
+    rotulo: 'Motivos de descarte',
+    singular: 'motivo de descarte',
+    descricao:
+      'Os motivos que aparecem ao descartar um rascunho em Aprovar. Cada motivo cadastrado vira uma opção no modal.',
+    campoExibicao: 'nome',
+    temCliente: false,
+    campos: [{ nome: 'nome', rotulo: 'Motivo', tipo: 'text', obrigatorio: true }],
+  },
 ]
 
 export function acharColecao(chave: string): ColecaoDef | undefined {

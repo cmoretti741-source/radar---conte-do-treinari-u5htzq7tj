@@ -33,6 +33,15 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { ArrowUpRight, Check, ExternalLink, Pencil, X } from 'lucide-react'
 
+// Motivos usados se a coleção não puder ser lida ou estiver vazia.
+const MOTIVOS_PADRAO = [
+  'Não é o nosso tom',
+  'Fato errado ou desatualizado',
+  'Já falamos disso recentemente',
+  'Não interessa ao nosso público',
+  'Sem relação com o que vendemos',
+]
+
 const COR_ANGULO: Record<string, string> = {
   prova: 'bg-blue-100 text-blue-800',
   objecao: 'bg-amber-100 text-amber-900',
@@ -60,6 +69,7 @@ export default function Aprovacao() {
   const [editando, setEditando] = useState<Record<string, string>>({})
   const [editandoGanchoId, setEditandoGanchoId] = useState<string>('')
   const [valorGancho, setValorGancho] = useState('')
+  const [motivos, setMotivos] = useState<string[]>(MOTIVOS_PADRAO)
 
   const [canal, setCanal] = useState('todos')
   const [angulo, setAngulo] = useState('todos')
@@ -70,8 +80,25 @@ export default function Aprovacao() {
       return
     }
     carregar()
+    carregarMotivos()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Motivos de descarte cadastrados na configuração, na mesma ordem da aba.
+  async function carregarMotivos() {
+    try {
+      const lista = await pb
+        .collection('motivos_descarte')
+        .getFullList<{ nome: string }>({ requestKey: null })
+      const nomes = lista
+        .map((m) => String(m.nome || '').trim())
+        .filter((n) => n !== '')
+        .sort((a, b) => a.localeCompare(b))
+      setMotivos(nomes.length > 0 ? nomes : MOTIVOS_PADRAO)
+    } catch {
+      setMotivos(MOTIVOS_PADRAO)
+    }
+  }
 
   async function carregar() {
     setCarregando(true)
@@ -377,15 +404,9 @@ export default function Aprovacao() {
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <div className="space-y-2">
-                      {[
-                        'Não é o nosso tom',
-                        'Fato errado ou desatualizado',
-                        'Já falamos disso recentemente',
-                        'Não interessa ao nosso público',
-                        'Sem relação com o que vendemos',
-                      ].map((m) => (
+                      {motivos.map((m, i) => (
                         <Button
-                          key={m}
+                          key={`${i}-${m}`}
                           variant="outline"
                           size="sm"
                           className="w-full justify-start font-normal"

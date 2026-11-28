@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T22:04:44.750Z",
+  "generatedAt": "2026-11-28T22:17:23.524Z",
   "collections": [
     {
       "name": "users",
@@ -927,6 +927,40 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_disparos_cliente ON disparos (cliente, executado_em DESC)"]
+    },
+    {
+      "name": "motivos_descarte",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
     }
   ]
 }
