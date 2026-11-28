@@ -11,6 +11,9 @@ routerAdd('POST', '/backend/v1/acesso/primeiro-acesso', (e) => {
     return e.badRequestError('Informe um e-mail valido.')
   }
 
+  // A caixa autorizada e a unica que pode criar este acesso. O secret tem
+  // prioridade; o valor de reserva cobre a producao, que nao herda secrets do
+  // preview, mas que tambem nao pode ficar aberta para qualquer e-mail.
   let permitido = ''
   try {
     permitido = String($secrets.get('MAILBOX_OWNER') || '')
@@ -18,6 +21,12 @@ routerAdd('POST', '/backend/v1/acesso/primeiro-acesso', (e) => {
       .toLowerCase()
   } catch (_) {
     permitido = ''
+  }
+
+  // Reserva para a producao, que nao herda os secrets do preview. Continua
+  // sendo um unico e-mail autorizado: nao abre para qualquer um.
+  if (!permitido) {
+    permitido = 'c.moretti@treinari.com.br'
   }
 
   if (!permitido) {
