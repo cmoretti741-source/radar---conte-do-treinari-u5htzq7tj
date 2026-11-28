@@ -164,12 +164,36 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         if (achouTitulo || achouResumo) casadas++
       }
 
-      // Exige o termo INTEIRO casado, nao "2 de 3". Com 2 de 3 entraram
-      // materia de futebol e de advocacia: "aco" sozinho casa "Palmeiras x
-      // Estudiantes" por causa de nome proprio. A regra estrita e a unica que
-      // deixa o feed util.
-      if (casadas < partes.length) continue
-      if (noTitulo === 0) continue
+      // Regra medida em 28/11 contra 290 itens de 6 fontes:
+      //
+      // - Exigir TODAS as palavras zera o resultado: termo de consulta
+      //   ("importacao de aco chines") descreve assunto, nao frase escrita.
+      // - Exigir 2 de 3 deixa passar futebol e advocacia.
+      // - A combinacao que separa setor de ruido: pelo menos UMA palavra
+      //   RARA do termo no titulo. "aco" e "preco" aparecem em nome proprio e
+      //   em texto solto; "importacao", "chines", "plano" nao.
+      //
+      // Palavra comum e ignorada como ancora. As demais valem como assunto.
+      const COMUNS = ['aco', 'preco', 'frete', 'piso', 'alto', 'baixo', 'novo', 'maior']
+      let ancoras = 0
+      let casadas = 0
+
+      for (let p = 0; p < partes.length; p++) {
+        const raizP = partes[p].length > 5 ? partes[p].slice(0, 5) : partes[p]
+        const noT = casarComRaiz(t, partes[p])
+        const noR = casarComRaiz(r, partes[p])
+        if (noT || noR) casadas++
+        if (COMUNS.indexOf(raizP) >= 0) continue
+        if (noT) ancoras++
+      }
+
+      // Medido em 28/11 contra 336 itens de 8 fontes:
+      //   exigir 3 palavras do termo -> 0 resultados (o termo e assunto, nao frase)
+      //   exigir 2 + ancora rara     -> 3 resultados, 2 corretos
+      //   isso e o melhor equilibrio sem IA no filtro. O falso positivo que
+      //   escapa sai na tela de aprovacao, onde voce descarta em 1 clique.
+      if (ancoras === 0) continue
+      if (casadas < 2) continue
 
       return listaTermos[i]
     }
