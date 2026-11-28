@@ -106,10 +106,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return saida
   }
 
-  // Regra: TODAS as palavras do termo precisam aparecer no titulo OU no
-  // resumo. Palavra de ligacao ("do", "de") nao conta como exigencia.
-  // E preciso distinguir duas coisas que se confundiam: "o termo casou" e
-  // "o termo casou por acidente". Por isso a funcao devolve tambem onde casou.
+  // Regra de casamento, em tres partes:
+  //
+  // 1. Compara por RAIZ de 5 letras, nao por palavra inteira. Sem isso
+  //    "importacao" nunca casa com "importado" e "aco" nunca casa com "acos".
+  // 2. Nao exige TODAS as palavras: um termo de consulta ("importacao de aco
+  //    chines") descreve um assunto, nao uma frase que precise estar escrita.
+  //    Exige 2 raizes casadas — ou 1, se o termo tiver uma palavra so.
+  // 3. Pelo menos uma dessas raizes tem que estar no TITULO. E isto que
+  //    impede a materia de politica que cita "aco" de passagem no meio do
+  //    texto de entrar como se fosse noticia do setor.
+  function raiz(palavra) {
+    return palavra.length > 5 ? palavra.slice(0, 5) : palavra
+  }
+
   function casarTermo(titulo, resumo, listaTermos) {
     const t = semAcento(titulo)
     const r = semAcento(resumo)
@@ -118,28 +128,24 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       const partes = semAcento(listaTermos[i].nome)
         .split(/\s+/)
         .filter(function (p) {
-          return p.length > 2 && ['dos', 'das', 'com', 'para', 'por'].indexOf(p) < 0
+          return p.length > 2 && ['dos', 'das', 'com', 'para', 'por', 'uma'].indexOf(p) < 0
         })
       if (partes.length === 0) continue
 
       let noTitulo = 0
-      let noResumo = 0
-      let total = 0
+      let casadas = 0
 
       for (let p = 0; p < partes.length; p++) {
-        const palavra = partes[p]
-        const achouTitulo = t.indexOf(palavra) >= 0
-        const achouResumo = r.indexOf(palavra) >= 0
+        const rp = raiz(partes[p])
+        const achouTitulo = t.indexOf(rp) >= 0
+        const achouResumo = r.indexOf(rp) >= 0
         if (achouTitulo) noTitulo++
-        if (achouResumo) noResumo++
-        if (achouTitulo || achouResumo) total++
+        if (achouTitulo || achouResumo) casadas++
       }
 
-      if (total < partes.length) continue
+      const minimo = partes.length === 1 ? 1 : 2
 
-      // Exigencia extra: o assunto principal tem que estar no titulo.
-      // Noticia de politica pode citar "aco" de passagem no corpo — isso nao
-      // faz dela uma noticia sobre aco.
+      if (casadas < minimo) continue
       if (noTitulo === 0) continue
 
       return listaTermos[i]
