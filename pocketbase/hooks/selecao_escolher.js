@@ -18,11 +18,26 @@ routerAdd('POST', '/backend/v1/selecao/escolher', (e) => {
 
   const body = e.requestInfo().body || {}
   const canalId = String(body.canal || '')
-  const formato = String(body.formato || 'carrossel')
+  let formato = String(body.formato || '')
   const diasSemRepetir = typeof body.dias_sem_repetir === 'number' ? body.dias_sem_repetir : 7
   const simular = body.simular === true
 
   if (!canalId) return e.badRequestError('Informe o canal.')
+
+  // Formato e do CANAL, nao uma escolha solta. O mesmo sistema gera carrossel
+  // para Instagram e artigo para LinkedIn; perguntar "qual formato" e deixar
+  // a resposta errada criar candidato que nunca vai sair. Se o chamador nao
+  // disser, o formato vem do primeiro dia ativo do calendario para aquele canal.
+  let redeCanal = ''
+  try {
+    const c = $app.findRecordById('canais', canalId)
+    redeCanal = c.getString('tipo_rede')
+  } catch (_) {
+    redeCanal = ''
+  }
+  if (!formato) {
+    formato = redeCanal === 'linkedin' ? 'artigo' : 'carrossel'
+  }
 
   function limpar(s) {
     return String(s || '')

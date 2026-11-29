@@ -38,7 +38,12 @@ export default function Escolha() {
   const [erro, setErro] = useState('')
   const [canais, setCanais] = useState<any[]>([])
   const [canal, setCanal] = useState('')
-  const [formato, setFormato] = useState('carrossel')
+  // O formato NAO e escolha livre: o Instagram publica carrossel e o LinkedIn
+  // publica artigo. Deixar o usuario trocar aqui criava candidato para um
+  // formato que aquele canal nunca vai usar. O formato segue a rede.
+  const redeDoCanal = (id: string) =>
+    String((canais.find((c: any) => c.id === id) || {}).tipo_rede || 'instagram')
+  const formatoDoCanal = redeDoCanal(canal) === 'linkedin' ? 'artigo' : 'carrossel'
   const [semCanal, setSemCanal] = useState(false)
 
   useEffect(() => {
@@ -69,7 +74,7 @@ export default function Escolha() {
     }
     calcular()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canal, formato])
+  }, [canal])
 
   async function calcular() {
     setCarregando(true)
@@ -77,7 +82,7 @@ export default function Escolha() {
     try {
       const r: any = await pb.send('/backend/v1/selecao/escolher', {
         method: 'POST',
-        body: { canal, formato, simular: true },
+        body: { canal, formato: formatoDoCanal, simular: true },
       })
       if (r && r.ok) setDados(r)
       else setErro(r?.motivo || 'Não consegui calcular.')
@@ -112,16 +117,10 @@ export default function Escolha() {
             </option>
           ))}
         </select>
-        <select
-          value={formato}
-          onChange={(e) => setFormato(e.target.value)}
-          className="text-sm border rounded px-2 py-1.5 bg-white"
-        >
-          <option value="carrossel">Carrossel</option>
-          <option value="estatico">Estático</option>
-          <option value="reel">Reel</option>
-          <option value="artigo">Artigo</option>
-        </select>
+        <span className="text-xs text-slate-600 border rounded px-2 py-1.5 bg-slate-50">
+          Formato deste canal:{' '}
+          <strong>{formatoDoCanal === 'artigo' ? 'Artigo' : 'Carrossel'}</strong>
+        </span>
         <Button variant="outline" size="sm" onClick={calcular} disabled={carregando}>
           {carregando ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Recalcular'}
         </Button>

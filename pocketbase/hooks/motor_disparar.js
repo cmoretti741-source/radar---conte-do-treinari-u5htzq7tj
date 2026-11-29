@@ -594,7 +594,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     }
   }
 
-  const TETO_IA = 8
+  // Teto proporcional aos canais ativos. Antes era fixo em 8 e, com 4 canais
+  // ligados, um disparo de 3 noticias precisava de 12 chamadas: o motor parava
+  // no meio e entregava post pela metade. Teto fixo quando o custo varia com a
+  // configuracao e uma armadilha — o limite tem que acompanhar quem gasta.
+  const TETO_IA = Math.max(8, canais.length * 4)
   let chamadas = 0
   let geradas = 0
   const erros = []
@@ -623,7 +627,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
 
   for (let i = 0; i < gravadas.length; i++) {
     if (chamadas >= TETO_IA) {
-      erros.push('Teto de geracao por disparo atingido (' + TETO_IA + ' chamadas).')
+      erros.push(
+        'Teto de geracao por disparo atingido (' +
+          TETO_IA +
+          ' chamadas). Aumente o teto ou reduza os canais ativos: hoje sao ' +
+          canais.length +
+          ' canal(is).',
+      )
       break
     }
     const noticia = gravadas[i]
