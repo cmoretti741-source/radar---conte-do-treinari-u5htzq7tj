@@ -37,21 +37,21 @@ export default function Publico() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-dvh bg-secondary/50">
       <div className="container mx-auto max-w-3xl px-4 py-10 space-y-6">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Publicações</h1>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             O que já saiu. Só material publicado aparece aqui.
           </p>
         </div>
 
-        {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
+        {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
         {erro && <p className="text-sm text-red-700">{erro}</p>}
 
         {!carregando && itens.length === 0 && !erro && (
           <Card>
-            <CardContent className="py-10 text-center text-sm text-slate-600">
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
               Nada publicado ainda.
             </CardContent>
           </Card>
@@ -68,23 +68,23 @@ export default function Publico() {
                   <Badge variant="outline" className="font-normal">
                     {FORMATO_LABEL[i.formato] || i.formato}
                   </Badge>
-                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                     {ANGULO_LABEL[i.angulo] || i.angulo}
                   </span>
                   {i.publicado_em && (
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-muted-foreground">
                       {new Date(i.publicado_em).toLocaleDateString('pt-BR')}
                     </span>
                   )}
                 </div>
-                <p className="text-sm font-medium text-slate-900">{i.titulo}</p>
-                <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                <p className="text-sm font-medium text-foreground">{i.titulo}</p>
+                <p className="text-sm text-foreground/90 whitespace-pre-line leading-relaxed">
                   {i.texto}
                 </p>
-                {i.hashtags && <p className="text-xs text-slate-500">{i.hashtags}</p>}
+                {i.hashtags && <p className="text-xs text-muted-foreground">{i.hashtags}</p>}
                 {i.url_post && (
                   <a
-                    className="text-xs underline text-slate-600"
+                    className="text-xs underline text-muted-foreground hover:text-brand-foreground"
                     href={i.url_post}
                     target="_blank"
                     rel="noreferrer"

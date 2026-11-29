@@ -96,7 +96,10 @@ export default function DialogoAprovacao({ variante, salvando, onFechar, onConfi
             ) : (
               <span />
             )}
-            <span id={`contador-instrucoes-${variante.id}`} className="text-[10px] text-slate-400">
+            <span
+              id={`contador-instrucoes-${variante.id}`}
+              className="text-[10px] text-muted-foreground"
+            >
               {texto.length} / {LIMITE_INSTRUCOES} caracteres
             </span>
           </div>

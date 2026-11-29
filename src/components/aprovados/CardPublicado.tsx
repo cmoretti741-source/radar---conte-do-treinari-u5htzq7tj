@@ -33,8 +33,10 @@ export default function CardPublicado({ publicacao, variante }: Props) {
           <Badge variant="outline" className="font-normal">
             {FORMATO_LABEL[variante.formato] || variante.formato}
           </Badge>
-          <Badge className="font-normal bg-sky-600 hover:bg-sky-600 text-[10px]">publicado</Badge>
-          <span className="ml-auto text-xs text-slate-500 flex items-center gap-1">
+          <Badge className="font-normal bg-primary hover:bg-primary text-primary-foreground text-[10px]">
+            publicado
+          </Badge>
+          <span className="ml-auto text-xs text-muted-foreground flex items-center gap-1">
             <CalendarClock className="h-3.5 w-3.5" />
             {publicacao.publicado_em
               ? new Date(publicacao.publicado_em).toLocaleDateString('pt-BR')
@@ -42,30 +44,34 @@ export default function CardPublicado({ publicacao, variante }: Props) {
           </span>
         </div>
 
-        <p className="text-sm font-medium text-slate-900 leading-snug">
+        <p className="text-sm font-medium text-foreground leading-snug">
           {variante.expand?.noticia?.titulo || 'Notícia'}
         </p>
 
         <Separator />
 
         <div className="space-y-1">
-          <div className="text-[10px] uppercase tracking-wide text-slate-400">Gancho</div>
-          <p className="text-sm text-slate-800 bg-slate-50 border rounded p-2">{variante.gancho}</p>
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Gancho</div>
+          <p className="text-sm text-foreground bg-secondary border rounded-md p-2">
+            {variante.gancho}
+          </p>
         </div>
 
         <div className="space-y-1">
-          <div className="text-[10px] uppercase tracking-wide text-slate-400">Texto completo</div>
-          <p className="whitespace-pre-line text-sm text-slate-700 leading-relaxed">
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+            Texto completo
+          </div>
+          <p className="whitespace-pre-line text-sm text-foreground/90 leading-relaxed">
             {variante.texto}
           </p>
         </div>
 
         {variante.instrucoes_criativo && (
           <details className="text-sm">
-            <summary className="cursor-pointer text-xs text-slate-500 select-none">
+            <summary className="cursor-pointer text-xs text-muted-foreground select-none">
               Instruções para o criativo
             </summary>
-            <p className="mt-2 whitespace-pre-line text-slate-700 leading-relaxed bg-amber-50 border border-amber-200 rounded p-2">
+            <p className="mt-2 whitespace-pre-line text-brand-foreground leading-relaxed bg-brand/10 border border-brand/30 rounded-md p-2">
               {variante.instrucoes_criativo}
             </p>
           </details>
@@ -76,7 +82,7 @@ export default function CardPublicado({ publicacao, variante }: Props) {
             href={variante.expand.noticia.url}
             target="_blank"
             rel="noreferrer"
-            className="text-[11px] underline text-slate-500 inline-flex items-center gap-1"
+            className="text-[11px] underline text-muted-foreground hover:text-brand-foreground inline-flex items-center gap-1"
           >
             matéria de origem <ExternalLink className="h-3 w-3" />
           </a>

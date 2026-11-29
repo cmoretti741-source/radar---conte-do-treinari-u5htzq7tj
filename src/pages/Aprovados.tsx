@@ -146,13 +146,13 @@ export default function Aprovados() {
   const proximoEmGeral = useMemo(() => proximaJanela(cal, 'carrossel'), [cal])
 
   const renderPublicadas = () => {
-    if (carregando) return <p className="text-sm text-slate-500">Carregando…</p>
+    if (carregando) return <p className="text-sm text-muted-foreground">Carregando…</p>
     if (publicadas.length === 0)
       return (
         <Card>
           <CardContent className="py-10 text-center space-y-2">
-            <p className="text-sm text-slate-700 font-medium">Nada publicado ainda.</p>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-foreground font-medium">Nada publicado ainda.</p>
+            <p className="text-sm text-muted-foreground">
               Quando você clicar em "Já publiquei" na fila, o post aparece aqui com o texto
               completo.
             </p>
@@ -174,7 +174,7 @@ export default function Aprovados() {
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Aprovados</h2>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted-foreground">
           O que você aprovou e ainda não saiu. Aprovado fora do dia do calendário espera o próximo —
           é isso que impede publicação em rajada.
         </p>
@@ -241,13 +241,13 @@ export default function Aprovados() {
 
       {filtro === 'esperando' && (
         <>
-          {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
+          {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
 
           {!carregando && variantes.length === 0 && (
             <Card>
               <CardContent className="py-10 text-center space-y-2">
-                <p className="text-sm text-slate-700 font-medium">Nada aprovado esperando.</p>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-foreground font-medium">Nada aprovado esperando.</p>
+                <p className="text-sm text-muted-foreground">
                   Quando você aprovar um rascunho, ele aparece aqui até ser publicado.
                 </p>
               </CardContent>
@@ -267,20 +267,20 @@ export default function Aprovados() {
                       <Badge variant="outline" className="font-normal">
                         {FORMATO_LABEL[v.formato] || v.formato}
                       </Badge>
-                      <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
+                      <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">
                         {ANGULO_LABEL[v.angulo] || v.angulo}
                       </span>
-                      <Badge className="font-normal bg-emerald-600 hover:bg-emerald-600 text-[10px]">
+                      <Badge className="font-normal bg-emerald-700 hover:bg-emerald-700 text-emerald-50 text-[10px]">
                         aprovado
                       </Badge>
                     </div>
 
-                    <p className="text-sm font-medium text-slate-900 leading-snug">
+                    <p className="text-sm font-medium text-foreground leading-snug">
                       {v.expand?.noticia?.titulo || 'Notícia'}
                     </p>
 
                     {janela && (
-                      <p className="text-xs text-slate-600 flex items-center gap-1">
+                      <p className="text-xs text-muted-foreground flex items-center gap-1">
                         <CalendarClock className="h-3.5 w-3.5" />
                         Próxima janela para {FORMATO_LABEL[v.formato] || v.formato}:{' '}
                         {DIA_ROTULO[janela.dia]}, {janela.data.toLocaleDateString('pt-BR')} às{' '}
@@ -294,29 +294,29 @@ export default function Aprovados() {
                     <Separator />
 
                     <div className="space-y-1">
-                      <div className="text-[10px] uppercase tracking-wide text-slate-400">
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
                         Gancho
                       </div>
-                      <p className="text-sm text-slate-800 bg-slate-50 border rounded p-2">
+                      <p className="text-sm text-foreground bg-secondary border rounded-md p-2">
                         {v.gancho}
                       </p>
                     </div>
 
                     <details className="text-sm">
-                      <summary className="cursor-pointer text-xs text-slate-500 select-none">
+                      <summary className="cursor-pointer text-xs text-muted-foreground select-none">
                         Ver o texto completo
                       </summary>
-                      <p className="mt-2 whitespace-pre-line text-slate-700 leading-relaxed">
+                      <p className="mt-2 whitespace-pre-line text-foreground/90 leading-relaxed">
                         {v.texto}
                       </p>
                     </details>
 
                     {v.instrucoes_criativo && (
                       <details className="text-sm">
-                        <summary className="cursor-pointer text-xs text-slate-500 select-none">
+                        <summary className="cursor-pointer text-xs text-muted-foreground select-none">
                           Instruções para o criativo
                         </summary>
-                        <p className="mt-2 whitespace-pre-line text-slate-700 leading-relaxed bg-amber-50 border border-amber-200 rounded p-2">
+                        <p className="mt-2 whitespace-pre-line text-brand-foreground leading-relaxed bg-brand/10 border border-brand/30 rounded-md p-2">
                           {v.instrucoes_criativo}
                         </p>
                       </details>
@@ -327,7 +327,7 @@ export default function Aprovados() {
                         href={v.expand.noticia.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[11px] underline text-slate-500 inline-flex items-center gap-1"
+                        className="text-[11px] underline text-muted-foreground hover:text-brand-foreground inline-flex items-center gap-1"
                       >
                         matéria de origem <ExternalLink className="h-3 w-3" />
                       </a>

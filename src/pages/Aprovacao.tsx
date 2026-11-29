@@ -46,14 +46,14 @@ const COR_ANGULO: Record<string, string> = {
   prova: 'bg-blue-100 text-blue-800',
   objecao: 'bg-amber-100 text-amber-900',
   autoridade: 'bg-violet-100 text-violet-800',
-  opiniao: 'bg-slate-200 text-slate-800',
+  opiniao: 'bg-muted text-muted-foreground',
 }
 
 function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] uppercase tracking-wide text-slate-400">{rotulo}</div>
-      <div className="text-xs text-slate-700 truncate" title={valor}>
+      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{rotulo}</div>
+      <div className="text-xs text-foreground/80 truncate" title={valor}>
         {valor || '—'}
       </div>
     </div>
@@ -212,7 +212,7 @@ export default function Aprovacao() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Aprovar</h2>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted-foreground">
             {carregando
               ? 'Carregando…'
               : filtradas.length === 0
@@ -253,8 +253,8 @@ export default function Aprovacao() {
       {!carregando && filtradas.length === 0 && (
         <Card>
           <CardContent className="py-10 text-center space-y-2">
-            <p className="text-sm text-slate-700 font-medium">Caixa vazia.</p>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-foreground font-medium">Caixa vazia.</p>
+            <p className="text-sm text-muted-foreground">
               Quando o motor de geração estiver ligado, os rascunhos do dia aparecem aqui. Nada é
               publicado sem você aprovar.
             </p>
@@ -277,25 +277,28 @@ export default function Aprovacao() {
                   {FORMATO_LABEL[v.formato] || v.formato}
                 </Badge>
                 <span
-                  className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded ${COR_ANGULO[v.angulo] || 'bg-slate-200 text-slate-800'}`}
+                  className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded ${COR_ANGULO[v.angulo] || 'bg-muted text-foreground'}`}
                 >
                   {ANGULO_LABEL[v.angulo] || v.angulo}
                 </span>
-                <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                   voz {v.voz === 'eu' ? '"eu"' : '"nós"'}
                 </span>
                 {foiEditado(v) && (
-                  <Badge variant="outline" className="font-normal border-slate-400 text-slate-700">
+                  <Badge
+                    variant="outline"
+                    className="font-normal border-brand/50 bg-brand/10 text-brand-foreground"
+                  >
                     editado
                   </Badge>
                 )}
               </div>
 
               <div className="space-y-1">
-                <p className="text-sm font-medium leading-snug text-slate-900">
+                <p className="text-sm font-medium leading-snug text-foreground">
                   {v.expand?.noticia?.titulo || 'Notícia'}
                 </p>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                   <span>{v.expand?.noticia?.fonte || '—'}</span>
                   <span>·</span>
                   <span>
@@ -308,7 +311,7 @@ export default function Aprovacao() {
                       href={v.expand.noticia.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-0.5 underline"
+                      className="inline-flex items-center gap-0.5 underline text-brand-foreground hover:text-brand"
                     >
                       original <ExternalLink className="h-3 w-3" />
                     </a>
@@ -325,12 +328,14 @@ export default function Aprovacao() {
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Gancho</div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Gancho
+                  </div>
                   {editandoGanchoId !== v.id && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-6 px-1.5 text-[10px] text-slate-500"
+                      className="h-6 px-1.5 text-[10px] text-muted-foreground hover:text-brand-foreground"
                       aria-label="Editar gancho"
                       onClick={() => {
                         setEditandoGanchoId(v.id)
@@ -348,7 +353,7 @@ export default function Aprovacao() {
                       value={valorGancho}
                       onChange={(e) => setValorGancho(e.target.value)}
                       aria-label="Texto do gancho"
-                      className="min-h-[80px] text-sm leading-snug bg-slate-50"
+                      className="min-h-[80px] text-sm leading-snug bg-secondary"
                       disabled={salvando === v.id}
                     />
                     <div className="flex gap-2">
@@ -371,7 +376,7 @@ export default function Aprovacao() {
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm leading-snug text-slate-800 bg-slate-50 border rounded p-2">
+                  <p className="text-sm leading-snug text-foreground bg-secondary border rounded-md p-2">
                     {v.gancho}
                   </p>
                 )}
@@ -379,8 +384,10 @@ export default function Aprovacao() {
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-400">Texto</div>
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Texto
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
                     {contarCaracteres(textoAtual(v))} caracteres
                   </div>
                 </div>
@@ -390,7 +397,7 @@ export default function Aprovacao() {
                   className="min-h-[190px] text-sm leading-relaxed"
                 />
                 {v.hashtags && (
-                  <p className="text-[11px] text-slate-500 break-words">{v.hashtags}</p>
+                  <p className="text-[11px] text-muted-foreground break-words">{v.hashtags}</p>
                 )}
               </div>
 
@@ -442,7 +449,7 @@ export default function Aprovacao() {
                 </AlertDialog>
               </div>
 
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[10px] text-muted-foreground">
                 Aprovar não publica. Guarda para o próximo dia ativo do calendário (2ª, 4ª e 6ª, às
                 18h).
               </p>
@@ -462,7 +469,7 @@ export default function Aprovacao() {
       )}
 
       {filtradas.length > 0 && (
-        <p className="text-xs text-slate-500 flex items-center gap-1">
+        <p className="text-xs text-muted-foreground flex items-center gap-1">
           <ArrowUpRight className="h-3 w-3" />
           Se você editar o texto antes de aprovar, o sistema usa a edição para aprender o seu
           padrão.

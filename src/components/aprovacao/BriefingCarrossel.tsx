@@ -225,7 +225,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
   const totalImagens = contarImagens(laminas)
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50/60">
+    <div className="rounded-lg border bg-secondary/60">
       <div className="flex items-center gap-2 px-3 py-2">
         <button
           type="button"
@@ -233,11 +233,11 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
           className="flex-1 flex items-center gap-2 text-left"
         >
           {aberto ? (
-            <ChevronDown className="h-4 w-4 text-slate-500" />
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-slate-500" />
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
           )}
-          <span className="text-xs font-medium text-slate-700">
+          <span className="text-xs font-medium text-primary">
             Briefing do carrossel — {laminas.length} lâminas
           </span>
           <Badge variant="outline" className="font-normal text-[10px]">
@@ -265,7 +265,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
 
       {aberto && (
         <div className="px-3 pb-3 space-y-3">
-          <p className="text-[11px] text-slate-600 leading-snug">
+          <p className="text-[11px] text-muted-foreground leading-snug">
             A IA de imagem gera <strong>só a cena</strong>. O texto de cada lâmina entra na
             diagramação. Tudo aqui é editável.
           </p>
@@ -324,7 +324,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                         ))}
                       </select>
                     ) : (
-                      <span className="text-[10px] uppercase tracking-wide text-slate-500">
+                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
                         {l.papel}
                       </span>
                     )}
@@ -334,7 +334,9 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                       onClick={() => editando && trocarTipo(i, temCena)}
                       disabled={!editando}
                       className={`text-[10px] px-1.5 py-0 rounded ${
-                        temCena ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                        temCena
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
+                          : 'bg-muted text-muted-foreground'
                       } ${editando ? 'underline cursor-pointer' : ''}`}
                     >
                       {temCena ? 'gera imagem' : 'tipográfico'}
@@ -351,7 +353,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                         <button
                           type="button"
                           onClick={() => mover(i, -1)}
-                          className="text-[10px] text-slate-500 px-1"
+                          className="text-[10px] text-muted-foreground px-1"
                           title="Subir"
                         >
                           ↑
@@ -359,7 +361,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                         <button
                           type="button"
                           onClick={() => mover(i, 1)}
-                          className="text-[10px] text-slate-500 px-1"
+                          className="text-[10px] text-muted-foreground px-1"
                           title="Descer"
                         >
                           ↓
@@ -377,7 +379,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                   </div>
 
                   <div>
-                    <div className="text-[9px] uppercase tracking-wide text-slate-400 mb-0.5">
+                    <div className="text-[9px] uppercase tracking-wide text-muted-foreground mb-0.5">
                       Texto na lâmina
                     </div>
                     {editando ? (
@@ -388,20 +390,20 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                         placeholder="O texto que vai diagramado nesta lâmina"
                       />
                     ) : (
-                      <p className="text-xs text-slate-800 leading-snug">{l.texto}</p>
+                      <p className="text-xs text-foreground leading-snug">{l.texto}</p>
                     )}
                   </div>
 
                   <div>
                     <div className="flex items-center justify-between mb-0.5">
-                      <div className="text-[9px] uppercase tracking-wide text-slate-400">
+                      <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
                         Cena para a IA
                       </div>
                       {!editando && temCena && (
                         <button
                           type="button"
                           onClick={() => copiar(l.imagem, String(i))}
-                          className="text-[10px] text-slate-500 underline"
+                          className="text-[10px] text-muted-foreground underline"
                         >
                           {copiado === String(i) ? 'copiado' : 'copiar'}
                         </button>
@@ -415,12 +417,12 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                         placeholder="Objeto concreto + lugar + luz + enquadramento + o que NÃO aparece"
                       />
                     ) : (
-                      <p className="text-[11px] text-slate-600 leading-snug">{l.imagem}</p>
+                      <p className="text-[11px] text-muted-foreground leading-snug">{l.imagem}</p>
                     )}
                   </div>
 
                   <div>
-                    <div className="text-[9px] uppercase tracking-wide text-slate-400 mb-0.5">
+                    <div className="text-[9px] uppercase tracking-wide text-muted-foreground mb-0.5">
                       Instrução
                     </div>
                     {editando ? (
@@ -432,7 +434,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                       />
                     ) : (
                       l.instrucao && (
-                        <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-100 rounded px-1.5 py-1 leading-snug">
+                        <p className="text-[10px] text-brand-foreground bg-brand/10 border border-brand/30 rounded px-1.5 py-1 leading-snug">
                           {l.instrucao}
                         </p>
                       )
@@ -472,11 +474,11 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
 
           {!editando && rascunho.regras && rascunho.regras.length > 0 && (
             <div className="space-y-1">
-              <div className="text-[9px] uppercase tracking-wide text-slate-400">
+              <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
                 Regras que não podem ser quebradas
               </div>
               {rascunho.regras.map((r, i) => (
-                <p key={i} className="text-[10px] text-slate-600 leading-snug">
+                <p key={i} className="text-[10px] text-muted-foreground leading-snug">
                   · {r}
                 </p>
               ))}

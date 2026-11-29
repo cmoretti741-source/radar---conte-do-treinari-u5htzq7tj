@@ -114,30 +114,36 @@ export default function Disparar() {
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Disparar</h2>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted-foreground">
           Roda agora, sem esperar segunda, quarta ou sexta. Gera rascunho — nunca publica.
         </p>
       </div>
 
-      {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
+      {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
 
       {!carregando && (
         <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardContent className="p-4">
-              <div className="text-xs uppercase tracking-wide text-slate-400">Fontes ativas</div>
+              <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                Fontes ativas
+              </div>
               <div className="text-2xl font-semibold">{resumo.fontes}</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <div className="text-xs uppercase tracking-wide text-slate-400">Termos ativos</div>
+              <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                Termos ativos
+              </div>
               <div className="text-2xl font-semibold">{resumo.termos}</div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <div className="text-xs uppercase tracking-wide text-slate-400">Canais ativos</div>
+              <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                Canais ativos
+              </div>
               <div className="text-2xl font-semibold">{resumo.canais}</div>
             </CardContent>
           </Card>
@@ -157,22 +163,22 @@ export default function Disparar() {
 
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-slate-700">Antes de apertar</CardTitle>
+          <CardTitle className="text-sm font-medium text-primary">Antes de apertar</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3 text-sm text-slate-600">
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
           <div className="grid gap-2 sm:grid-cols-2">
             <div>
-              <span className="text-slate-500">O que ele faz:</span> lê as fontes ativas, filtra
-              pelos termos, grava notícia nova e escreve uma variante por canal ativo.
+              <span className="text-muted-foreground">O que ele faz:</span> lê as fontes ativas,
+              filtra pelos termos, grava notícia nova e escreve uma variante por canal ativo.
             </div>
             <div>
-              <span className="text-slate-500">O que ele não faz:</span> não publica, não apaga
-              nada, não mexe no que já está aprovado.
+              <span className="text-muted-foreground">O que ele não faz:</span> não publica, não
+              apaga nada, não mexe no que já está aprovado.
             </div>
           </div>
           <Separator />
           <div className="space-y-1">
-            <p className="font-medium text-slate-800">Custo: gasta crédito de IA.</p>
+            <p className="font-medium text-foreground">Custo: gasta crédito de IA.</p>
             <p className="text-xs">
               Uma chamada de IA por variante. Com {resumo.canais} canal(is) ativo(s), cada notícia
               nova custa até {resumo.canais} chamada(s). O teto por disparo é{' '}
@@ -226,21 +232,21 @@ export default function Disparar() {
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             {!resultado.ok && (
-              <p className="text-slate-700">{resultado.mensagem || 'Motivo não informado.'}</p>
+              <p className="text-foreground">{resultado.mensagem || 'Motivo não informado.'}</p>
             )}
 
             {resultado.ok && (
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <div className="text-xs text-slate-400">Notícias novas</div>
+                  <div className="text-xs text-muted-foreground">Notícias novas</div>
                   <div className="text-xl font-semibold">{resultado.noticias ?? 0}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Rascunhos</div>
+                  <div className="text-xs text-muted-foreground">Rascunhos</div>
                   <div className="text-xl font-semibold">{resultado.variantes ?? 0}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Chamadas de IA</div>
+                  <div className="text-xs text-muted-foreground">Chamadas de IA</div>
                   <div className="text-xl font-semibold">{resultado.chamadas_ia ?? 0}</div>
                 </div>
               </div>
@@ -248,9 +254,11 @@ export default function Disparar() {
 
             {resultado.fontes_com_erro && resultado.fontes_com_erro.length > 0 && (
               <div className="space-y-1">
-                <p className="text-xs font-medium text-amber-800">Fonte que não respondeu:</p>
+                <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                  Fonte que não respondeu:
+                </p>
                 {resultado.fontes_com_erro.map((f, i) => (
-                  <p key={i} className="text-xs text-amber-900">
+                  <p key={i} className="text-xs text-amber-900 dark:text-amber-200">
                     · {f}
                   </p>
                 ))}
@@ -259,9 +267,9 @@ export default function Disparar() {
 
             {resultado.erros && resultado.erros.length > 0 && (
               <div className="space-y-1">
-                <p className="text-xs font-medium text-slate-700">O que ficou de fora:</p>
+                <p className="text-xs font-medium text-foreground">O que ficou de fora:</p>
                 {resultado.erros.map((e, i) => (
-                  <p key={i} className="text-xs text-slate-600">
+                  <p key={i} className="text-xs text-muted-foreground">
                     · {e}
                   </p>
                 ))}
@@ -269,7 +277,7 @@ export default function Disparar() {
             )}
 
             {resultado.ok && (resultado.variantes ?? 0) > 0 && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 Os rascunhos estão em <strong>Aprovar</strong>. Nada saiu para nenhuma rede.
               </p>
             )}
@@ -280,9 +288,9 @@ export default function Disparar() {
       {resumo.ultimo && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-700">Último disparo</CardTitle>
+            <CardTitle className="text-sm font-medium text-primary">Último disparo</CardTitle>
           </CardHeader>
-          <CardContent className="text-xs text-slate-600 space-y-1">
+          <CardContent className="text-xs text-muted-foreground space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <Badge variant="outline" className="font-normal">
                 {new Date(resumo.ultimo.executado_em).toLocaleString('pt-BR')}
@@ -295,7 +303,9 @@ export default function Disparar() {
                 rascunho(s)
               </span>
             </div>
-            {resumo.ultimo.mensagem && <p className="text-slate-500">{resumo.ultimo.mensagem}</p>}
+            {resumo.ultimo.mensagem && (
+              <p className="text-muted-foreground">{resumo.ultimo.mensagem}</p>
+            )}
           </CardContent>
         </Card>
       )}

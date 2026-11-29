@@ -45,17 +45,17 @@ export default function Noticias() {
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Notícias</h2>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted-foreground">
           O fato e, dentro dele, os textos que nasceram dele. Uma notícia rende vários posts — é
           essa ligação que, meses depois, diz qual assunto rendeu.
         </p>
       </div>
 
-      {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
+      {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
 
       {!carregando && noticias.length === 0 && (
         <Card>
-          <CardContent className="py-10 text-center text-sm text-slate-600">
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">
             Nenhuma notícia ainda. Rode um disparo para buscar.
           </CardContent>
         </Card>
@@ -69,29 +69,29 @@ export default function Noticias() {
                 <Badge variant="outline" className="font-normal">
                   {n.fonte}
                 </Badge>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-muted-foreground">
                   {new Date(n.data_publicacao).toLocaleDateString('pt-BR')}
                 </span>
                 {n.expand?.termo?.nome && (
-                  <Badge variant="outline" className="font-normal border-slate-300">
+                  <Badge variant="outline" className="font-normal">
                     {n.expand.termo.nome}
                   </Badge>
                 )}
                 <span
                   className={`text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded ${
                     n.relevancia === 'alta'
-                      ? 'bg-red-100 text-red-800'
+                      ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'
                       : n.relevancia === 'media'
-                        ? 'bg-amber-100 text-amber-900'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
+                        : 'bg-muted text-muted-foreground'
                   }`}
                 >
                   relevância {n.relevancia}
                 </span>
               </div>
 
-              <p className="text-sm font-medium text-slate-900 leading-snug">{n.titulo}</p>
-              <p className="text-sm text-slate-600 leading-snug">{n.resumo}</p>
+              <p className="text-sm font-medium text-foreground leading-snug">{n.titulo}</p>
+              <p className="text-sm text-muted-foreground leading-snug">{n.resumo}</p>
 
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -101,7 +101,7 @@ export default function Noticias() {
                 >
                   Abrir a matéria <ExternalLink className="h-3.5 w-3.5 ml-1" />
                 </Button>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-muted-foreground">
                   {n.variantes.length === 0
                     ? 'nenhum texto gerado ainda'
                     : `${n.variantes.length} texto(s) nasceram desta notícia`}
@@ -118,23 +118,23 @@ export default function Noticias() {
                       <Badge variant="outline" className="font-normal shrink-0 text-[10px]">
                         {FORMATO_LABEL[v.formato] || v.formato}
                       </Badge>
-                      <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                      <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
                         {ANGULO_LABEL[v.angulo] || v.angulo}
                       </span>
                       <span
                         className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded ${
                           v.status === 'publicado'
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
                             : v.status === 'aprovado'
-                              ? 'bg-blue-100 text-blue-800'
+                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'
                               : v.status === 'descartado'
-                                ? 'bg-slate-200 text-slate-600'
-                                : 'bg-amber-100 text-amber-900'
+                                ? 'bg-muted text-muted-foreground'
+                                : 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
                         }`}
                       >
                         {STATUS_LABEL[v.status] || v.status}
                       </span>
-                      <span className="text-slate-500 line-clamp-1 flex-1">{v.gancho}</span>
+                      <span className="text-muted-foreground line-clamp-1 flex-1">{v.gancho}</span>
                     </div>
                   ))}
                 </div>
