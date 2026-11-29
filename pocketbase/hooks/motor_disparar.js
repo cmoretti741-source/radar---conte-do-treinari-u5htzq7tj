@@ -336,6 +336,62 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     }
   }
 
+  // Tipos de criativo ativos, para gravar o vinculo tipo_criativo na variante
+  // ja na criacao. Correspondencia tolerante: formato sem acento/pontuacao e
+  // case-insensitive ("carrossel" = "Carrossel", "reel" ~ "Reels").
+  const tiposCriativo = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', '', 0, 0)
+  function semAcentoTipo(s) {
+    const mapa = {
+      á: 'a',
+      à: 'a',
+      ã: 'a',
+      â: 'a',
+      ä: 'a',
+      é: 'e',
+      è: 'e',
+      ê: 'e',
+      ë: 'e',
+      í: 'i',
+      ì: 'i',
+      î: 'i',
+      ï: 'i',
+      ó: 'o',
+      ò: 'o',
+      õ: 'o',
+      ô: 'o',
+      ö: 'o',
+      ú: 'u',
+      ù: 'u',
+      û: 'u',
+      ü: 'u',
+      ç: 'c',
+      ñ: 'n',
+    }
+    let saida = ''
+    const baixo = String(s).toLowerCase()
+    for (let i = 0; i < baixo.length; i++) {
+      const c = baixo.charAt(i)
+      saida += mapa[c] !== undefined ? mapa[c] : c
+    }
+    return saida
+  }
+  function chaveTipo(s) {
+    return semAcentoTipo(String(s || '')).replace(/[^a-z0-9]/g, '')
+  }
+  function tipoPorFormato(formato) {
+    const alvo = chaveTipo(formato)
+    if (alvo === '') return ''
+    const alvos = alvo === 'reel' ? ['reel', 'reels'] : [alvo]
+    for (let i = 0; i < tiposCriativo.length; i++) {
+      const nome = chaveTipo(tiposCriativo[i].getString('nome'))
+      const casa = alvos.some(function (c) {
+        return nome === c || nome.indexOf(c) === 0 || c.indexOf(nome) === 0
+      })
+      if (casa) return tiposCriativo[i].id
+    }
+    return ''
+  }
+
   const desde = new Date()
   desde.setDate(desde.getDate() - 7)
   const novos = []
@@ -753,6 +809,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       variante.set('texto', partes.corpo)
       variante.set('hashtags', tagsPorRede[rede] || '')
       variante.set('formato', escolha.formato)
+      // Vinculo com o tipo de criativo ja na criacao, resolvido pelo formato
+      // (mesma correspondencia tolerante da aprovacao). Assim a caixa de
+      // aprovacao acha a skill sem depender de resolcao posterior.
+      variante.set('tipo_criativo', tipoPorFormato(escolha.formato))
       variante.set('status', 'rascunho')
       variante.set('texto_gerado_original', partes.corpo)
       variante.set('disparo_id', 'disparo-' + new Date().getTime())

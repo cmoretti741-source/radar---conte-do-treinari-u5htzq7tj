@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import pb, { type Variante } from '@/lib/pocketbase/client'
+import { type Variante } from '@/lib/pocketbase/client'
+import { buscarSkillParaAprovacao } from '@/lib/skillPorFormato'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -34,17 +35,9 @@ export default function DialogoAprovacao({ variante, salvando, onFechar, onConfi
     let ativo = true
     async function carregarSkill() {
       setCarregando(true)
-      let skill = ''
-      if (variante.tipo_criativo) {
-        try {
-          const tipo = await pb
-            .collection('tipos_criativo')
-            .getOne<{ skill: string }>(variante.tipo_criativo, { requestKey: null })
-          skill = String(tipo.skill || '').trim()
-        } catch {
-          skill = ''
-        }
-      }
+      // Skill do tipo vinculado; sem vinculo (variantes antigas), resolve pelo
+      // FORMATO da variante. Sem skill nos dois caminhos, mantem o bloqueio.
+      const { skill } = await buscarSkillParaAprovacao(variante.tipo_criativo, variante.formato)
       if (!ativo) return
       setTexto(skill)
       setSemSkill(skill === '')
@@ -54,7 +47,7 @@ export default function DialogoAprovacao({ variante, salvando, onFechar, onConfi
     return () => {
       ativo = false
     }
-  }, [variante.id, variante.tipo_criativo])
+  }, [variante.id, variante.tipo_criativo, variante.formato])
 
   const textoLimpo = texto.trim()
   const podeConfirmar =
