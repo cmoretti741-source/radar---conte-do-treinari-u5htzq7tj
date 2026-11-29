@@ -151,13 +151,9 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
 
   const ehVideo = saida === '1080x1920'
   const ehTexto = saida === 'texto'
-  const unidade = ehTexto
-    ? 'blocos'
-    : ehVideo
-      ? 'blocos'
-      : papeis.length === 1
-        ? 'peças'
-        : 'lâminas'
+  // Unidade é o que a montagem tem: blocos (texto/vídeo), peças (uma ou duas) ou
+  // lâminas (sequência de feed). Outdoor tem 2 peças, não 2 lâminas.
+  const unidade = ehTexto ? 'blocos' : ehVideo ? 'blocos' : papeis.length <= 2 ? 'peças' : 'lâminas'
 
   // ---------------------------------------------------------------------
   // Marca: visual (cena, estilo, proporção, cores) da voz da variante.
@@ -252,6 +248,9 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       .replace(/[,;:.]$/, '')
   }
 
+  // Parágrafos que já viraram alguma peça. Usado para o fecho não repetir.
+  const usados = []
+
   // Quantas peças de conteúdo (as que não são capa nem CTA) existem.
   const papeisConteudo = papeis.filter(function (p) {
     const k = chave(p)
@@ -337,12 +336,13 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       return gancho
     },
     subtitulo: function () {
-      // O subtitulo diz o que o leitor leva embora. Repetir o gancho aqui e
-      // defeito: a peca 1 e a 2 ficariam iguais. Usa o primeiro paragrafo do
-      // corpo e, so na falta dele, o gancho.
-      const primeiro = String(textoCorpo || '').split(/\n+/)[0] || ''
-      const base = primeiro.trim() !== '' && primeiro.trim() !== gancho ? primeiro : ''
-      return base !== '' ? fraseCurta(base, 90) : gancho
+      // O subtitulo diz o que o leitor leva embora. NAO pode repetir o gancho
+      // nem repetir um paragrafo que ja virou outro bloco — era o que
+      // acontecia: subtitulo e "leitura" saiam identicos.
+      // Usa o primeiro paragrafo que sobrou depois dos papeis de conteudo.
+      const sobra = paragrafos[papeisConteudoCount]
+      if (sobra && sobra.trim() !== gancho) return fraseCurta(sobra.trim(), 120)
+      return ''
     },
     contexto: function () {
       return 'O fato: ' + tituloNoticia
@@ -366,7 +366,12 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       return ideias[0] || 'O que a operacao gasta sem perceber'
     },
     fecho: function () {
-      return ideias[2] || 'Minha leitura como quem esta no chao de fabrica'
+      // O fecho é a SÍNTESE: pega o último parágrafo do corpo, que é onde o
+      // texto conclui. Se ele já tiver virado outro bloco, deixa genérico em
+      // vez de repetir.
+      const ultimo = paragrafos.length > 0 ? paragrafos[paragrafos.length - 1] : ''
+      if (ultimo && usados.indexOf(ultimo) < 0) return ultimo
+      return 'Minha leitura como quem esta no chao de fabrica'
     },
     fechamento: function () {
       return ideias[2] || 'Minha leitura como quem esta no chao de fabrica'
@@ -457,6 +462,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     if (textual.indexOf(k) >= 0) conteudoUsado++
 
     const texto = textoDoPapel(papel, conteudoUsado - 1)
+    if (texto && usados.indexOf(texto) < 0) usados.push(texto)
 
     let imagem
     if (levaImagem && querImagem) {
@@ -464,6 +470,11 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     } else if (k === 'assinatura' && ehEu) {
       imagem = montarCena('Ambiente industrial real, sem pessoas.', true)
     } else if (ehTexto) {
+      // Artigo e texto puro: nao ha imagem em bloco nenhum.
+      imagem = ''
+    } else if (k === 'narracao' || k === 'fala') {
+      // Narracao e AUDIO, nao imagem: no outdoor com voz ela e locutada, nao
+      // diagramada. Antes saia como "tipografico", que nao quer dizer nada.
       imagem = ''
     } else {
       imagem =

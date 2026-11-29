@@ -29,19 +29,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "perfil_completo",
@@ -77,21 +72,14 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "proprio",
-            "cliente"
-          ]
+          "selectValues": ["proprio", "cliente"]
         },
         {
           "name": "status",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "ativo",
-            "pausado",
-            "encerrado"
-          ]
+          "selectValues": ["ativo", "pausado", "encerrado"]
         },
         {
           "name": "inicio",
@@ -122,24 +110,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_clientes_nome ON clientes (nome)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_clientes_nome ON clientes (nome)"]
     },
     {
       "name": "termos",
@@ -188,24 +169,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_termos_cliente_nome ON termos (cliente, nome)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_termos_cliente_nome ON termos (cliente, nome)"]
     },
     {
       "name": "fontes",
@@ -242,21 +216,14 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "rss",
-            "pagina"
-          ]
+          "selectValues": ["rss", "pagina"]
         },
         {
           "name": "escopo",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "setor",
-            "economia",
-            "geral"
-          ]
+          "selectValues": ["setor", "economia", "geral"]
         },
         {
           "name": "ativo",
@@ -275,10 +242,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "ok",
-            "erro"
-          ]
+          "selectValues": ["ok", "erro"]
         },
         {
           "name": "leituras_em_erro",
@@ -297,24 +261,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_fontes_cliente_url ON fontes (cliente, url)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_fontes_cliente_url ON fontes (cliente, url)"]
     },
     {
       "name": "canais",
@@ -345,12 +302,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "instagram",
-            "linkedin",
-            "facebook",
-            "youtube"
-          ]
+          "selectValues": ["instagram", "linkedin", "facebook", "youtube"]
         },
         {
           "name": "perfil_ref",
@@ -363,10 +315,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "eu",
-            "nos"
-          ]
+          "selectValues": ["eu", "nos"]
         },
         {
           "name": "ativo",
@@ -379,34 +328,24 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "pronto",
-            "nao_disponivel"
-          ]
+          "selectValues": ["pronto", "nao_disponivel"]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_canais_cliente_nome ON canais (cliente, nome)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_canais_cliente_nome ON canais (cliente, nome)"]
     },
     {
       "name": "calendario_publicacao",
@@ -431,38 +370,21 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "segunda",
-            "terca",
-            "quarta",
-            "quinta",
-            "sexta",
-            "sabado",
-            "domingo"
-          ]
+          "selectValues": ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"]
         },
         {
           "name": "formato",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "reel",
-            "carrossel",
-            "estatico",
-            "artigo"
-          ]
+          "selectValues": ["reel", "carrossel", "estatico", "artigo"]
         },
         {
           "name": "pilar",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "prova",
-            "objecao",
-            "autoridade"
-          ]
+          "selectValues": ["prova", "objecao", "autoridade"]
         },
         {
           "name": "horario",
@@ -493,19 +415,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -589,24 +506,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_tipos_cliente_nome ON tipos_criativo (cliente, nome)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_tipos_cliente_nome ON tipos_criativo (cliente, nome)"]
     },
     {
       "name": "regras_engajamento",
@@ -624,12 +534,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "instagram",
-            "linkedin",
-            "facebook",
-            "youtube"
-          ]
+          "selectValues": ["instagram", "linkedin", "facebook", "youtube"]
         },
         {
           "name": "limite_caracteres",
@@ -672,24 +577,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_regras_rede ON regras_engajamento (tipo_rede)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_regras_rede ON regras_engajamento (tipo_rede)"]
     },
     {
       "name": "marcas",
@@ -720,10 +618,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "eu",
-            "nos"
-          ]
+          "selectValues": ["eu", "nos"]
         },
         {
           "name": "posicionamento",
@@ -766,34 +661,21 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "fabrica_real",
-            "pessoa_real",
-            "tipografico",
-            "misto"
-          ]
+          "selectValues": ["fabrica_real", "pessoa_real", "tipografico", "misto"]
         },
         {
           "name": "visual_estilo",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "foto_real",
-            "foto_tratada_escura",
-            "ilustracao_limpa"
-          ]
+          "selectValues": ["foto_real", "foto_tratada_escura", "ilustracao_limpa"]
         },
         {
           "name": "visual_proporcao",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "4:5",
-            "1:1",
-            "9:16"
-          ]
+          "selectValues": ["4:5", "1:1", "9:16"]
         },
         {
           "name": "visual_cores",
@@ -812,24 +694,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_marcas_cliente_perfil ON marcas (cliente, perfil)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_marcas_cliente_perfil ON marcas (cliente, perfil)"]
     },
     {
       "name": "noticias",
@@ -891,11 +766,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "alta",
-            "media",
-            "baixa"
-          ]
+          "selectValues": ["alta", "media", "baixa"]
         },
         {
           "name": "virou_conteudo",
@@ -908,19 +779,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -958,33 +824,21 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "eu",
-            "nos"
-          ]
+          "selectValues": ["eu", "nos"]
         },
         {
           "name": "angulo",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "opiniao",
-            "prova",
-            "objecao",
-            "autoridade"
-          ]
+          "selectValues": ["opiniao", "prova", "objecao", "autoridade"]
         },
         {
           "name": "publico",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "dono_industria",
-            "gestor_operacoes",
-            "par_consultor"
-          ]
+          "selectValues": ["dono_industria", "gestor_operacoes", "par_consultor"]
         },
         {
           "name": "objecao",
@@ -1015,14 +869,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "reel",
-            "carrossel",
-            "estatico",
-            "artigo",
-            "filme",
-            "outdoor"
-          ]
+          "selectValues": ["reel", "carrossel", "estatico", "artigo", "filme", "outdoor"]
         },
         {
           "name": "tipo_criativo",
@@ -1036,12 +883,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "rascunho",
-            "aprovado",
-            "publicado",
-            "descartado"
-          ]
+          "selectValues": ["rascunho", "aprovado", "publicado", "descartado"]
         },
         {
           "name": "aprovado_em",
@@ -1060,12 +902,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "banal",
-            "leve",
-            "grave",
-            "gravissimo"
-          ]
+          "selectValues": ["banal", "leve", "grave", "gravissimo"]
         },
         {
           "name": "texto_gerado_original",
@@ -1102,19 +939,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -1170,12 +1002,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "ok",
-            "falhou",
-            "indeterminado",
-            "na_fila"
-          ]
+          "selectValues": ["ok", "falhou", "indeterminado", "na_fila"]
         },
         {
           "name": "erro",
@@ -1188,24 +1015,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE INDEX idx_publicacoes_variante ON publicacoes (variante)"
-      ]
+      "indexes": ["CREATE INDEX idx_publicacoes_variante ON publicacoes (variante)"]
     },
     {
       "name": "metricas",
@@ -1284,30 +1104,21 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "completa",
-            "parcial",
-            "indisponivel"
-          ]
+          "selectValues": ["completa", "parcial", "indisponivel"]
         },
         {
           "name": "created",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -1355,11 +1166,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "ok",
-            "parcial",
-            "erro"
-          ]
+          "selectValues": ["ok", "parcial", "erro"]
         },
         {
           "name": "mensagem",
@@ -1372,24 +1179,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE INDEX idx_disparos_cliente ON disparos (cliente, executado_em DESC)"
-      ]
+      "indexes": ["CREATE INDEX idx_disparos_cliente ON disparos (cliente, executado_em DESC)"]
     },
     {
       "name": "motivos_descarte",
@@ -1413,19 +1213,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []
