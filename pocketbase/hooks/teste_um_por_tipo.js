@@ -188,16 +188,18 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
   // ("eu" do ce.moretti x "nos" da Treinari): o mesmo tipo em contas diferentes
   // e um criativo diferente, e ele precisa ver os dois.
   //
-  // Como a conta e identificada: canais do mesmo perfil. O campo perfil_ref
-  // separa; quando vazio, o prefixo do nome antes de " - " ("Treinari -
-  // Instagram" e "Treinari - LinkedIn" sao a mesma conta).
+  // Como a conta e identificada: pelo PREFIXO DO NOME antes de " - ".
+  //
+  // O campo perfil_ref NAO serve para isso: ele guarda o endereco do perfil
+  // ("ce.moretti", "linkedin.com/in/cemoretti"), e dois canais da MESMA conta
+  // tem valores diferentes ali. Usar perfil_ref como chave contou 3 contas em
+  // vez de 2 e gerou 18 cards em vez de 12.
   // ---------------------------------------------------------------------
   function contaDe(canal) {
-    const ref = String(canal.getString('perfil_ref') || '').trim()
-    if (ref !== '') return ref
-    const nome = String(canal.getString('nome') || '')
+    const nome = String(canal.getString('nome') || '').trim()
     const corte = nome.indexOf(' - ')
-    return corte > 0 ? nome.substring(0, corte).trim() : nome.trim()
+    const bruto = corte > 0 ? nome.substring(0, corte).trim() : nome
+    return bruto !== '' ? bruto : String(canal.getString('perfil_ref') || '').trim()
   }
 
   // var, nao const: o JSVM do Skip (goja) perde o escopo de const declarado
