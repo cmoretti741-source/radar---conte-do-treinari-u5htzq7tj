@@ -311,6 +311,17 @@ export default function Aprovados() {
                       </p>
                     </details>
 
+                    {v.instrucoes_criativo && (
+                      <details className="text-sm">
+                        <summary className="cursor-pointer text-xs text-slate-500 select-none">
+                          Instruções para o criativo
+                        </summary>
+                        <p className="mt-2 whitespace-pre-line text-slate-700 leading-relaxed bg-amber-50 border border-amber-200 rounded p-2">
+                          {v.instrucoes_criativo}
+                        </p>
+                      </details>
+                    )}
+
                     {v.expand?.noticia?.url && (
                       <a
                         href={v.expand.noticia.url}

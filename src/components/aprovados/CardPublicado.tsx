@@ -60,6 +60,17 @@ export default function CardPublicado({ publicacao, variante }: Props) {
           </p>
         </div>
 
+        {variante.instrucoes_criativo && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-xs text-slate-500 select-none">
+              Instruções para o criativo
+            </summary>
+            <p className="mt-2 whitespace-pre-line text-slate-700 leading-relaxed bg-amber-50 border border-amber-200 rounded p-2">
+              {variante.instrucoes_criativo}
+            </p>
+          </details>
+        )}
+
         {variante.expand?.noticia?.url && (
           <a
             href={variante.expand.noticia.url}

@@ -271,12 +271,20 @@ export const COLECOES: ColecaoDef[] = [
     rotulo: 'Tipos de criativo',
     singular: 'tipo de criativo',
     descricao:
-      'Campo e lista agora; geração de mídia em versão futura. Sem o campo, quando a geração chegar as variantes antigas não sabem o que eram.',
+      'Campo e lista agora; geração de mídia em versão futura. A Skill é o que vira as instruções do criativo no momento da aprovação.',
     campoExibicao: 'nome',
+    campoExibicaoSec: 'skill',
     campoAtivo: 'ativo',
     temCliente: true,
     campos: [
       { nome: 'nome', rotulo: 'Nome', tipo: 'text', obrigatorio: true },
+      {
+        nome: 'skill',
+        rotulo: 'Skill',
+        tipo: 'textarea',
+        ajuda:
+          'Instrução fixa que se aplica sempre que um criativo deste tipo é gerado. Ao aprovar uma notícia, este texto vira as "Instruções para o criativo" dela. Obrigatória para aprovar.',
+      },
       { nome: 'gera_midia', rotulo: 'Gera mídia (imagem/vídeo)', tipo: 'bool' },
       { nome: 'disponivel_na_versao', rotulo: 'Disponível nesta versão', tipo: 'bool' },
     ],

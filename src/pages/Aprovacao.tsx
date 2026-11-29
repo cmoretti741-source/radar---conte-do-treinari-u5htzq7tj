@@ -155,8 +155,18 @@ export default function Aprovacao() {
         title: 'Aprovado',
         description: 'Guardado para publicar no próximo dia do calendário.',
       })
-    } catch {
-      toast({ title: 'Não consegui aprovar', description: 'Tente de novo.' })
+    } catch (err: any) {
+      // O backend bloqueia a aprovação quando o tipo de criativo não tem
+      // skill cadastrada: sem skill não há instruções para o criativo, e a
+      // variante volta para a fila (o status não muda).
+      const mensagem = String(err?.response?.message || err?.message || '')
+      const semSkill = mensagem.includes('skill')
+      toast({
+        title: 'Não consegui aprovar',
+        description: semSkill
+          ? mensagem
+          : 'Tente de novo. Se persistir, veja se o tipo de criativo tem Skill cadastrada.',
+      })
     } finally {
       setSalvando('')
     }

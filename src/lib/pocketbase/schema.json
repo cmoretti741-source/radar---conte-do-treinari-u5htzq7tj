@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T23:54:42.904Z",
+  "generatedAt": "2026-11-29T01:01:06.992Z",
   "collections": [
     {
       "name": "users",
@@ -400,6 +400,12 @@
           "type": "bool",
           "required": false,
           "system": false
+        },
+        {
+          "name": "skill",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE UNIQUE INDEX idx_tipos_cliente_nome ON tipos_criativo (cliente, nome)"]
@@ -763,6 +769,12 @@
         {
           "name": "briefing_carrossel",
           "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "instrucoes_criativo",
+          "type": "text",
           "required": false,
           "system": false
         }
