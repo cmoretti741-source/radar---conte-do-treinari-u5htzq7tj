@@ -322,7 +322,12 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       return gancho
     },
     subtitulo: function () {
-      return fraseCurta(papeisConteudo.length > 0 ? '' : '', 80) || gancho
+      // O subtitulo diz o que o leitor leva embora. Repetir o gancho aqui e
+      // defeito: a peca 1 e a 2 ficariam iguais. Usa o primeiro paragrafo do
+      // corpo e, so na falta dele, o gancho.
+      const primeiro = String(textoCorpo || '').split(/\n+/)[0] || ''
+      const base = primeiro.trim() !== '' && primeiro.trim() !== gancho ? primeiro : ''
+      return base !== '' ? fraseCurta(base, 90) : gancho
     },
     contexto: function () {
       return 'O fato: ' + tituloNoticia
