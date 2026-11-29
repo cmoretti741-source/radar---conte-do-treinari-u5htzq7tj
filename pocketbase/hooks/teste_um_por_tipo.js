@@ -180,9 +180,47 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     return null
   }
 
+  // ---------------------------------------------------------------------
+  // A CONTA MANDA. O teste e TIPO x CONTA, nao TIPO x 1.
+  //
+  // Antes este laco pegava um canal so por tipo, e o Carlos recebia 6 cards
+  // quando esperava 12 (6 tipos x 2 contas). A conta e o que define a voz
+  // ("eu" do ce.moretti x "nos" da Treinari): o mesmo tipo em contas diferentes
+  // e um criativo diferente, e ele precisa ver os dois.
+  //
+  // Como a conta e identificada: canais do mesmo perfil. O campo perfil_ref
+  // separa; quando vazio, o prefixo do nome antes de " - " ("Treinari -
+  // Instagram" e "Treinari - LinkedIn" sao a mesma conta).
+  // ---------------------------------------------------------------------
+  function contaDe(canal) {
+    const ref = String(canal.getString('perfil_ref') || '').trim()
+    if (ref !== '') return ref
+    const nome = String(canal.getString('nome') || '')
+    const corte = nome.indexOf(' - ')
+    return corte > 0 ? nome.substring(0, corte).trim() : nome.trim()
+  }
+
+  const contas = []
+  const canalPorConta = {}
+  for (let c = 0; c < canais.length; c++) {
+    const conta = contaDe(canais[c])
+    if (!contaPorConta[conta]) {
+      contas.push(conta)
+      canalPorConta[conta] = []
+    }
+    canalPorConta[conta].push(canais[c])
+  }
+
   const marca = 'teste-' + new Date().getTime()
   const criados = []
   const erros = []
+
+  const OBJ_POR_ANGULO = {
+    objecao: 'reduzir custo e so cortar gente',
+    autoridade: 'nao tenho tempo para medir, preciso decidir agora',
+    prova: 'ja tentei reduzir custo e o ganho nao se sustentou',
+    opiniao: 'o mercado esta ruim, nao e hora de mexer em nada',
+  }
 
   for (let i = 0; i < alvos.length; i++) {
     const tipo = alvos[i]
@@ -200,63 +238,73 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     else if (formaChave.indexOf('filme') === 0) formatoVar = 'filme'
     else if (formaChave.indexOf('outdoor') === 0) formatoVar = 'outdoor'
 
-    // Canal representativo: o primeiro cuja rede casa com o tipo; senão o primeiro.
-    let canal = canais[0]
-    for (let c = 0; c < canais.length; c++) {
-      if (chave(canais[c].getString('tipo_rede')) === formaChave) {
-        canal = canais[c]
-        break
-      }
-    }
-    const rede = canal.getString('tipo_rede')
-    const escolha = porRede[rede] || porRede.instagram
-
     const base = textoDoTipo(tipo.id, formatoVar)
     if (!base) {
       erros.push(nomeTipo + ': sem texto de origem para montar o teste')
       continue
     }
 
-    const voz = base.voz
-    const v = new Record($app.findCollectionByNameOrId('variantes'))
-    v.set('noticia', noticia.id)
-    v.set('canal', canal.id)
-    v.set('voz', voz)
-    v.set('angulo', escolha.angulo)
-    v.set('publico', escolha.publico)
-    // objecao e obrigatorio no schema: usa a do angulo, nunca vazio.
-    const OBJ_POR_ANGULO = {
-      objecao: 'reduzir custo e so cortar gente',
-      autoridade: 'nao tenho tempo para medir, preciso decidir agora',
-      prova: 'ja tentei reduzir custo e o ganho nao se sustentou',
-      opiniao: 'o mercado esta ruim, nao e hora de mexer em nada',
-    }
-    v.set('objecao', OBJ_POR_ANGULO[escolha.angulo] || OBJ_POR_ANGULO.opiniao)
-    v.set('gancho', String(base.gancho || '').substring(0, 400))
-    v.set('texto', base.texto)
-    v.set('hashtags', '')
-    v.set('formato', formatoVar)
-    v.set('tipo_criativo', tipo.id)
-    v.set('status', 'rascunho')
-    v.set('texto_gerado_original', base.texto)
-    v.set('disparo_id', marca)
+    // Um criativo por conta ativa.
+    for (let k = 0; k < contas.length; k++) {
+      const conta = contas[k]
+      const canaisDaConta = canalPorConta[conta] || []
+      if (canaisDaConta.length === 0) continue
 
-    try {
-      $app.save(v)
-      // O BRIEFING NAO E MONTADO AQUI. A montagem chama IA para descrever as
-      // cenas e leva de 5 a 30 segundos por peca; fazer isso dentro deste
-      // handler estourava o tempo da requisicao. A tela recebe a lista e chama
-      // /briefing/gerar um por um, mostrando o progresso.
-      criados.push({
-        id: v.id,
-        tipo: nomeTipo,
-        formato: formatoVar,
-        saida: saida,
-        canal: canal.getString('nome'),
-        origem_texto: base.origem,
-      })
-    } catch (err) {
-      erros.push(nomeTipo + ': nao consegui gravar (' + String(err).substring(0, 120) + ')')
+      // Canal representativo DENTRO da conta: o primeiro cuja rede casa com o
+      // tipo; senao o primeiro da conta. A rede decide o angulo e o publico.
+      let canal = canaisDaConta[0]
+      for (let c = 0; c < canaisDaConta.length; c++) {
+        if (chave(canaisDaConta[c].getString('tipo_rede')) === formaChave) {
+          canal = canaisDaConta[c]
+          break
+        }
+      }
+      const rede = canal.getString('tipo_rede')
+      const escolha = porRede[rede] || porRede.instagram
+      // A voz vem do canal (e a marca da conta), nao do texto reaproveitado.
+      const vozCanal = String(canal.getString('voz') || '').trim()
+
+      const v = new Record($app.findCollectionByNameOrId('variantes'))
+      v.set('noticia', noticia.id)
+      v.set('canal', canal.id)
+      v.set('voz', vozCanal !== '' ? vozCanal : base.voz)
+      v.set('angulo', escolha.angulo)
+      v.set('publico', escolha.publico)
+      v.set('objecao', OBJ_POR_ANGULO[escolha.angulo] || OBJ_POR_ANGULO.opiniao)
+      v.set('gancho', String(base.gancho || '').substring(0, 400))
+      v.set('texto', base.texto)
+      v.set('hashtags', '')
+      v.set('formato', formatoVar)
+      v.set('tipo_criativo', tipo.id)
+      v.set('status', 'rascunho')
+      v.set('texto_gerado_original', base.texto)
+      v.set('disparo_id', marca)
+
+      try {
+        $app.save(v)
+        // O BRIEFING NAO E MONTADO AQUI: a montagem chama IA e leva segundos,
+        // o que estouraria o tempo desta requisicao. A tela recebe a lista e
+        // chama /briefing/gerar um por um, mostrando o progresso.
+        criados.push({
+          id: v.id,
+          tipo: nomeTipo,
+          formato: formatoVar,
+          saida: saida,
+          conta: conta,
+          canal: canal.getString('nome'),
+          voz: vozCanal !== '' ? vozCanal : base.voz,
+          origem_texto: base.origem,
+        })
+      } catch (err) {
+        erros.push(
+          nomeTipo +
+            ' / ' +
+            conta +
+            ': nao consegui gravar (' +
+            String(err).substring(0, 100) +
+            ')',
+        )
+      }
     }
   }
 
@@ -264,11 +312,17 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     ok: criados.length > 0,
     marca: marca,
     noticia: { titulo: noticia.getString('titulo'), fonte: noticia.getString('fonte') },
+    contas: contas,
+    tipos: alvos.length,
     criados: criados,
     erros: erros,
     mensagem:
       criados.length +
-      ' criativo(s) de teste criado(s), um por tipo. Cada um tem o briefing da sua montagem. Para apagar todos depois: use o botão "Limpar testes".',
+      ' criativo(s) criado(s): ' +
+      alvos.length +
+      ' tipo(s) x ' +
+      contas.length +
+      ' conta(s). Anexe as instruções no card de quem quiser ver montado.',
   })
 })
 
