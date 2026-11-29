@@ -125,10 +125,13 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
   // Rascunhos do tipo: reaproveita o texto de uma variante já existente do
   // mesmo tipo quando houver. Custa zero e mantém a voz que o Carlos aprovou.
   function textoDoTipo(tipoId, formatoChave) {
+    // ATENCAO: "variantes" nao aceita sort por "created" (devolve 400
+    // "invalid sort field"). Por isso aqui a ordenacao vai vazia e pegamos o
+    // primeiro que aparecer — para teste basta um texto de origem.
     const doTipo = $app.findRecordsByFilter(
       'variantes',
       "tipo_criativo = '" + tipoId + "'",
-      '-created',
+      '',
       1,
       0,
     )
@@ -147,7 +150,7 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     const doFormato = $app.findRecordsByFilter(
       'variantes',
       "formato = '" + formatoChave + "'",
-      '-created',
+      '',
       1,
       0,
     )
@@ -163,7 +166,7 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       }
     }
     // Último recurso: a variante mais recente de qualquer formato.
-    const qualquer = $app.findRecordsByFilter('variantes', '', '-created', 1, 0)
+    const qualquer = $app.findRecordsByFilter('variantes', '', '', 1, 0)
     if (qualquer.length > 0) {
       return {
         gancho: qualquer[0].getString('gancho'),
