@@ -1,11 +1,23 @@
-// Gera o briefing de carrossel de uma variante JA aprovada que nao tenha
-// briefing. Existe porque o briefing nasceu depois das variantes antigas: elas
-// foram geradas sem ele e o Carlos precisa da instrucao para os criativos.
+// Gera o BRIEFING de montagem de uma variante, conforme o TIPO DE CRIATIVO.
 //
-// Mesmo template do motor (resposta do agente Conteudo, 28/11):
-// CENA + AMBIENTE + LUZ + ENQUADRAMENTO + TOM + O QUE NAO APARECE + 1080x1350
-// A IA de imagem gera SO a cena. Texto entra na diagramacao.
-// Rosto de pessoa nunca e gerado por IA.
+// Antes este hook era "briefing do carrossel" e montava sete lâminas fixas para
+// qualquer coisa. Agora a montagem vem do cadastro do tipo:
+//
+//  tipos_criativo.papeis           -> a sequência de peças, na ordem
+//  tipos_criativo.papeis_com_imagem-> quais peças levam cena gerada por IA
+//  tipos_criativo.saida            -> formato de entrega (1080x1350, 1080x1920, texto)
+//
+// Isso torna o briefing DADO, não código: um tipo novo entra pela Configuração.
+//
+// Compatibilidade: o array de peças continua se chamando "laminas" porque o
+// horário de gravação e os briefings antigos já usam esse nome. A unidade de
+// cada montagem vai em "unidade" (lâminas, blocos, peças).
+//
+// Regras de montagem (agente Conteúdo, 28/11) que valem para todo tipo:
+//  - a IA de imagem gera SÓ a cena; o texto entra na diagramação
+//  - cena é objeto concreto + lugar + luz + enquadramento, nunca conceito
+//  - rosto de pessoa nunca é gerado por IA
+//  - nenhum número que não esteja na fonte
 routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
 
@@ -13,8 +25,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   const varianteId = String(cab.variante || '')
   if (!varianteId) return e.badRequestError('Informe a variante.')
 
-  // Laminas que o Carlos escreveu a mao. Ele pediu em 28/11: "respeitar o que
-  // eu escrevi". Estas voltam intactas — a geracao so preenche o resto.
+  // Peças que o Carlos escreveu à mão voltam intactas.
   const preservar = cab.preservar && cab.preservar.length ? cab.preservar : []
   const mapaPreservado = {}
   for (let i = 0; i < preservar.length; i++) {
@@ -36,10 +47,125 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     noticia = null
   }
 
+  function semAcento(s) {
+    const mapa = {
+      á: 'a',
+      à: 'a',
+      ã: 'a',
+      â: 'a',
+      ä: 'a',
+      é: 'e',
+      è: 'e',
+      ê: 'e',
+      ë: 'e',
+      í: 'i',
+      ì: 'i',
+      î: 'i',
+      ï: 'i',
+      ó: 'o',
+      ò: 'o',
+      õ: 'o',
+      ô: 'o',
+      ö: 'o',
+      ú: 'u',
+      ù: 'u',
+      û: 'u',
+      ü: 'u',
+      ç: 'c',
+      ñ: 'n',
+    }
+    let saida = ''
+    const baixo = String(s).toLowerCase()
+    for (let i = 0; i < baixo.length; i++) {
+      const c = baixo.charAt(i)
+      saida += mapa[c] !== undefined ? mapa[c] : c
+    }
+    return saida
+  }
+  function chave(s) {
+    return semAcento(String(s || '')).replace(/[^a-z0-9]/g, '')
+  }
+
+  // ---------------------------------------------------------------------
+  // Tipo de criativo: pelo vínculo direto; sem ele, pelo formato.
+  // ---------------------------------------------------------------------
+  let tipo = null
+  const tipoId = variante.getString('tipo_criativo')
+  if (tipoId !== '') {
+    try {
+      tipo = $app.findRecordById('tipos_criativo', tipoId)
+    } catch (_) {
+      tipo = null
+    }
+  }
+  if (!tipo) {
+    const alvo = chave(variante.getString('formato'))
+    if (alvo !== '') {
+      const candidatos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', '', 0, 0)
+      for (let i = 0; i < candidatos.length; i++) {
+        const nome = chave(candidatos[i].getString('nome'))
+        const alvos = alvo === 'reel' ? ['reel', 'reels'] : [alvo]
+        if (
+          alvos.some(function (c) {
+            return nome === c || nome.indexOf(c) === 0 || c.indexOf(nome) === 0
+          })
+        ) {
+          tipo = candidatos[i]
+          break
+        }
+      }
+    }
+  }
+
+  // Sem tipo cadastrado não há montagem: devolve erro explícito em vez de
+  // inventar sete lâminas de carrossel para um artigo.
+  if (!tipo) {
+    return e.badRequestError(
+      'Esta variante não tem tipo de criativo vinculado, e nenhum tipo ativo casa com o formato "' +
+        variante.getString('formato') +
+        '". Cadastre a montagem do tipo antes de gerar o briefing.',
+    )
+  }
+
+  function lista(texto) {
+    return String(texto || '')
+      .split(/[,\n]/)
+      .map(function (p) {
+        return p.trim()
+      })
+      .filter(function (p) {
+        return p.length > 0
+      })
+  }
+
+  const papeis = lista(tipo.getString('papeis'))
+  if (papeis.length === 0) {
+    return e.badRequestError(
+      'O tipo "' +
+        tipo.getString('nome') +
+        '" ainda não tem a montagem definida (campo Peças, na Configuração).',
+    )
+  }
+  const papeisComImagem = lista(tipo.getString('papeis_com_imagem'))
+  const saida = String(tipo.getString('saida') || '').trim() || '1080x1350'
+
+  const ehVideo = saida === '1080x1920'
+  const ehTexto = saida === 'texto'
+  const unidade = ehTexto
+    ? 'blocos'
+    : ehVideo
+      ? 'blocos'
+      : papeis.length === 1
+        ? 'peças'
+        : 'lâminas'
+
+  // ---------------------------------------------------------------------
+  // Marca: visual (cena, estilo, proporção, cores) da voz da variante.
+  // ---------------------------------------------------------------------
   let marca = {}
   try {
-    const canais = $app.findRecordById('canais', variante.getString('canal'))
-    const voz = canais.getString('voz')
+    const canalRec = $app.findRecordById('canais', variante.getString('canal'))
+    const voz = canalRec.getString('voz')
     const ms = $app.findRecordsByFilter('marcas', "voz = '" + voz + "'", '', 1, 0)
     if (ms.length > 0) {
       const m = ms[0]
@@ -62,10 +188,12 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
 
   const tipoCena = marca.visual_cena || 'fabrica_real'
   const estilo = marca.visual_estilo || 'foto_real'
-  const proporcao = marca.visual_proporcao || '4:5'
   const cores = marca.visual_cores || ''
   const ehEu = vozVar === 'eu'
-  const querImagem = tipoCena !== 'tipografico'
+  const querImagem = tipoCena !== 'tipografico' && papeisComImagem.length > 0
+
+  // Proporção vem da saída do tipo, não da marca: o Reel é 9:16 por definição.
+  const dimensao = saida.indexOf('x') > 0 ? saida : '1080x1350'
 
   function montarCena(tema, comPessoa) {
     let base = String(tema)
@@ -82,19 +210,13 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     } else {
       base += ' Sem pessoas, sem logo, sem texto.'
     }
-    base +=
-      ' ' +
-      (proporcao === '4:5' ? '1080x1350' : proporcao === '1:1' ? '1080x1080' : '1080x1920') +
-      '.'
+    base += ' ' + dimensao + '.'
     return base
   }
 
-  function lamina(n, papel, texto, imagem, instrucao) {
-    return { n: n, papel: papel, texto: texto, imagem: imagem, instrucao: instrucao }
-  }
-
-  // Quebra o corpo do post em ideias, uma por lamina. O texto ja existe e ja
-  // foi aprovado: aqui so distribuimos, sem reescrever.
+  // ---------------------------------------------------------------------
+  // Corpo do texto em ideias. O texto já foi aprovado: aqui só distribuímos.
+  // ---------------------------------------------------------------------
   const paragrafos = textoCorpo
     .split(/\n+/)
     .map(function (p) {
@@ -104,25 +226,49 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       return p.length > 0
     })
 
-  const ideias = []
-  for (let i = 0; i < paragrafos.length && ideias.length < 4; i++) ideias.push(paragrafos[i])
-  while (ideias.length < 3) ideias.push('')
+  // Frase curta para a tela, tirada do próprio parágrafo. Nunca inventa.
+  function fraseCurta(par, limite) {
+    const max = limite || 60
+    const pontos = String(par).split(/(?<=[.!?])\s+/)
+    let frase = pontos.length > 0 ? pontos[0] : String(par)
+    if (frase.length <= max) return frase
+    const corte = frase.substring(0, max)
+    const ultimoEspaco = corte.lastIndexOf(' ')
+    return (ultimoEspaco > 20 ? corte.substring(0, ultimoEspaco) : corte).trim()
+  }
 
-  // CENA TEM QUE SER CENA, NAO CONCEITO. Repetir o titulo ("cena industrial
-  // que represente o assunto: <manchete>") nao gera imagem: toda ferramenta
-  // devolve algo generico. O agente Conteudo foi explicito: "estoque parado"
-  // nao gera; "pilhas de pecas em pallets num corredor de galpao" gera.
-  // Entao a cena vem de uma chamada de IA que descreve objeto e lugar.
+  // Quantas peças de conteúdo (as que não são capa nem CTA) existem.
+  const papeisConteudo = papeis.filter(function (p) {
+    const k = chave(p)
+    return ['capa', 'cta', 'fecho', 'assinatura', 'titulo', 'filme', 'frase'].indexOf(k) < 0
+  })
+
+  const ideias = []
+  for (let i = 0; i < papeisConteudo.length; i++) {
+    ideias.push(paragrafos[i] !== undefined ? paragrafos[i] : '')
+  }
+
+  // ---------------------------------------------------------------------
+  // Cenas: uma por peça que leva imagem, descritas por IA (objeto e lugar).
+  // ---------------------------------------------------------------------
   let cenasIA = []
   if (querImagem) {
+    const quantas = Math.max(1, papeisComImagem.length)
     try {
       const pedido =
-        'Voce descreve CENAS para geracao de imagem de carrossel B2B industrial.\n' +
-        'Devolva exatamente 3 linhas, uma por cena, sem numeracao, sem comentario.\n' +
+        'Voce descreve CENAS para geracao de imagem de ' +
+        (ehVideo ? 'video curto' : 'criativo') +
+        ' B2B industrial.\n' +
+        'Devolva exatamente ' +
+        quantas +
+        ' linha(s), uma por cena, sem numeracao, sem comentario.\n' +
         'Cada linha: OBJETO CONCRETO + LUGAR + LUZ + ENQUADRAMENTO + TOM DOCUMENTAL.\n' +
         'PROIBIDO: pessoa, rosto, mao, logo, texto na imagem, conceito abstrato, metafora.\n' +
         'PROIBIDO comecar com "Cena de" ou "Imagem de". Comece pelo objeto.\n' +
         'Maximo 45 palavras por linha. Portugues do Brasil.\n\n' +
+        'FORMATO DE ENTREGA: ' +
+        dimensao +
+        '.\n\n' +
         'CONTEXTO (use o assunto, nao copie a frase):\n' +
         'Titulo: ' +
         tituloNoticia +
@@ -132,10 +278,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
         '\n' +
         'Gancho do post: ' +
         gancho +
-        '\n\n' +
-        'Cena 1 (capa, plano amplo do ambiente):\n' +
-        'Cena 2 (detalhe do problema dentro da operacao):\n' +
-        'Cena 3 (material ou ativo parado / acumulado):'
+        '\n'
       const r = $ai.chat({
         model: 'reasoning',
         messages: [{ role: 'user', content: pedido }],
@@ -160,117 +303,209 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     }
   }
 
-  function cenaDe(indice, alternativa) {
-    const bruta = cenasIA.length > indice ? cenasIA[indice] : alternativa
+  let indiceCena = 0
+  function cenaDoPapel(alternativa) {
+    const bruta = cenasIA.length > indiceCena ? cenasIA[indiceCena] : alternativa
+    indiceCena++
     return montarCena(bruta, false)
   }
+  function cenaFixa() {
+    return montarCena('Corredor de galpao industrial com estrutura metalica ao fundo.', false)
+  }
 
-  const laminas = []
-  laminas.push(
-    lamina(
-      1,
-      'capa',
-      gancho,
-      querImagem
-        ? cenaDe(0, 'Corredor de galpao industrial com estrutura metalica ao fundo.')
-        : 'fundo solido' + (cores ? ' na cor ' + cores : '') + ', frase grande centralizada',
-      'A imagem nao leva texto. Capa reprovada se servisse a qualquer outro consultor do mesmo tema.',
-    ),
-  )
-  laminas.push(
-    lamina(
-      2,
-      'contexto',
-      'O fato: ' + tituloNoticia,
-      querImagem
-        ? cenaDe(1, 'Bancada de trabalho industrial com ferramentas e cavacos de metal.')
-        : 'fundo solido, texto grande, sem imagem',
-      'Uma ideia por lamina. Se precisar de "e" ou "mas", sao duas laminas.',
-    ),
-  )
-  laminas.push(
-    lamina(
-      3,
+  // Texto de cada peça, conforme o papel que ela cumpre.
+  const TEXTO_POR_PAPEL = {
+    capa: function () {
+      return gancho
+    },
+    titulo: function () {
+      return gancho
+    },
+    subtitulo: function () {
+      return fraseCurta(papeisConteudo.length > 0 ? '' : '', 80) || gancho
+    },
+    contexto: function () {
+      return 'O fato: ' + tituloNoticia
+    },
+    leitura: function () {
+      return ideias[0] || 'O que isso significa para quem opera'
+    },
+    consequencia: function () {
+      return ideias[1] || 'O custo de ignorar'
+    },
+    virada: function () {
+      return ideias[2] || 'O que fazer diferente'
+    },
+    mecanismo: function () {
+      return ideias[0] || ''
+    },
+    contraponto: function () {
+      return ideias[1] || ''
+    },
+    problema: function () {
+      return ideias[0] || 'O que a operacao gasta sem perceber'
+    },
+    fecho: function () {
+      return ideias[2] || 'Minha leitura como quem esta no chao de fabrica'
+    },
+    fechamento: function () {
+      return ideias[2] || 'Minha leitura como quem esta no chao de fabrica'
+    },
+    assinatura: function () {
+      return ehEu ? 'Carlos Moretti' : 'Treinari'
+    },
+    cta: function () {
+      return 'Falar no WhatsApp'
+    },
+    frase: function () {
+      return gancho
+    },
+    gancho: function () {
+      return gancho
+    },
+    filme: function () {
+      return ''
+    },
+    narracao: function () {
+      return textoCorpo.substring(0, 400)
+    },
+  }
+
+  const INSTRUCAO_POR_PAPEL = {
+    capa: 'A imagem nao leva texto. Capa reprovada se servisse a qualquer outro consultor do mesmo tema.',
+    contexto: 'Uma ideia por peca. Se precisar de "e" ou "mas", sao duas pecas.',
+    leitura: 'Aqui entra a opiniao — e o que diferencia esta peca.',
+    consequencia: 'Sem numero inventado. Se nao ha numero real, escreva sem numero.',
+    virada: 'Acao concreta, nao conselho generico.',
+    contraponto: 'Traga a objecao mais provavel e responda de frente.',
+    gancho: 'Tres primeiros segundos. Se nao para o dedo, o resto nao existe.',
+    problema: 'Objeto concreto do chao de fabrica, nao conceito.',
+    fechamento: 'A frase que ele repete na reuniao de segunda.',
+    assinatura: ehEu
+      ? 'Se a peca pede o Carlos, e FOTO REAL, nunca gerada por IA.'
+      : 'Voz "nos": assinatura Treinari.',
+    cta: 'CTA leva a wa.me/5511939037460 com texto pre-preenchido. Nunca "link na bio".',
+    filme: 'Tres segundos, camera em movimento sobre o objeto. Sem fala, sem texto.',
+    frase: 'Ate 8 palavras. Precisa fazer sentido sozinha no feed.',
+    narracao: 'Quinze segundos, no maximo 40 palavras, voz de quem opera.',
+    titulo: 'Afirmacao especifica, nunca pergunta generica.',
+    mecanismo: 'Como o custo aparece na pratica, passo a passo, sem jargao.',
+  }
+
+  function textoDoPapel(papel, indiceConteudo) {
+    const k = chave(papel)
+    if (
+      [
+        'leitura',
+        'consequencia',
+        'virada',
+        'mecanismo',
+        'contraponto',
+        'problema',
+        'fecho',
+        'fechamento',
+        'narracao',
+      ].indexOf(k) >= 0
+    ) {
+      // Papéis de conteúdo: cada um pega o próximo parágrafo na ordem, para não
+      // repetir a mesma ideia em peças diferentes.
+      const par = paragrafos[indiceConteudo]
+      if (par) return par
+    }
+    const fn = TEXTO_POR_PAPEL[k]
+    return fn ? fn() : ''
+  }
+
+  const pecas = []
+  let conteudoUsado = 0
+  for (let i = 0; i < papeis.length; i++) {
+    const papel = papeis[i]
+    const k = chave(papel)
+    const levaImagem = papeisComImagem.map(chave).indexOf(k) >= 0
+
+    const textual = [
       'leitura',
-      ideias[0] || 'O que isso significa para quem opera',
-      'tipografico: frase de impacto sobre fundo solido' + (cores ? ' na cor ' + cores : ''),
-      'Aqui entra a opiniao — e o que diferencia esta peca.',
-    ),
-  )
-  laminas.push(
-    lamina(
-      4,
       'consequencia',
-      ideias[1] || 'O custo de ignorar',
-      querImagem
-        ? cenaDe(2, 'Pilhas de material acumulado em pallets no canto de um galpao industrial.')
-        : 'fundo solido, texto grande',
-      'Sem numero inventado. Se nao ha numero real, escreva sem numero.',
-    ),
-  )
-  laminas.push(
-    lamina(
-      5,
       'virada',
-      ideias[2] || 'O que fazer diferente',
-      'tipografico: passo ou contramedida em texto grande',
-      'Acao concreta, nao conselho generico.',
-    ),
-  )
-  laminas.push(
-    lamina(
-      6,
-      'assinatura',
-      ideias[3] || 'Minha leitura como quem esta no chao de fabrica',
-      ehEu
-        ? montarCena('Ambiente industrial real, sem pessoas.', true)
-        : 'fundo solido com assinatura da marca',
-      ehEu
-        ? 'Se a lamina pede o Carlos, e FOTO REAL, nunca gerada por IA.'
-        : 'Voz "nos": assinatura Treinari.',
-    ),
-  )
-  laminas.push(
-    lamina(
-      7,
-      'cta',
-      'Falar no WhatsApp',
-      'tipografico: fundo solido com assinatura e contato',
-      'CTA leva a wa.me/5511939037460 com texto pre-preenchido. Nunca "link na bio".',
-    ),
-  )
+      'mecanismo',
+      'contraponto',
+      'problema',
+      'fecho',
+      'fechamento',
+      'narracao',
+    ]
+    if (textual.indexOf(k) >= 0) conteudoUsado++
 
-  // Devolve a lamina preservada, se o Carlos escreveu nela. A comparacao e pelo
-  // numero da lamina, que e o que a tela manda.
+    const texto = textoDoPapel(papel, conteudoUsado - 1)
+
+    let imagem
+    if (levaImagem && querImagem) {
+      imagem = cenaDoPapel('Corredor de galpao industrial com estrutura metalica ao fundo.')
+    } else if (k === 'assinatura' && ehEu) {
+      imagem = montarCena('Ambiente industrial real, sem pessoas.', true)
+    } else if (ehTexto) {
+      imagem = ''
+    } else {
+      imagem =
+        'tipografico: frase de impacto sobre fundo solido' + (cores ? ' na cor ' + cores : '')
+    }
+
+    const peca = {
+      n: i + 1,
+      papel: papel,
+      texto: texto,
+      imagem: imagem,
+      instrucao: INSTRUCAO_POR_PAPEL[k] || '',
+    }
+
+    // Vídeo: cada bloco ganha a FALA (o que ele diz) e a TELA (o que aparece).
+    if (ehVideo) {
+      peca.fala = k === 'gancho' ? gancho : k === 'fechamento' || k === 'fecho' ? texto : texto
+      peca.texto = fraseCurta(texto, 60)
+      peca.duracao = k === 'gancho' ? 3 : k === 'fechamento' || k === 'fecho' ? 6 : 8
+    }
+
+    pecas.push(peca)
+  }
+
+  // Devolve a peça preservada, se o Carlos escreveu nela.
   function comPreservado(ls) {
-    const saida = []
+    const saidaP = []
     for (let i = 0; i < ls.length; i++) {
       const atual = ls[i]
       const antiga = mapaPreservado[String(atual.n)]
       if (antiga) {
-        saida.push({
+        const junta = {
           n: atual.n,
           papel: antiga.papel || atual.papel,
           texto: antiga.texto !== undefined ? antiga.texto : atual.texto,
           imagem: antiga.imagem !== undefined ? antiga.imagem : atual.imagem,
           instrucao: antiga.instrucao !== undefined ? antiga.instrucao : atual.instrucao,
           preservada: true,
-        })
+        }
+        if (atual.fala !== undefined)
+          junta.fala = antiga.fala !== undefined ? antiga.fala : atual.fala
+        if (atual.duracao !== undefined)
+          junta.duracao = antiga.duracao !== undefined ? antiga.duracao : atual.duracao
+        saidaP.push(junta)
       } else {
-        saida.push(atual)
+        saidaP.push(atual)
       }
     }
-    return saida
+    return saidaP
   }
 
-  const laminasFinais = comPreservado(laminas)
+  const pecasFinais = comPreservado(pecas)
 
   const briefing = {
-    formato: 'carrossel',
-    proporcao: proporcao,
-    total_laminas: laminasFinais.length,
-    imagens_a_gerar: laminasFinais.filter(function (l) {
-      return l.imagem && l.imagem.indexOf('1080x') >= 0
+    formato: variante.getString('formato'),
+    tipo: tipo.getString('nome'),
+    tipo_id: tipo.id,
+    unidade: unidade,
+    saida: saida,
+    total_laminas: pecasFinais.length,
+    imagens_a_gerar: pecasFinais.filter(function (l) {
+      return l.imagem && l.imagem.indexOf('1080') >= 0
     }).length,
     cor_base: cores,
     angulo: angulo,
@@ -279,14 +514,14 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     regras: [
       'A IA de imagem gera SO a cena. O texto entra na diagramacao.',
       'Nunca gerar rosto de pessoa por IA. Carlos, quando aparece, e foto real.',
-      'Uma ideia por lamina.',
+      'Uma ideia por peca.',
       'Nenhum numero que nao esteja na noticia.',
       'Capa que anunciasse o assunto em vez do resultado esta reprovada.',
     ],
-    laminas: laminasFinais,
+    laminas: pecasFinais,
   }
 
-  variante.set('briefing_carrossel', briefing)
+  variante.set('briefing', briefing)
   try {
     $app.save(variante)
   } catch (err) {

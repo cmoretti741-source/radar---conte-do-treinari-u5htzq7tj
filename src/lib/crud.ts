@@ -273,13 +273,45 @@ export const COLECOES: ColecaoDef[] = [
     rotulo: 'Tipos de criativo',
     singular: 'tipo de criativo',
     descricao:
-      'Campo e lista agora; geração de mídia em versão futura. A Skill é o que vira as instruções do criativo no momento da aprovação.',
+      'Cada tipo sabe COMO é escrito (skill) e COMO é montado (peças, quais levam imagem, saída). É daqui que sai o briefing de qualquer criativo.',
     campoExibicao: 'nome',
-    campoExibicaoSec: 'skill',
+    campoExibicaoSec: 'saida',
     campoAtivo: 'ativo',
     temCliente: true,
     campos: [
       { nome: 'nome', rotulo: 'Nome', tipo: 'text', obrigatorio: true },
+      {
+        nome: 'saida',
+        rotulo: 'Saída',
+        tipo: 'select',
+        opcoes: ['1080x1350', '1080x1920', '1920x1080', '1080x1080', 'texto'],
+        largura: 'metade',
+        ajuda: 'Formato da entrega. "texto" = artigo, sem imagem.',
+      },
+      { nome: 'gera_midia', rotulo: 'Gera mídia (imagem/vídeo)', tipo: 'bool', largura: 'metade' },
+      {
+        nome: 'papeis',
+        rotulo: 'Peças (na ordem)',
+        tipo: 'text',
+        obrigatorio: true,
+        ajuda:
+          'A sequência de peças, separada por vírgula. Ex. carrossel: capa,contexto,leitura,consequencia,virada,assinatura,cta. É o esqueleto da montagem.',
+      },
+      {
+        nome: 'papeis_com_imagem',
+        rotulo: 'Peças que levam imagem',
+        tipo: 'text',
+        ajuda:
+          'Quais dessas peças recebem cena gerada por IA. O resto é tipográfico. Carrossel usa no máximo 3: sete imagens custam 7x e saem inconsistentes.',
+      },
+      {
+        nome: 'instrucao_montagem',
+        rotulo: 'Instrução de montagem',
+        tipo: 'textarea',
+        linhas: 3,
+        classeTextarea: 'resize-y',
+        ajuda: 'Em uma frase: como esta peça é montada e o que ela não pode ter.',
+      },
       {
         nome: 'skill',
         rotulo: 'Skill',
@@ -289,7 +321,6 @@ export const COLECOES: ColecaoDef[] = [
         ajuda:
           'Instrução fixa que se aplica sempre que um criativo deste tipo é gerado. Ao aprovar uma notícia, este texto vira as "Instruções para o criativo" dela. Obrigatória para aprovar.',
       },
-      { nome: 'gera_midia', rotulo: 'Gera mídia (imagem/vídeo)', tipo: 'bool' },
       { nome: 'disponivel_na_versao', rotulo: 'Disponível nesta versão', tipo: 'bool' },
     ],
     dependentes: [

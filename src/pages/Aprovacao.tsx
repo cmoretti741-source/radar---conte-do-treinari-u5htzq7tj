@@ -60,7 +60,7 @@ function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
   )
 }
 
-import BriefingCarrossel from '@/components/aprovacao/BriefingCarrossel'
+import BriefingCriativo from '@/components/aprovacao/BriefingCriativo'
 
 export default function Aprovacao() {
   const navigate = useNavigate()
@@ -405,7 +405,7 @@ export default function Aprovacao() {
                 )}
               </div>
 
-              <BriefingCarrossel variante={v} />
+              <BriefingCriativo variante={v} />
 
               <div className="flex gap-2 pt-1">
                 <Button

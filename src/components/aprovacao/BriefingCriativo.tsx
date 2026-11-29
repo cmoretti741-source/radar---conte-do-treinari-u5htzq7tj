@@ -19,16 +19,21 @@ import {
   X,
 } from 'lucide-react'
 
-type Lamina = {
+type Peca = {
   n: number
   papel: string
   texto: string
   imagem: string
   instrucao: string
+  fala?: string
+  duracao?: number
 }
 
 type Briefing = {
   formato?: string
+  tipo?: string
+  unidade?: string
+  saida?: string
   proporcao?: string
   total_laminas?: number
   imagens_a_gerar?: number
@@ -37,19 +42,39 @@ type Briefing = {
   voz?: string
   fonte_noticia?: { veiculo?: string; titulo?: string; resumo?: string }
   regras?: string[]
-  laminas?: Lamina[]
+  laminas?: Peca[]
 }
 
-const PAPEIS = ['capa', 'contexto', 'leitura', 'consequencia', 'virada', 'assinatura', 'cta']
-
-function contarImagens(laminas: Lamina[]) {
-  return laminas.filter((l) => (l.imagem || '').indexOf('1080x') >= 0).length
+// Rótulo da unidade por tipo de criativo. É o que muda a leitura:
+// "7 lâminas" num carrossel, "6 blocos" num artigo, "4 blocos" num Reel.
+function rotuloUnidade(b: Briefing) {
+  const u = b.unidade || 'laminas'
+  if (u === 'blocos') return 'blocos'
+  if (u === 'pecas') return 'peças'
+  return 'lâminas'
 }
 
-// Briefing do carrossel: leitura E edicao. O texto de cada lamina e a cena que
-// a IA de imagem recebe sao campos de trabalho do Carlos — ele precisa poder
-// reescrever sem pedir para ninguem. Salvar grava na variante.
-export default function BriefingCarrossel({ variante }: { variante: any }) {
+function tituloDaSecao(b: Briefing) {
+  const t = b.tipo || b.formato || 'criativo'
+  return `Briefing de ${t}`
+}
+
+function ehVideo(b: Briefing) {
+  return (b.saida || '').indexOf('1920') >= 0
+}
+
+function ehTextoPuro(b: Briefing) {
+  return (b.saida || '') === 'texto'
+}
+
+function contarImagens(pecas: Peca[]) {
+  return pecas.filter((l) => (l.imagem || '').indexOf('1080') >= 0).length
+}
+
+// Briefing do criativo: leitura E edição, para qualquer tipo de criativo.
+// A montagem vem do cadastro do tipo (peças, quais levam imagem, saída), então
+// este componente não sabe que carrossel existe — ele sabe ler um briefing.
+export default function BriefingCriativo({ variante }: { variante: any }) {
   const { toast } = useToast()
   const [aberto, setAberto] = useState(false)
   const [editando, setEditando] = useState(false)
@@ -57,44 +82,43 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
   const [gerando, setGerando] = useState(false)
   const [copiado, setCopiado] = useState('')
 
-  const original: Briefing | null = variante?.briefing_carrossel || null
+  // Campo novo; o antigo fica como reserva para briefings não migrados.
+  const original: Briefing | null = variante?.briefing || variante?.briefing_carrossel || null
   const [rascunho, setRascunho] = useState<Briefing | null>(original)
 
-  // Laminas que o Carlos editou a mao. Ele pediu para o sistema respeitar o que
-  // ele escreveu: "Gerar cenas" nao pode apagar essas. Guardamos o numero das
-  // laminas tocadas para mandar ao backend.
+  // Peças que o Carlos editou à mão. "Gerar cenas" não pode apagar essas.
   const [preservar, setPreservar] = useState<number[]>([])
 
-  // O registro pode ser atualizado por fora (aprovar, regenerar). Manter o
-  // rascunho em sincronia quando nao ha edicao em andamento.
   useEffect(() => {
     if (!editando) setRascunho(original)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variante?.id, variante?.updated])
 
-  const laminas = useMemo(() => (rascunho?.laminas || []) as Lamina[], [rascunho])
+  const pecas = useMemo(() => (rascunho?.laminas || []) as Peca[], [rascunho])
 
-  if (!rascunho || laminas.length === 0) return null
+  if (!rascunho || pecas.length === 0) return null
 
-  function mudar(indice: number, campo: keyof Lamina, valor: any) {
+  const unidade = rotuloUnidade(rascunho)
+  const video = ehVideo(rascunho)
+  const textoPuro = ehTextoPuro(rascunho)
+
+  function mudar(indice: number, campo: keyof Peca, valor: any) {
     setRascunho((b) => {
       if (!b) return b
       const ls = [...(b.laminas || [])]
       ls[indice] = { ...ls[indice], [campo]: valor }
       return { ...b, laminas: ls }
     })
-    // Marca a lamina como escrita por ele. E isto que a geracao vai respeitar.
-    const n = laminas[indice]?.n
+    const n = pecas[indice]?.n
     if (typeof n === 'number') {
       setPreservar((p) => (p.indexOf(n) >= 0 ? p : [...p, n]))
     }
   }
 
   function trocarTipo(indice: number, tipografico: boolean) {
-    const atual = laminas[indice]
     if (tipografico) {
       mudar(indice, 'imagem', 'tipografico: frase de impacto sobre fundo solido')
-    } else if ((atual.imagem || '').indexOf('1080x') < 0) {
+    } else if ((pecas[indice].imagem || '').indexOf('1080') < 0) {
       mudar(
         indice,
         'imagem',
@@ -107,13 +131,12 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
     setRascunho((b) => {
       if (!b) return b
       const ls = [...(b.laminas || [])]
-      const n = ls.length + 1
       ls.push({
-        n,
+        n: ls.length + 1,
         papel: 'leitura',
         texto: '',
-        imagem: 'tipografico: frase de impacto sobre fundo solido',
-        instrucao: 'Uma ideia por lamina.',
+        imagem: textoPuro ? '' : 'tipografico: frase de impacto sobre fundo solido',
+        instrucao: 'Uma ideia por peça.',
       })
       return { ...b, laminas: ls.map((l, i) => ({ ...l, n: i + 1 })) }
     })
@@ -140,10 +163,20 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
     })
   }
 
-  const soCenas = laminas
-    .filter((l) => (l.imagem || '').indexOf('1080x') >= 0)
-    .map((l) => `SLIDE ${l.n} (${l.papel}): ${l.imagem}`)
+  const soCenas = pecas
+    .filter((l) => (l.imagem || '').indexOf('1080') >= 0)
+    .map((l) => `${unidade.toUpperCase()} ${l.n} (${l.papel}): ${l.imagem}`)
     .join('\n\n')
+
+  // Para vídeo, o que ele leva para a ferramenta é o roteiro falado.
+  const soFalas = video
+    ? pecas
+        .map(
+          (l) =>
+            `BLOCO ${l.n} (${l.papel}, ${l.duracao || 8}s)\nTELA: ${l.texto}\nFALA: ${l.fala || ''}`,
+        )
+        .join('\n\n')
+    : ''
 
   async function copiar(texto: string, chave: string) {
     try {
@@ -167,9 +200,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
         total_laminas: rascunho.laminas?.length || 0,
         imagens_a_gerar: contarImagens(rascunho.laminas || []),
       }
-      await pb.collection('variantes').update(variante.id, {
-        briefing_carrossel: atualizado,
-      })
+      await pb.collection('variantes').update(variante.id, { briefing: atualizado })
       setRascunho(atualizado)
       setEditando(false)
       toast({ title: 'Briefing salvo', description: 'As alterações ficaram gravadas.' })
@@ -180,12 +211,10 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
     }
   }
 
-  // Cena pronta, objeto e lugar concretos, sem repetir a manchete.
   async function gerarCenas() {
     setGerando(true)
     try {
-      // Manda as laminas que ele escreveu, para o backend devolver intactas.
-      const laminasPreservadas = (rascunho?.laminas || [])
+      const pecasPreservadas = (rascunho?.laminas || [])
         .filter((l) => preservar.indexOf(l.n) >= 0)
         .map((l) => ({
           n: l.n,
@@ -193,25 +222,30 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
           texto: l.texto,
           imagem: l.imagem,
           instrucao: l.instrucao,
+          fala: l.fala,
+          duracao: l.duracao,
         }))
 
       const r: any = await pb.send('/backend/v1/briefing/gerar', {
         method: 'POST',
-        body: { variante: variante.id, preservar: laminasPreservadas },
+        body: { variante: variante.id, preservar: pecasPreservadas },
       })
       if (r?.briefing) setRascunho(r.briefing)
       toast({
-        title: 'Cenas geradas',
+        title: 'Briefing gerado',
         description:
-          laminasPreservadas.length > 0
-            ? `${laminasPreservadas.length} lâmina(s) que você escreveu foram mantidas.`
+          pecasPreservadas.length > 0
+            ? `${pecasPreservadas.length} ${unidade} que você escreveu foram mantidas.`
             : 'Confira e ajuste o que quiser antes de aprovar.',
       })
-    } catch {
-      toast({
-        title: 'Não consegui gerar',
-        description: 'A geração usa crédito de IA e pode estar indisponível.',
-      })
+    } catch (err: any) {
+      // Erro explícito do servidor: "tipo sem montagem" precisa chegar legível,
+      // não como "não consegui gerar".
+      const msg =
+        err?.response?.message ||
+        err?.message ||
+        'A geração usa crédito de IA e pode estar indisponível.'
+      toast({ title: 'Não consegui gerar', description: msg })
     } finally {
       setGerando(false)
     }
@@ -222,7 +256,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
     setEditando(false)
   }
 
-  const totalImagens = contarImagens(laminas)
+  const totalImagens = contarImagens(pecas)
 
   return (
     <div className="rounded-lg border bg-secondary/60">
@@ -238,13 +272,15 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
             <ChevronRight className="h-4 w-4 text-muted-foreground" />
           )}
           <span className="text-xs font-medium text-primary">
-            Briefing do carrossel — {laminas.length} lâminas
+            {tituloDaSecao(rascunho)} — {pecas.length} {unidade}
           </span>
+          {!textoPuro && (
+            <Badge variant="outline" className="font-normal text-[10px]">
+              {totalImagens} imagem(ns)
+            </Badge>
+          )}
           <Badge variant="outline" className="font-normal text-[10px]">
-            {totalImagens} imagem(ns)
-          </Badge>
-          <Badge variant="outline" className="font-normal text-[10px]">
-            {rascunho.proporcao || '4:5'}
+            {rascunho.saida || rascunho.proporcao || '4:5'}
           </Badge>
         </button>
 
@@ -266,36 +302,73 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
       {aberto && (
         <div className="px-3 pb-3 space-y-3">
           <p className="text-[11px] text-muted-foreground leading-snug">
-            A IA de imagem gera <strong>só a cena</strong>. O texto de cada lâmina entra na
-            diagramação. Tudo aqui é editável.
+            {textoPuro ? (
+              <>
+                Artigo é só texto: cada bloco é um parágrafo com função própria. Tudo aqui é
+                editável.
+              </>
+            ) : (
+              <>
+                A IA de imagem gera <strong>só a cena</strong>. O texto de cada{' '}
+                {unidade.slice(0, -1)} entra na diagramação. Tudo aqui é editável.
+              </>
+            )}
           </p>
 
           <div className="grid grid-cols-2 gap-2">
+            {!textoPuro && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => copiar(soCenas, 'cenas')}
+                disabled={!soCenas || editando}
+              >
+                {copiado === 'cenas' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 mr-1" /> Copiado
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 mr-1" /> Copiar cenas
+                  </>
+                )}
+              </Button>
+            )}
+
+            {video && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => copiar(soFalas, 'falas')}
+                disabled={!soFalas || editando}
+              >
+                {copiado === 'falas' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 mr-1" /> Copiado
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 mr-1" /> Copiar roteiro
+                  </>
+                )}
+              </Button>
+            )}
+
             <Button
               variant="outline"
               size="sm"
-              onClick={() => copiar(soCenas, 'cenas')}
-              disabled={!soCenas || editando}
+              onClick={gerarCenas}
+              disabled={gerando || editando}
+              className={textoPuro ? 'col-span-2' : ''}
             >
-              {copiado === 'cenas' ? (
-                <>
-                  <Check className="h-3.5 w-3.5 mr-1" /> Copiado
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5 mr-1" /> Copiar cenas
-                </>
-              )}
-            </Button>
-
-            <Button variant="outline" size="sm" onClick={gerarCenas} disabled={gerando || editando}>
               {gerando ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> Gerando…
                 </>
               ) : (
                 <>
-                  <RefreshCw className="h-3.5 w-3.5 mr-1" /> Gerar cenas
+                  <RefreshCw className="h-3.5 w-3.5 mr-1" />
+                  {textoPuro ? 'Gerar estrutura' : 'Gerar cenas'}
                 </>
               )}
             </Button>
@@ -304,43 +377,45 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
           <Separator />
 
           <div className="space-y-2.5">
-            {laminas.map((l, i) => {
-              const temCena = (l.imagem || '').indexOf('1080x') >= 0
+            {pecas.map((l, i) => {
+              const temCena = (l.imagem || '').indexOf('1080') >= 0
               return (
                 <div key={i} className="rounded border bg-white p-2 space-y-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <Badge className="font-normal text-[10px] px-1.5 py-0">{l.n}</Badge>
 
                     {editando ? (
-                      <select
+                      <Input
                         value={l.papel}
                         onChange={(e) => mudar(i, 'papel', e.target.value)}
-                        className="text-[10px] uppercase tracking-wide border rounded px-1 py-0.5 bg-white"
-                      >
-                        {PAPEIS.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
+                        className="h-6 w-28 text-[10px] uppercase tracking-wide px-1"
+                      />
                     ) : (
                       <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
                         {l.papel}
                       </span>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => editando && trocarTipo(i, temCena)}
-                      disabled={!editando}
-                      className={`text-[10px] px-1.5 py-0 rounded ${
-                        temCena
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
-                          : 'bg-muted text-muted-foreground'
-                      } ${editando ? 'underline cursor-pointer' : ''}`}
-                    >
-                      {temCena ? 'gera imagem' : 'tipográfico'}
-                    </button>
+                    {video && l.duracao !== undefined && (
+                      <span className="text-[10px] px-1.5 py-0 rounded bg-sky-100 text-sky-800">
+                        {l.duracao}s
+                      </span>
+                    )}
+
+                    {!textoPuro && (
+                      <button
+                        type="button"
+                        onClick={() => editando && trocarTipo(i, temCena)}
+                        disabled={!editando}
+                        className={`text-[10px] px-1.5 py-0 rounded ${
+                          temCena
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
+                            : 'bg-muted text-muted-foreground'
+                        } ${editando ? 'underline cursor-pointer' : ''}`}
+                      >
+                        {temCena ? 'gera imagem' : 'tipográfico'}
+                      </button>
+                    )}
 
                     {preservar.indexOf(l.n) >= 0 && (
                       <span className="text-[10px] px-1.5 py-0 rounded bg-violet-100 text-violet-800">
@@ -370,7 +445,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                           type="button"
                           onClick={() => remover(i)}
                           className="text-[10px] text-red-600 px-1"
-                          title="Remover lâmina"
+                          title="Remover"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -378,48 +453,74 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                     )}
                   </div>
 
+                  {video && (
+                    <div>
+                      <div className="text-[9px] uppercase tracking-wide text-muted-foreground mb-0.5">
+                        Fala (o que ele diz)
+                      </div>
+                      {editando ? (
+                        <Textarea
+                          value={l.fala || ''}
+                          onChange={(e) => mudar(i, 'fala', e.target.value)}
+                          className="min-h-[70px] text-xs leading-snug"
+                          placeholder="O que é dito neste bloco"
+                        />
+                      ) : (
+                        <p className="text-xs text-foreground leading-snug">{l.fala}</p>
+                      )}
+                    </div>
+                  )}
+
                   <div>
                     <div className="text-[9px] uppercase tracking-wide text-muted-foreground mb-0.5">
-                      Texto na lâmina
+                      {video
+                        ? 'Tela (até 8 palavras)'
+                        : textoPuro
+                          ? 'Texto do bloco'
+                          : `Texto na ${unidade.slice(0, -1)}`}
                     </div>
                     {editando ? (
                       <Textarea
                         value={l.texto}
                         onChange={(e) => mudar(i, 'texto', e.target.value)}
                         className="min-h-[60px] text-xs leading-snug"
-                        placeholder="O texto que vai diagramado nesta lâmina"
+                        placeholder={
+                          video ? 'O que aparece na tela' : 'O texto que vai diagramado nesta peça'
+                        }
                       />
                     ) : (
                       <p className="text-xs text-foreground leading-snug">{l.texto}</p>
                     )}
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between mb-0.5">
-                      <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
-                        Cena para a IA
+                  {!textoPuro && (
+                    <div>
+                      <div className="flex items-center justify-between mb-0.5">
+                        <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
+                          Cena para a IA
+                        </div>
+                        {!editando && temCena && (
+                          <button
+                            type="button"
+                            onClick={() => copiar(l.imagem, String(i))}
+                            className="text-[10px] text-muted-foreground underline"
+                          >
+                            {copiado === String(i) ? 'copiado' : 'copiar'}
+                          </button>
+                        )}
                       </div>
-                      {!editando && temCena && (
-                        <button
-                          type="button"
-                          onClick={() => copiar(l.imagem, String(i))}
-                          className="text-[10px] text-muted-foreground underline"
-                        >
-                          {copiado === String(i) ? 'copiado' : 'copiar'}
-                        </button>
+                      {editando ? (
+                        <Textarea
+                          value={l.imagem}
+                          onChange={(e) => mudar(i, 'imagem', e.target.value)}
+                          className="min-h-[70px] text-[11px] leading-snug"
+                          placeholder="Objeto concreto + lugar + luz + enquadramento + o que NÃO aparece"
+                        />
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground leading-snug">{l.imagem}</p>
                       )}
                     </div>
-                    {editando ? (
-                      <Textarea
-                        value={l.imagem}
-                        onChange={(e) => mudar(i, 'imagem', e.target.value)}
-                        className="min-h-[70px] text-[11px] leading-snug"
-                        placeholder="Objeto concreto + lugar + luz + enquadramento + o que NÃO aparece"
-                      />
-                    ) : (
-                      <p className="text-[11px] text-muted-foreground leading-snug">{l.imagem}</p>
-                    )}
-                  </div>
+                  )}
 
                   <div>
                     <div className="text-[9px] uppercase tracking-wide text-muted-foreground mb-0.5">
@@ -430,7 +531,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                         value={l.instrucao}
                         onChange={(e) => mudar(i, 'instrucao', e.target.value)}
                         className="h-8 text-[11px]"
-                        placeholder="Regra ou cuidado desta lâmina"
+                        placeholder="Regra ou cuidado desta peça"
                       />
                     ) : (
                       l.instrucao && (
@@ -448,7 +549,7 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
           {editando && (
             <>
               <Button variant="outline" size="sm" className="w-full" onClick={adicionar}>
-                <Plus className="h-3.5 w-3.5 mr-1" /> Adicionar lâmina
+                <Plus className="h-3.5 w-3.5 mr-1" /> Adicionar {unidade.slice(0, -1)}
               </Button>
 
               <Separator />
