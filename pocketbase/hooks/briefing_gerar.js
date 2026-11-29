@@ -1,0 +1,214 @@
+// Gera o briefing de carrossel de uma variante JA aprovada que nao tenha
+// briefing. Existe porque o briefing nasceu depois das variantes antigas: elas
+// foram geradas sem ele e o Carlos precisa da instrucao para os criativos.
+//
+// Mesmo template do motor (resposta do agente Conteudo, 28/11):
+// CENA + AMBIENTE + LUZ + ENQUADRAMENTO + TOM + O QUE NAO APARECE + 1080x1350
+// A IA de imagem gera SO a cena. Texto entra na diagramacao.
+// Rosto de pessoa nunca e gerado por IA.
+routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
+  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+
+  const cab = e.requestInfo().body || {}
+  const varianteId = String(cab.variante || '')
+  if (!varianteId) return e.badRequestError('Informe a variante.')
+
+  let variante
+  try {
+    variante = $app.findRecordById('variantes', varianteId)
+  } catch (_) {
+    return e.notFoundError('Variante nao encontrada.')
+  }
+
+  let noticia = null
+  try {
+    noticia = $app.findRecordById('noticias', variante.getString('noticia'))
+  } catch (_) {
+    noticia = null
+  }
+
+  let marca = {}
+  try {
+    const canais = $app.findRecordById('canais', variante.getString('canal'))
+    const voz = canais.getString('voz')
+    const ms = $app.findRecordsByFilter('marcas', "voz = '" + voz + "'", '', 1, 0)
+    if (ms.length > 0) {
+      const m = ms[0]
+      marca = {
+        visual_cena: m.getString('visual_cena'),
+        visual_estilo: m.getString('visual_estilo'),
+        visual_proporcao: m.getString('visual_proporcao'),
+        visual_cores: m.getString('visual_cores'),
+      }
+    }
+  } catch (_) {}
+
+  const vozVar = variante.getString('voz')
+  const gancho = variante.getString('gancho')
+  const textoCorpo = variante.getString('texto')
+  const angulo = variante.getString('angulo')
+  const tituloNoticia = noticia ? noticia.getString('titulo') : ''
+  const fonteNoticia = noticia ? noticia.getString('fonte') : ''
+  const resumoNoticia = noticia ? String(noticia.getString('resumo')).substring(0, 400) : ''
+
+  const tipoCena = marca.visual_cena || 'fabrica_real'
+  const estilo = marca.visual_estilo || 'foto_real'
+  const proporcao = marca.visual_proporcao || '4:5'
+  const cores = marca.visual_cores || ''
+  const ehEu = vozVar === 'eu'
+  const querImagem = tipoCena !== 'tipografico'
+
+  function montarCena(tema, comPessoa) {
+    let base = String(tema)
+    if (estilo === 'foto_tratada_escura') {
+      base += ' Luz industrial fria, contraste alto, tratamento escuro.'
+    } else if (estilo === 'ilustracao_limpa') {
+      base += ' Ilustracao vetorial limpa, sem textura, paleta reduzida.'
+    } else {
+      base += ' Luz industrial fria, sem sol direto. Parece registro real, nao peca publicitaria.'
+    }
+    base += ' Plano medio, profundidade de campo, camera na altura do olho.'
+    if (comPessoa && ehEu) {
+      base += ' FOTO REAL DO CARLOS a inserir — nao gerar pessoa por IA.'
+    } else {
+      base += ' Sem pessoas, sem logo, sem texto.'
+    }
+    base +=
+      ' ' +
+      (proporcao === '4:5' ? '1080x1350' : proporcao === '1:1' ? '1080x1080' : '1080x1920') +
+      '.'
+    return base
+  }
+
+  function lamina(n, papel, texto, imagem, instrucao) {
+    return { n: n, papel: papel, texto: texto, imagem: imagem, instrucao: instrucao }
+  }
+
+  // Quebra o corpo do post em ideias, uma por lamina. O texto ja existe e ja
+  // foi aprovado: aqui so distribuimos, sem reescrever.
+  const paragrafos = textoCorpo
+    .split(/\n+/)
+    .map(function (p) {
+      return p.trim()
+    })
+    .filter(function (p) {
+      return p.length > 0
+    })
+
+  const ideias = []
+  for (let i = 0; i < paragrafos.length && ideias.length < 4; i++) ideias.push(paragrafos[i])
+  while (ideias.length < 3) ideias.push('')
+
+  const laminas = []
+  laminas.push(
+    lamina(
+      1,
+      'capa',
+      gancho,
+      querImagem
+        ? montarCena(
+            'Cena industrial ampla que represente o assunto: ' +
+              tituloNoticia.substring(0, 90) +
+              '.',
+            false,
+          )
+        : 'fundo solido' + (cores ? ' na cor ' + cores : '') + ', frase grande centralizada',
+      'A imagem nao leva texto. Capa reprovada se servisse a qualquer outro consultor do mesmo tema.',
+    ),
+  )
+  laminas.push(
+    lamina(
+      2,
+      'contexto',
+      'O fato: ' + tituloNoticia,
+      querImagem
+        ? montarCena(
+            'Detalhe de chao de fabrica ligado ao fato: ' + tituloNoticia.substring(0, 80) + '.',
+            false,
+          )
+        : 'fundo solido, texto grande, sem imagem',
+      'Uma ideia por lamina. Se precisar de "e" ou "mas", sao duas laminas.',
+    ),
+  )
+  laminas.push(
+    lamina(
+      3,
+      'leitura',
+      ideias[0] || 'O que isso significa para quem opera',
+      'tipografico: frase de impacto sobre fundo solido' + (cores ? ' na cor ' + cores : ''),
+      'Aqui entra a opiniao — e o que diferencia esta peca.',
+    ),
+  )
+  laminas.push(
+    lamina(
+      4,
+      'consequencia',
+      ideias[1] || 'O custo de ignorar',
+      querImagem
+        ? montarCena('Ativo industrial parado ou material acumulado em area de producao.', false)
+        : 'fundo solido, texto grande',
+      'Sem numero inventado. Se nao ha numero real, escreva sem numero.',
+    ),
+  )
+  laminas.push(
+    lamina(
+      5,
+      'virada',
+      ideias[2] || 'O que fazer diferente',
+      'tipografico: passo ou contramedida em texto grande',
+      'Acao concreta, nao conselho generico.',
+    ),
+  )
+  laminas.push(
+    lamina(
+      6,
+      'assinatura',
+      ideias[3] || 'Minha leitura como quem esta no chao de fabrica',
+      ehEu
+        ? montarCena('Ambiente industrial real, sem pessoas.', true)
+        : 'fundo solido com assinatura da marca',
+      ehEu
+        ? 'Se a lamina pede o Carlos, e FOTO REAL, nunca gerada por IA.'
+        : 'Voz "nos": assinatura Treinari.',
+    ),
+  )
+  laminas.push(
+    lamina(
+      7,
+      'cta',
+      'Falar no WhatsApp',
+      'tipografico: fundo solido com assinatura e contato',
+      'CTA leva a wa.me/5511939037460 com texto pre-preenchido. Nunca "link na bio".',
+    ),
+  )
+
+  const briefing = {
+    formato: 'carrossel',
+    proporcao: proporcao,
+    total_laminas: laminas.length,
+    imagens_a_gerar: laminas.filter(function (l) {
+      return l.imagem && l.imagem.indexOf('1080x') >= 0
+    }).length,
+    cor_base: cores,
+    angulo: angulo,
+    voz: vozVar,
+    fonte_noticia: { veiculo: fonteNoticia, titulo: tituloNoticia, resumo: resumoNoticia },
+    regras: [
+      'A IA de imagem gera SO a cena. O texto entra na diagramacao.',
+      'Nunca gerar rosto de pessoa por IA. Carlos, quando aparece, e foto real.',
+      'Uma ideia por lamina.',
+      'Nenhum numero que nao esteja na noticia.',
+      'Capa que anunciasse o assunto em vez do resultado esta reprovada.',
+    ],
+    laminas: laminas,
+  }
+
+  variante.set('briefing_carrossel', briefing)
+  try {
+    $app.save(variante)
+  } catch (err) {
+    return e.badRequestError('Nao consegui salvar o briefing: ' + String(err))
+  }
+
+  return e.json(200, { ok: true, briefing: briefing })
+})
