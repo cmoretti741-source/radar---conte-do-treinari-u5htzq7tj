@@ -240,15 +240,9 @@ export default function Config() {
       setFormAberto(false)
       await carregar()
     } catch (err: any) {
-      const msg = String(err?.message || '')
-      if (msg.toLowerCase().includes('unique') || msg.includes('400')) {
-        toast({
-          title: 'Não salvou',
-          description: 'Já existe um registro igual, ou algum campo está fora do formato.',
-        })
-      } else {
-        toast({ title: 'Não salvou', description: 'Tente de novo.' })
-      }
+      const motivo = motivoSalvamento(err, def)
+      setErros(motivo.porCampo)
+      toast({ title: 'Não salvou', description: motivo.texto })
     } finally {
       setSalvando(false)
     }
