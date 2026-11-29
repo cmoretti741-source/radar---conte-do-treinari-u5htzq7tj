@@ -113,6 +113,11 @@ export default function Config() {
   const [carregando, setCarregando] = useState(true)
   const [busca, setBusca] = useState('')
   const [clienteId, setClienteId] = useState('')
+  // Erro de carga tem que aparecer na tela. Antes a falha caia num catch que
+  // so mostrava um toast e zerava a lista — a tela dizia "Nenhum registro
+  // ainda", igual a um cadastro realmente vazio. Em 29/11 o Carlos viu isso e
+  // concluiu que o cadastro tinha sumido, quando o que houve foi 400 no sort.
+  const [erroCarga, setErroCarga] = useState('')
 
   // Formulario
   const [formAberto, setFormAberto] = useState(false)
@@ -146,14 +151,18 @@ export default function Config() {
 
   async function carregar() {
     setCarregando(true)
+    setErroCarga('')
     try {
+      // Sem sort aqui de proposito: ordenar no servidor por campo sem indice
+      // derruba a consulta com 400 neste backend. Ordenamos em memoria, abaixo.
       const lista = await pb.collection(def.chave).getFullList({ requestKey: null })
       const ordenada = [...lista].sort((a, b) =>
         String(a[def.campoExibicao] || '').localeCompare(String(b[def.campoExibicao] || '')),
       )
       setRegistros(ordenada)
-    } catch {
-      toast({ title: 'Não consegui carregar', description: 'Tente de novo.' })
+    } catch (err: any) {
+      const msg = err?.response?.message || err?.message || 'O servidor recusou a consulta.'
+      setErroCarga(String(msg))
       setRegistros([])
     } finally {
       setCarregando(false)
@@ -358,7 +367,22 @@ export default function Config() {
 
       {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
 
-      {!carregando && filtrados.length === 0 && (
+      {!carregando && erroCarga && (
+        <Card className="border-red-200 bg-red-50">
+          <CardContent className="py-6 space-y-2">
+            <p className="text-sm font-medium text-red-900">Não consegui carregar esta lista</p>
+            <p className="text-xs text-red-800">
+              O servidor respondeu: {erroCarga}. Isto <strong>não</strong> quer dizer que o cadastro
+              está vazio — a lista não chegou até aqui.
+            </p>
+            <Button variant="outline" size="sm" onClick={carregar}>
+              Tentar de novo
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!carregando && !erroCarga && filtrados.length === 0 && (
         <Card>
           <CardContent className="py-10 text-center space-y-2">
             <p className="text-sm text-slate-700 font-medium">
