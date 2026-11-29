@@ -129,29 +129,15 @@ export default function Disparar() {
       })
       setResultadoTeste(r)
 
-      // Monta o briefing de cada um, um por vez: cada chamada usa IA e leva
-      // alguns segundos. Em série, o Carlos vê em qual está e nada estoura.
+      // NÃO monta as instruções aqui. Decisão do Carlos (29/11): instruções só
+      // se geram por escolha dele, no card. O teste cria os rascunhos e ele
+      // abre o que quiser ver, clicando em "Gerar instruções de IA".
       const criados = r?.criados || []
-      const falhas: string[] = []
-      for (let i = 0; i < criados.length; i++) {
-        const c = criados[i]
-        setMontando(`Montando ${c.tipo} (${i + 1}/${criados.length})…`)
-        try {
-          await pb.send('/backend/v1/briefing/gerar', {
-            method: 'POST',
-            body: { variante: c.id },
-          })
-        } catch {
-          falhas.push(`${c.tipo}: briefing não montado`)
-        }
-      }
-      setMontando('')
-      if (falhas.length > 0) setResultadoTeste({ ...r, erros: [...(r.erros || []), ...falhas] })
 
       toast({
         title: r.ok ? 'Teste gerado' : 'Não gerou',
         description: r.ok
-          ? `${criados.length} criativo(s), com o briefing de cada tipo montado.`
+          ? `${criados.length} criativo(s) criado(s). Abra Aprovar e clique em "Gerar instruções de IA" no que quiser ver.`
           : r.mensagem || 'Veja o detalhe abaixo.',
       })
     } catch (err: any) {

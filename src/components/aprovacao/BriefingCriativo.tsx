@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -94,6 +95,7 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
   const [salvando, setSalvando] = useState(false)
   const [gerando, setGerando] = useState(false)
   const [copiado, setCopiado] = useState('')
+  const [erro, setErro] = useState('')
 
   // Campo novo; o antigo fica como reserva para briefings não migrados.
   const original: Briefing | null = variante?.briefing || variante?.briefing_carrossel || null
@@ -110,31 +112,40 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
   const pecas = useMemo(() => (rascunho?.laminas || []) as Peca[], [rascunho])
 
   // Sem briefing o bloco NÃO pode desaparecer em silêncio: some sem explicar e
-  // parece defeito. Mostra o estado e o caminho para resolver.
+  // parece defeito. Mostra o estado e o botão que resolve.
+  //
+  // Decisão do Carlos (29/11): as instruções só são geradas por escolha dele,
+  // depois de aprovar a notícia e o texto. É aqui que ele economiza IA.
   if (!rascunho || pecas.length === 0) {
     return (
       <div className="rounded-lg border border-dashed bg-secondary/40 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-medium text-foreground">Briefing ainda não gerado</p>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-foreground">Instruções do criativo</p>
             <p className="text-[11px] text-muted-foreground leading-snug">
-              {variante?.formato
-                ? `A montagem de ${variante.formato} ainda não foi montada para este item.`
-                : 'A montagem deste tipo de criativo ainda não foi montada.'}
+              Ainda não geradas. Só vale gerar depois que você aprovar o texto — assim não se gasta
+              IA com o que vai ser descartado.
             </p>
           </div>
-          <Button size="sm" variant="outline" onClick={gerarCenas} disabled={gerando}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            onClick={gerarCenas}
+            disabled={gerando}
+          >
             {gerando ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> Gerando…
               </>
             ) : (
               <>
-                <RefreshCw className="h-3.5 w-3.5 mr-1" /> Gerar agora
+                <Sparkles className="h-3.5 w-3.5 mr-1" /> Gerar instruções de IA
               </>
             )}
           </Button>
         </div>
+        {erro && <p className="text-[11px] text-red-700 leading-snug mt-2">{erro}</p>}
       </div>
     )
   }
@@ -254,6 +265,7 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
 
   async function gerarCenas() {
     setGerando(true)
+    setErro('')
     try {
       const pecasPreservadas = (rascunho?.laminas || [])
         .filter((l) => preservar.indexOf(l.n) >= 0)
@@ -281,11 +293,13 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
       })
     } catch (err: any) {
       // Erro explícito do servidor: "tipo sem montagem" precisa chegar legível,
-      // não como "não consegui gerar".
+      // não como "não consegui gerar". Fica preso ao card, não só no toast —
+      // toast some e o Carlos não sabe por que o botão não fez nada.
       const msg =
         err?.response?.message ||
         err?.message ||
         'A geração usa crédito de IA e pode estar indisponível.'
+      setErro(msg)
       toast({ title: 'Não consegui gerar', description: msg })
     } finally {
       setGerando(false)

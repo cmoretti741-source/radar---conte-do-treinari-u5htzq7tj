@@ -935,30 +935,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       variante.set('texto_gerado_original', partes.corpo)
       variante.set('disparo_id', 'disparo-' + new Date().getTime())
 
-      // Briefing de montagem: agora TODO tipo tem, se a montagem estiver
-      // cadastrada no tipo de criativo. Sem montagem cadastrada, a variante
-      // nasce sem briefing e o Carlos gera na tela de aprovacao (que devolve
-      // o erro explicito em vez de inventar sete laminas de carrossel).
-      const montagem = montagemDoTipo(escolha.formato)
-      if (montagem) {
-        try {
-          const b = montarBriefing(
-            { titulo: titulo, fonte: fonteNome, resumo: resumo },
-            {
-              voz: voz,
-              gancho: partes.gancho,
-              texto: partes.corpo,
-              formato: escolha.formato,
-            },
-            marca,
-            rede,
-            montagem,
-          )
-          if (b) variante.set('briefing', b)
-        } catch (_) {
-          erros.push('Briefing de "' + escolha.formato + '" falhou em ' + canal.getString('nome'))
-        }
-      }
+      // O BRIEFING NAO E GERADO AQUI. Decisao do Carlos em 29/11: "so vamos
+      // gerar as instrucoes do criativo se eu aprovar a noticia e o texto.
+      // Assim economizamos processamento de noticias rejeitadas."
+      //
+      // A montagem chama IA para descrever cada cena. Gerar isso no disparo
+      // significa pagar por texto que talvez seja descartado. Agora o rascunho
+      // nasce so com o texto, e as instrucoes saem do botao "Gerar instrucoes
+      // de IA" no card de aprovacao — ou seja, so para o que ele escolheu.
 
       try {
         $app.save(variante)
