@@ -243,34 +243,10 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
 
     try {
       $app.save(v)
-
-      // MONTA O BRIEFING NA HORA. Antes o teste criava o post SEM briefing e o
-      // card aparecia sem o bloco de montagem — parecia defeito. O teste tem
-      // que entregar a peça como ela sai de verdade: com a montagem do tipo.
-      let temBriefing = false
-      try {
-        // A chamada e local (mesma instancia) e usa a rota que ja monta pelo
-        // tipo. Ela grava o briefing na propria variante.
-        const baseUrl = 'http://127.0.0.1:8090'
-        const resp = $http.send({
-          url: baseUrl + '/backend/v1/briefing/gerar',
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: String(e.request.header.get('Authorization') || ''),
-          },
-          body: JSON.stringify({ variante: v.id }),
-          timeout: 60,
-        })
-        JSON.stringify({ s: resp.statusCode })
-        temBriefing = resp.statusCode === 200
-      } catch (_) {
-        temBriefing = false
-      }
-      if (!temBriefing) {
-        erros.push(nomeTipo + ': criado, mas o briefing nao foi montado (gere na tela Aprovar)')
-      }
-
+      // O BRIEFING NAO E MONTADO AQUI. A montagem chama IA para descrever as
+      // cenas e leva de 5 a 30 segundos por peca; fazer isso dentro deste
+      // handler estourava o tempo da requisicao. A tela recebe a lista e chama
+      // /briefing/gerar um por um, mostrando o progresso.
       criados.push({
         id: v.id,
         tipo: nomeTipo,
@@ -278,7 +254,6 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
         saida: saida,
         canal: canal.getString('nome'),
         origem_texto: base.origem,
-        briefing: temBriefing,
       })
     } catch (err) {
       erros.push(nomeTipo + ': nao consegui gravar (' + String(err).substring(0, 120) + ')')

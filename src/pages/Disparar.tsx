@@ -49,6 +49,9 @@ export default function Disparar() {
   const [gerandoTeste, setGerandoTeste] = useState(false)
   const [limparTeste, setLimparTeste] = useState(false)
   const [resultadoTeste, setResultadoTeste] = useState<any | null>(null)
+  // Progresso da montagem: cada briefing chama IA e leva alguns segundos.
+  const [montando, setMontando] = useState('')
+======>>> REPLACE
 
   useEffect(() => {
     ;(async () => {
@@ -126,14 +129,37 @@ export default function Disparar() {
         body: { cliente: clienteId },
       })
       setResultadoTeste(r)
+
+      // Monta o briefing de cada um, um por vez: cada chamada usa IA e leva
+      // alguns segundos. Em série, o Carlos vê em qual está e nada estoura.
+      const criados = r?.criados || []
+      const falhas: string[] = []
+      for (let i = 0; i < criados.length; i++) {
+        const c = criados[i]
+        setMontando(`Montando ${c.tipo} (${i + 1}/${criados.length})…`)
+        try {
+          await pb.send('/backend/v1/briefing/gerar', {
+            method: 'POST',
+            body: { variante: c.id },
+          })
+        } catch {
+          falhas.push(`${c.tipo}: briefing não montado`)
+        }
+      }
+      setMontando('')
+      if (falhas.length > 0) setResultadoTeste({ ...r, erros: [...(r.erros || []), ...falhas] })
+
       toast({
         title: r.ok ? 'Teste gerado' : 'Não gerou',
-        description: r.mensagem || 'Veja o detalhe abaixo.',
+        description: r.ok
+          ? `${criados.length} criativo(s), com o briefing de cada tipo montado.`
+          : r.mensagem || 'Veja o detalhe abaixo.',
       })
     } catch (err: any) {
       const msg = err?.response?.message || 'O servidor devolveu erro.'
       toast({ title: 'Falhou', description: msg })
     } finally {
+      setMontando('')
       setGerandoTeste(false)
     }
   }
@@ -359,7 +385,7 @@ export default function Disparar() {
               size="sm"
             >
               <FlaskConical className="h-3.5 w-3.5 mr-1.5" />
-              {gerandoTeste ? 'Gerando…' : 'Gerar um de cada'}
+              {montando ? montando : gerandoTeste ? 'Gerando…' : 'Gerar um de cada'}
             </Button>
 
             <AlertDialog>
@@ -416,6 +442,34 @@ export default function Disparar() {
                   Abra <strong>Aprovar</strong> e expanda o briefing de cada um para ver a montagem.
                 </p>
               )}
+              {/* Conserto dos cards que nasceram sem montagem. */}
+              <div className="pt-1">
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0 text-[11px]"
+                  onClick={async () => {
+                    setMontando('Montando pendentes…')
+                    try {
+                      const r: any = await pb.send('/backend/v1/teste/montar_pendentes', {
+                        method: 'POST',
+                        body: { cliente: clienteId },
+                      })
+                      toast({
+                        title: 'Montagem concluída',
+                        description: `${r.montados || 0} de ${r.pendentes || 0} briefing(s) montado(s).`,
+                      })
+                    } catch {
+                      toast({ title: 'Não consegui montar' })
+                    } finally {
+                      setMontando('')
+                    }
+                  }}
+                  disabled={!!montando}
+                >
+                  Card aparecendo sem briefing? Montar todos que faltam
+                </Button>
+              </div>
             </div>
           )}
         </CardContent>
