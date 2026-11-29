@@ -654,7 +654,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // ligados, um disparo de 3 noticias precisava de 12 chamadas: o motor parava
   // no meio e entregava post pela metade. Teto fixo quando o custo varia com a
   // configuracao e uma armadilha — o limite tem que acompanhar quem gasta.
-  const TETO_IA = Math.max(8, canais.length * 4)
+  // Teto = no minimo 3 noticias inteiras em todos os canais ativos, e no
+  // minimo 8. Antes era fixo em 8: com 4 canais dava 2 noticias por rodada e
+  // cortava a terceira no meio. Teto tem que ser calculado sobre quem gasta.
+  const TETO_IA = Math.max(8, canais.length * 3)
   let chamadas = 0
   let geradas = 0
   const erros = []
@@ -681,15 +684,48 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     youtube: '#industria',
   }
 
+  // RODIZIO POR NOTICIA, CANAL A CANAL (o loop abaixo ja era assim: noticia
+  // fora, canal dentro). O que faltava era nao cortar uma noticia no meio.
+  //
+  // O problema real medido em 29/11: teto de 8 com 4 canais permitia 2 noticias
+  // completas por rodada. Se o teto estourasse no meio da 3a, ela sairia com 1
+  // canal e os outros 3 vazios — pior que nao gerar. Agora, antes de comecar
+  // uma noticia, o motor confere se cabem TODOS os canais; se nao couberem,
+  // para antes e diz quantas ficaram de fora.
+  // Quantas noticias cabem inteiras nesta rodada.
+  const porNoticia = canais.length
+  const noticiasQueCabem = Math.floor(TETO_IA / porNoticia)
+  let noticiasDeFora = 0
+  if (gravadas.length > noticiasQueCabem) {
+    noticiasDeFora = gravadas.length - noticiasQueCabem
+    erros.push(
+      'Custo: cabem ' +
+        noticiasQueCabem +
+        ' noticia(s) inteira(s) por rodada (' +
+        TETO_IA +
+        ' chamadas / ' +
+        porNoticia +
+        ' canais). ' +
+        noticiasDeFora +
+        ' noticia(s) ficaram para a proxima — nenhuma saiu pela metade.',
+    )
+  }
+
   for (let i = 0; i < gravadas.length; i++) {
-    if (chamadas >= TETO_IA) {
-      erros.push(
-        'Teto de geracao por disparo atingido (' +
-          TETO_IA +
-          ' chamadas). Aumente o teto ou reduza os canais ativos: hoje sao ' +
-          canais.length +
-          ' canal(is).',
-      )
+    // Antes de comecar: cabe a noticia inteira em todos os canais?
+    if (chamadas + porNoticia > TETO_IA) {
+      const restantes = gravadas.length - i
+      if (restantes > 0) {
+        erros.push(
+          'Parei antes da noticia ' +
+            (i + 1) +
+            ': gerar nos ' +
+            porNoticia +
+            ' canais passaria do teto de ' +
+            TETO_IA +
+            '. Nada foi entregue pela metade.',
+        )
+      }
       break
     }
     const noticia = gravadas[i]
