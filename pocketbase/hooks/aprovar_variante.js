@@ -52,6 +52,9 @@ onRecordUpdate((e) => {
     )
   }
 
-  rec.set('instrucoes_criativo', skill)
+  // Texto enviado pela tela de aprovacao (revisado pelo usuario) prevalece;
+  // sem texto enviado, grava a skill do tipo como antes.
+  const enviado = String(rec.getString('instrucoes_criativo') || '').trim()
+  rec.set('instrucoes_criativo', enviado !== '' ? enviado : skill)
   e.next()
 }, 'variantes')

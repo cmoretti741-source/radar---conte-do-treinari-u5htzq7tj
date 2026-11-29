@@ -61,6 +61,7 @@ function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
 }
 
 import BriefingCarrossel from '@/components/aprovacao/BriefingCarrossel'
+import DialogoAprovacao from '@/components/aprovacao/DialogoAprovacao'
 
 export default function Aprovacao() {
   const navigate = useNavigate()
@@ -72,6 +73,8 @@ export default function Aprovacao() {
   const [editandoGanchoId, setEditandoGanchoId] = useState<string>('')
   const [valorGancho, setValorGancho] = useState('')
   const [motivos, setMotivos] = useState<string[]>(MOTIVOS_PADRAO)
+  // Rascunho em aprovação: abre o passo de revisão das instruções do criativo.
+  const [aprovando, setAprovando] = useState<Variante | null>(null)
 
   const [canal, setCanal] = useState('todos')
   const [angulo, setAngulo] = useState('todos')
@@ -138,7 +141,7 @@ export default function Aprovacao() {
     return textoAtual(v) !== (v.texto_gerado_original || v.texto)
   }
 
-  async function aprovar(v: Variante) {
+  async function aprovar(v: Variante, instrucoes: string) {
     setSalvando(v.id)
     try {
       const texto = textoAtual(v)
@@ -146,6 +149,7 @@ export default function Aprovacao() {
         texto,
         status: 'aprovado',
         aprovado_em: new Date().toISOString(),
+        instrucoes_criativo: instrucoes,
       })
       if (v.noticia) {
         await pb.collection('noticias').update(v.noticia, { virou_conteudo: true })
@@ -169,6 +173,7 @@ export default function Aprovacao() {
       })
     } finally {
       setSalvando('')
+      setAprovando(null)
     }
   }
 
@@ -395,7 +400,7 @@ export default function Aprovacao() {
                 <Button
                   className="flex-1"
                   size="sm"
-                  onClick={() => aprovar(v)}
+                  onClick={() => setAprovando(v)}
                   disabled={salvando === v.id}
                 >
                   <Check className="h-4 w-4 mr-1" />
@@ -445,6 +450,16 @@ export default function Aprovacao() {
           </Card>
         ))}
       </div>
+
+      {aprovando && (
+        <DialogoAprovacao
+          key={aprovando.id}
+          variante={aprovando}
+          salvando={salvando === aprovando.id}
+          onFechar={() => setAprovando(null)}
+          onConfirmar={(instrucoes) => aprovar(aprovando, instrucoes)}
+        />
+      )}
 
       {filtradas.length > 0 && (
         <p className="text-xs text-slate-500 flex items-center gap-1">

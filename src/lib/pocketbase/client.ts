@@ -44,6 +44,7 @@ export type Variante = RecordModel & {
   criticidade: '' | 'banal' | 'leve' | 'grave' | 'gravissimo'
   texto_gerado_original: string
   disparo_id: string
+  tipo_criativo: string
   /** Briefing de execução do criativo: gravado no evento de aprovação com a skill do tipo vinculado. */
   instrucoes_criativo: string
   expand?: { noticia?: Noticia; canal?: Canal }
