@@ -60,6 +60,11 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
   const original: Briefing | null = variante?.briefing_carrossel || null
   const [rascunho, setRascunho] = useState<Briefing | null>(original)
 
+  // Laminas que o Carlos editou a mao. Ele pediu para o sistema respeitar o que
+  // ele escreveu: "Gerar cenas" nao pode apagar essas. Guardamos o numero das
+  // laminas tocadas para mandar ao backend.
+  const [preservar, setPreservar] = useState<number[]>([])
+
   // O registro pode ser atualizado por fora (aprovar, regenerar). Manter o
   // rascunho em sincronia quando nao ha edicao em andamento.
   useEffect(() => {
@@ -78,6 +83,11 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
       ls[indice] = { ...ls[indice], [campo]: valor }
       return { ...b, laminas: ls }
     })
+    // Marca a lamina como escrita por ele. E isto que a geracao vai respeitar.
+    const n = laminas[indice]?.n
+    if (typeof n === 'number') {
+      setPreservar((p) => (p.indexOf(n) >= 0 ? p : [...p, n]))
+    }
   }
 
   function trocarTipo(indice: number, tipografico: boolean) {
@@ -174,14 +184,28 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
   async function gerarCenas() {
     setGerando(true)
     try {
+      // Manda as laminas que ele escreveu, para o backend devolver intactas.
+      const laminasPreservadas = (rascunho?.laminas || [])
+        .filter((l) => preservar.indexOf(l.n) >= 0)
+        .map((l) => ({
+          n: l.n,
+          papel: l.papel,
+          texto: l.texto,
+          imagem: l.imagem,
+          instrucao: l.instrucao,
+        }))
+
       const r: any = await pb.send('/backend/v1/briefing/gerar', {
         method: 'POST',
-        body: { variante: variante.id },
+        body: { variante: variante.id, preservar: laminasPreservadas },
       })
       if (r?.briefing) setRascunho(r.briefing)
       toast({
         title: 'Cenas geradas',
-        description: 'Confira e ajuste o que quiser antes de aprovar.',
+        description:
+          laminasPreservadas.length > 0
+            ? `${laminasPreservadas.length} lâmina(s) que você escreveu foram mantidas.`
+            : 'Confira e ajuste o que quiser antes de aprovar.',
       })
     } catch {
       toast({
@@ -315,6 +339,12 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                     >
                       {temCena ? 'gera imagem' : 'tipográfico'}
                     </button>
+
+                    {preservar.indexOf(l.n) >= 0 && (
+                      <span className="text-[10px] px-1.5 py-0 rounded bg-violet-100 text-violet-800">
+                        seu texto
+                      </span>
+                    )}
 
                     {editando && (
                       <div className="ml-auto flex items-center gap-0.5">

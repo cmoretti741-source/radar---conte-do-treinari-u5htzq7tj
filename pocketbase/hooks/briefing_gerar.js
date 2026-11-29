@@ -13,6 +13,15 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   const varianteId = String(cab.variante || '')
   if (!varianteId) return e.badRequestError('Informe a variante.')
 
+  // Laminas que o Carlos escreveu a mao. Ele pediu em 28/11: "respeitar o que
+  // eu escrevi". Estas voltam intactas — a geracao so preenche o resto.
+  const preservar = cab.preservar && cab.preservar.length ? cab.preservar : []
+  const mapaPreservado = {}
+  for (let i = 0; i < preservar.length; i++) {
+    const p = preservar[i]
+    if (p && typeof p.n === 'number') mapaPreservado[String(p.n)] = p
+  }
+
   let variante
   try {
     variante = $app.findRecordById('variantes', varianteId)
@@ -231,11 +240,36 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     ),
   )
 
+  // Devolve a lamina preservada, se o Carlos escreveu nela. A comparacao e pelo
+  // numero da lamina, que e o que a tela manda.
+  function comPreservado(ls) {
+    const saida = []
+    for (let i = 0; i < ls.length; i++) {
+      const atual = ls[i]
+      const antiga = mapaPreservado[String(atual.n)]
+      if (antiga) {
+        saida.push({
+          n: atual.n,
+          papel: antiga.papel || atual.papel,
+          texto: antiga.texto !== undefined ? antiga.texto : atual.texto,
+          imagem: antiga.imagem !== undefined ? antiga.imagem : atual.imagem,
+          instrucao: antiga.instrucao !== undefined ? antiga.instrucao : atual.instrucao,
+          preservada: true,
+        })
+      } else {
+        saida.push(atual)
+      }
+    }
+    return saida
+  }
+
+  const laminasFinais = comPreservado(laminas)
+
   const briefing = {
     formato: 'carrossel',
     proporcao: proporcao,
-    total_laminas: laminas.length,
-    imagens_a_gerar: laminas.filter(function (l) {
+    total_laminas: laminasFinais.length,
+    imagens_a_gerar: laminasFinais.filter(function (l) {
       return l.imagem && l.imagem.indexOf('1080x') >= 0
     }).length,
     cor_base: cores,
@@ -249,7 +283,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       'Nenhum numero que nao esteja na noticia.',
       'Capa que anunciasse o assunto em vez do resultado esta reprovada.',
     ],
-    laminas: laminas,
+    laminas: laminasFinais,
   }
 
   variante.set('briefing_carrossel', briefing)
