@@ -243,6 +243,34 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
 
     try {
       $app.save(v)
+
+      // MONTA O BRIEFING NA HORA. Antes o teste criava o post SEM briefing e o
+      // card aparecia sem o bloco de montagem — parecia defeito. O teste tem
+      // que entregar a peça como ela sai de verdade: com a montagem do tipo.
+      let temBriefing = false
+      try {
+        // A chamada e local (mesma instancia) e usa a rota que ja monta pelo
+        // tipo. Ela grava o briefing na propria variante.
+        const baseUrl = 'http://127.0.0.1:8090'
+        const resp = $http.send({
+          url: baseUrl + '/backend/v1/briefing/gerar',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: String(e.request.header.get('Authorization') || ''),
+          },
+          body: JSON.stringify({ variante: v.id }),
+          timeout: 60,
+        })
+        JSON.stringify({ s: resp.statusCode })
+        temBriefing = resp.statusCode === 200
+      } catch (_) {
+        temBriefing = false
+      }
+      if (!temBriefing) {
+        erros.push(nomeTipo + ': criado, mas o briefing nao foi montado (gere na tela Aprovar)')
+      }
+
       criados.push({
         id: v.id,
         tipo: nomeTipo,
@@ -250,6 +278,7 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
         saida: saida,
         canal: canal.getString('nome'),
         origem_texto: base.origem,
+        briefing: temBriefing,
       })
     } catch (err) {
       erros.push(nomeTipo + ': nao consegui gravar (' + String(err).substring(0, 120) + ')')
@@ -276,13 +305,76 @@ routerAdd('POST', '/backend/v1/teste/limpar', (e) => {
   const clienteId = String(cab.cliente || '')
   if (!clienteId) return e.badRequestError('Informe o cliente.')
 
-  const testes = $app.findRecordsByFilter('variantes', "disparo_id ~ 'teste-'", '', 0, 0)
+  // Seguranca: so apaga o que tem marca de teste. Sem o filtro certo, o botao
+  // "Limpar testes" apagaria trabalho real — por isso a lista e conferida item
+  // por item antes de qualquer exclusao.
+  const todos = $app.findRecordsByFilter('variantes', '', '', 2000, 0)
   let apagados = 0
-  for (let i = 0; i < testes.length; i++) {
+  let poupados = 0
+  for (let i = 0; i < todos.length; i++) {
+    const marca = String(todos[i].getString('disparo_id') || '')
+    if (marca.indexOf('teste-') !== 0) {
+      poupados++
+      continue
+    }
     try {
-      $app.delete(testes[i])
+      $app.delete(todos[i])
       apagados++
     } catch (_) {}
   }
-  return e.json(200, { ok: true, apagados: apagados })
+  return e.json(200, { ok: true, apagados: apagados, poupados: poupados })
+})
+
+// Gera o briefing de TODOS os rascunhos que ainda nao tem. Serve para consertar
+// os itens que nasceram antes da montagem por tipo existir — e para o Carlos
+// recuperar um card que apareceu sem a montagem.
+routerAdd('POST', '/backend/v1/teste/montar_pendentes', (e) => {
+  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+  const cab = e.requestInfo().body || {}
+  const clienteId = String(cab.cliente || '')
+  if (!clienteId) return e.badRequestError('Informe o cliente.')
+
+  function comoObjeto(valor) {
+    if (valor === null || valor === undefined || valor === '') return null
+    try {
+      return JSON.parse(String(valor))
+    } catch (_) {
+      return null
+    }
+  }
+
+  const todos = $app.findRecordsByFilter('variantes', '', '', 2000, 0)
+  const alvos = []
+  for (let i = 0; i < todos.length; i++) {
+    const b = comoObjeto(todos[i].get('briefing'))
+    if (b && b.laminas && b.laminas.length > 0) continue
+    if (todos[i].getString('status') === 'descartado') continue
+    alvos.push(todos[i])
+  }
+
+  let montados = 0
+  const erros = []
+  const auth = String(e.request.header.get('Authorization') || '')
+  for (let i = 0; i < alvos.length; i++) {
+    try {
+      const resp = $http.send({
+        url: 'http://127.0.0.1:8090/backend/v1/briefing/gerar',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: auth },
+        body: JSON.stringify({ variante: alvos[i].id }),
+        timeout: 60,
+      })
+      if (resp.statusCode === 200) montados++
+      else erros.push(alvos[i].getString('formato') + ': status ' + resp.statusCode)
+    } catch (err) {
+      erros.push(alvos[i].getString('formato') + ': ' + String(err).substring(0, 80))
+    }
+  }
+
+  return e.json(200, {
+    ok: true,
+    pendentes: alvos.length,
+    montados: montados,
+    erros: erros,
+  })
 })

@@ -109,7 +109,35 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
 
   const pecas = useMemo(() => (rascunho?.laminas || []) as Peca[], [rascunho])
 
-  if (!rascunho || pecas.length === 0) return null
+  // Sem briefing o bloco NÃO pode desaparecer em silêncio: some sem explicar e
+  // parece defeito. Mostra o estado e o caminho para resolver.
+  if (!rascunho || pecas.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed bg-secondary/40 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-medium text-foreground">Briefing ainda não gerado</p>
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              {variante?.formato
+                ? `A montagem de ${variante.formato} ainda não foi montada para este item.`
+                : 'A montagem deste tipo de criativo ainda não foi montada.'}
+            </p>
+          </div>
+          <Button size="sm" variant="outline" onClick={gerarCenas} disabled={gerando}>
+            {gerando ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> Gerando…
+              </>
+            ) : (
+              <>
+                <RefreshCw className="h-3.5 w-3.5 mr-1" /> Gerar agora
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   const unidade = rotuloUnidade(rascunho)
   const video = ehVideo(rascunho)
