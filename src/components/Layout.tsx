@@ -7,7 +7,7 @@ import RadarHeader from './RadarHeader'
 
 export default function Layout() {
   return (
-    <main className="flex flex-col min-h-screen bg-slate-50">
+    <main className="flex flex-col min-h-dvh bg-slate-50 font-sans text-slate-800">
       <RadarHeader />
       <div className="container mx-auto px-4 py-6 max-w-6xl">
         <Outlet />

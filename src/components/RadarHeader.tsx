@@ -26,21 +26,27 @@ export default function RadarHeader() {
   if (!pb.authStore.isValid) return null
 
   return (
-    <header className="border-b bg-white">
+    <header className="bg-primary text-primary-foreground shadow-sm">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between py-3">
           <div className="flex items-baseline gap-3">
-            <span className="text-lg font-semibold tracking-tight">Radar</span>
-            <span className="text-xs text-slate-500 hidden sm:inline">Conteúdo Treinari</span>
+            <span className="text-lg font-bold tracking-tight">Radar</span>
+            <span className="text-xs text-primary-foreground/70 hidden sm:inline">
+              Conteúdo Treinari
+            </span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 hidden sm:inline">{email}</span>
-            <Link to="/publico" className="text-xs underline text-slate-600">
+            <span className="text-xs text-primary-foreground/70 hidden sm:inline">{email}</span>
+            <Link
+              to="/publico"
+              className="text-xs underline underline-offset-4 text-primary-foreground/90 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
+            >
               Ver página pública
             </Link>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
+              className="border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
               onClick={() => {
                 pb.authStore.clear()
                 navigate('/', { replace: true })
@@ -50,7 +56,7 @@ export default function RadarHeader() {
             </Button>
           </div>
         </div>
-        <nav className="flex gap-1 -mb-px overflow-x-auto">
+        <nav className="flex gap-1 -mb-px overflow-x-auto" aria-label="Principal">
           {ABAS.map((a) => {
             const ativo =
               a.rota === '/painel' ? pathname === '/painel' : pathname.startsWith(a.rota)
@@ -59,10 +65,10 @@ export default function RadarHeader() {
                 key={a.rota}
                 to={a.rota}
                 className={cn(
-                  'px-3 py-2 text-sm border-b-2 whitespace-nowrap',
+                  'px-3 py-2 text-sm border-b-2 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-t',
                   ativo
-                    ? 'border-slate-900 text-slate-900 font-medium'
-                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                    ? 'border-brand text-primary-foreground font-semibold'
+                    : 'border-transparent text-primary-foreground/70 hover:text-primary-foreground',
                 )}
               >
                 {a.nome}

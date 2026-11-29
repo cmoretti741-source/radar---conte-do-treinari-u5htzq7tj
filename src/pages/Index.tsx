@@ -89,10 +89,10 @@ const Index = ({ modo }: Props) => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
+    <div className="min-h-dvh flex items-center justify-center bg-slate-50 px-4 py-10 font-sans">
       <div className="w-full max-w-md space-y-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Radar</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-primary">Radar</h1>
           <p className="text-sm text-slate-600">Conteúdo da Treinari a partir da notícia do dia.</p>
         </div>
 

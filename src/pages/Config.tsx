@@ -328,8 +328,8 @@ export default function Config() {
             }}
             className={`px-3 py-2 text-sm border-b-2 whitespace-nowrap ${
               aba === c.chave
-                ? 'border-slate-900 text-slate-900 font-medium'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-brand text-primary font-semibold'
+                : 'border-transparent text-slate-500 hover:text-primary'
             }`}
           >
             {c.rotulo}
