@@ -47,11 +47,24 @@ type Briefing = {
 
 // Rótulo da unidade por tipo de criativo. É o que muda a leitura:
 // "7 lâminas" num carrossel, "6 blocos" num artigo, "4 blocos" num Reel.
+// Normaliza o acento antes de comparar: o backend grava "peças" com cedilha e
+// a comparação direta com "pecas" caía no padrão "lâminas" — foi o que fez o
+// estático aparecer como "1 lâminas".
 function rotuloUnidade(b: Briefing) {
-  const u = b.unidade || 'laminas'
+  const u = String(b.unidade || 'laminas')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
   if (u === 'blocos') return 'blocos'
-  if (u === 'pecas') return 'peças'
+  if (u === 'pecas' || u === 'peca') return 'peças'
   return 'lâminas'
+}
+
+// Uma peça não é "1 lâminas": o rótulo acompanha a contagem.
+function singularDe(u: string) {
+  if (u === 'blocos') return 'bloco'
+  if (u === 'peças') return 'peça'
+  return 'lâmina'
 }
 
 function tituloDaSecao(b: Briefing) {
@@ -272,7 +285,8 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
             <ChevronRight className="h-4 w-4 text-muted-foreground" />
           )}
           <span className="text-xs font-medium text-primary">
-            {tituloDaSecao(rascunho)} — {pecas.length} {unidade}
+            {tituloDaSecao(rascunho)} — {pecas.length}{' '}
+            {pecas.length === 1 ? singularDe(unidade) : unidade}
           </span>
           {!textoPuro && (
             <Badge variant="outline" className="font-normal text-[10px]">
