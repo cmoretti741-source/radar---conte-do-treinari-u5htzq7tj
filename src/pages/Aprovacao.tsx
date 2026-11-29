@@ -150,14 +150,20 @@ export default function Aprovacao() {
         status: 'aprovado',
         aprovado_em: new Date().toISOString(),
       })
-      if (v.noticia) {
-        await pb.collection('noticias').update(v.noticia, { virou_conteudo: true })
-      }
+      // Status "aprovado" já foi confirmado pelo servidor: o card sai da fila agora.
       setVariantes((atual) => atual.filter((x) => x.id !== v.id))
       toast({
         title: 'Aprovado',
         description: 'Guardado para publicar no próximo dia do calendário.',
       })
+      if (v.noticia) {
+        // Marcar a notícia não pode impedir a saída do card da fila.
+        try {
+          await pb.collection('noticias').update(v.noticia, { virou_conteudo: true })
+        } catch {
+          // Falha isolada: a variante já está aprovada e a fila já foi atualizada.
+        }
+      }
     } catch (err: any) {
       // O backend bloqueia a aprovação quando o tipo de criativo não tem
       // skill cadastrada: sem skill não há instruções para o criativo, e a
