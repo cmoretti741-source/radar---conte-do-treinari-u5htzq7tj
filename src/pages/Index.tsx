@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,8 @@ const Index = ({ modo }: Props) => {
   const [aviso, setAviso] = useState('')
   const [carregando, setCarregando] = useState(false)
   const [precisaDefinir, setPrecisaDefinir] = useState(modo === 'primeiro')
+  const [mostrarSenha, setMostrarSenha] = useState(false)
+  const [mostrarSenha2, setMostrarSenha2] = useState(false)
 
   useEffect(() => {
     if (pb.authStore.isValid) {
@@ -131,26 +134,58 @@ const Index = ({ modo }: Props) => {
 
             <div className="space-y-2">
               <Label htmlFor="senha">Senha</Label>
-              <Input
-                id="senha"
-                type="password"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                autoComplete={precisaDefinir ? 'new-password' : 'current-password'}
-                placeholder={precisaDefinir ? 'mínimo 8 caracteres' : ''}
-              />
+              <div className="relative">
+                <Input
+                  id="senha"
+                  type={mostrarSenha ? 'text' : 'password'}
+                  value={senha}
+                  onChange={(e) => setSenha(e.target.value)}
+                  autoComplete={precisaDefinir ? 'new-password' : 'current-password'}
+                  placeholder={precisaDefinir ? 'mínimo 8 caracteres' : ''}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMostrarSenha((v) => !v)}
+                  aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-pressed={mostrarSenha}
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  {mostrarSenha ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {precisaDefinir && (
               <div className="space-y-2">
                 <Label htmlFor="senha2">Repetir a senha</Label>
-                <Input
-                  id="senha2"
-                  type="password"
-                  value={senha2}
-                  onChange={(e) => setSenha2(e.target.value)}
-                  autoComplete="new-password"
-                />
+                <div className="relative">
+                  <Input
+                    id="senha2"
+                    type={mostrarSenha2 ? 'text' : 'password'}
+                    value={senha2}
+                    onChange={(e) => setSenha2(e.target.value)}
+                    autoComplete="new-password"
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setMostrarSenha2((v) => !v)}
+                    aria-label={mostrarSenha2 ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-pressed={mostrarSenha2}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  >
+                    {mostrarSenha2 ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
             )}
 
