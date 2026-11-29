@@ -344,7 +344,7 @@ export default function Disparar() {
           <p className="text-xs leading-relaxed">
             Gera <strong>um criativo de cada tipo ativo</strong> a partir da notícia mais recente,
             cada um com a montagem do seu tipo. O disparo normal decide o formato pelo canal — então
-            Reel e estático nunca saem por ele. É por aqui que você vê os quatro.
+            Reel e estático nunca saem por ele. É por aqui que você vê todos.
           </p>
           <p className="text-xs">
             Não coleta notícia nova, não publica e não consome o limite do dia. Os criativos ficam
