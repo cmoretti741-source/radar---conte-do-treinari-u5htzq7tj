@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import pb from '@/lib/pocketbase/client'
 import { COLECOES, acharColecao, type CampoDef, type ColecaoDef } from '@/lib/crud'
+import { ordenarCalendario } from '@/lib/calendario'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -159,7 +160,8 @@ export default function Config() {
       const ordenada = [...lista].sort((a, b) =>
         String(a[def.campoExibicao] || '').localeCompare(String(b[def.campoExibicao] || '')),
       )
-      setRegistros(ordenada)
+      // Calendario: dia da semana (segunda a domingo) e depois horario.
+      setRegistros(def.chave === 'calendario_publicacao' ? ordenarCalendario(lista) : ordenada)
     } catch (err: any) {
       const msg = err?.response?.message || err?.message || 'O servidor recusou a consulta.'
       setErroCarga(String(msg))
