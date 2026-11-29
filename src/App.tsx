@@ -8,6 +8,7 @@ import Aprovacao from './pages/Aprovacao'
 import Aprovados from './pages/Aprovados'
 import Noticias from './pages/Noticias'
 import Disparar from './pages/Disparar'
+import Escolha from './pages/Escolha'
 import Correcao from './pages/Correcao'
 import Config from './pages/Config'
 import Publico from './pages/Publico'
@@ -28,6 +29,7 @@ const App = () => (
           <Route path="/painel/aprovados" element={<Aprovados />} />
           <Route path="/painel/noticias" element={<Noticias />} />
           <Route path="/painel/disparar" element={<Disparar />} />
+          <Route path="/painel/escolha" element={<Escolha />} />
           <Route path="/painel/correcao" element={<Correcao />} />
           <Route path="/painel/config" element={<Config />} />
         </Route>

@@ -9,6 +9,7 @@ const ABAS = [
   { rota: '/painel/aprovados', nome: 'Aprovados' },
   { rota: '/painel/noticias', nome: 'Notícias' },
   { rota: '/painel/disparar', nome: 'Disparar' },
+  { rota: '/painel/escolha', nome: 'Escolha do dia' },
   { rota: '/painel/correcao', nome: 'Score de correção' },
   { rota: '/painel/config', nome: 'Configuração' },
 ]

@@ -230,8 +230,22 @@ routerAdd('POST', '/backend/v1/selecao/escolher', (e) => {
       ? 'entre assuntos diferentes dos ja publicados nos ultimos ' + diasSemRepetir + ' dias'
       : 'ATENCAO: todos repetem assunto recente — escolhi o de maior nota, mas vale diversificar os termos'
 
+  // Empate tem que desempatar por algo com significado, nunca por ordem de
+  // leitura do banco. Duas variantes empataram em 62 no teste de 29/11 e a
+  // escolha caiu na que veio primeiro — sorte, nao criterio. Agora:
+  //   1. nota
+  //   2. contrastes diferentes (menos repeticao de formula)
+  //   3. noticia mais nova
+  //   4. id, so para a escolha ser deterministica
   pool.sort(function (a, b) {
-    return b.nota - a.nota
+    if (b.nota !== a.nota) return b.nota - a.nota
+    const contrasteA = a.motivos.join(' ').match(/contraste/) ? 1 : 0
+    const contrasteB = b.motivos.join(' ').match(/contraste/) ? 1 : 0
+    if (contrasteB !== contrasteA) return contrasteB - contrasteA
+    const frescorA = a.pontos.frescor || 0
+    const frescorB = b.pontos.frescor || 0
+    if (frescorB !== frescorA) return frescorB - frescorA
+    return String(a.variante).localeCompare(String(b.variante))
   })
   const escolhida = pool.length > 0 ? pool[0] : null
 
