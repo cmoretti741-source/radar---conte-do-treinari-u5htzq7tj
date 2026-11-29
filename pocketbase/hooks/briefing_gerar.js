@@ -237,6 +237,21 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     return (ultimoEspaco > 20 ? corte.substring(0, ultimoEspaco) : corte).trim()
   }
 
+  // Texto de TELA em vídeo: corta por palavra, não por caractere.
+  function ateNPalavras(par, n) {
+    const palavras = String(par || '')
+      .trim()
+      .split(/\s+/)
+      .filter(function (p) {
+        return p.length > 0
+      })
+    if (palavras.length <= n) return palavras.join(' ')
+    return palavras
+      .slice(0, n)
+      .join(' ')
+      .replace(/[,;:.]$/, '')
+  }
+
   // Quantas peças de conteúdo (as que não são capa nem CTA) existem.
   const papeisConteudo = papeis.filter(function (p) {
     const k = chave(p)
@@ -464,9 +479,12 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     }
 
     // Vídeo: cada bloco ganha a FALA (o que ele diz) e a TELA (o que aparece).
+    // A tela é curta de propósito: texto longo em vídeo não se lê em 2
+    // segundos. Oito palavras é o teto prático e era o que o briefing de Reel
+    // prometia — antes saía o parágrafo inteiro repetido na tela.
     if (ehVideo) {
-      peca.fala = k === 'gancho' ? gancho : k === 'fechamento' || k === 'fecho' ? texto : texto
-      peca.texto = fraseCurta(texto, 60)
+      peca.fala = texto
+      peca.texto = ateNPalavras(texto, 8)
       peca.duracao = k === 'gancho' ? 3 : k === 'fechamento' || k === 'fecho' ? 6 : 8
     }
 
