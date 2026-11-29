@@ -72,6 +72,40 @@ function rotuloOpcao(v: string) {
   return ROTULO_OPCAO[v] || v
 }
 
+// Extrai o motivo EXATO que o PocketBase devolveu: a mensagem geral e, quando
+// ha, o erro campo a campo (response.data). O objetivo e o usuario ler o
+// motivo real no toast e embaixo do campo, nao um "Tente de novo" generico.
+function motivoSalvamento(
+  err: any,
+  def: ColecaoDef,
+): { texto: string; porCampo: Record<string, string> } {
+  const porCampo: Record<string, string> = {}
+  const data = err?.response?.data
+  if (data && typeof data === 'object') {
+    for (const [campo, detalhe] of Object.entries(data)) {
+      const msg = (detalhe as any)?.message
+      if (typeof msg === 'string' && msg) {
+        const rotulo = def.campos.find((c) => c.nome === campo)?.rotulo || campo
+        porCampo[campo] = msg
+        porCampo[`__rotulo_${campo}`] = rotulo
+      }
+    }
+  }
+
+  const partes: string[] = []
+  for (const [campo, msg] of Object.entries(porCampo)) {
+    if (campo.startsWith('__rotulo_')) continue
+    const rotulo = porCampo[`__rotulo_${campo}`] || campo
+    partes.push(`${rotulo}: ${msg}`)
+  }
+  if (partes.length > 0) return { texto: partes.join(' · '), porCampo }
+
+  const msgServidor = typeof err?.response?.message === 'string' ? err.response.message : ''
+  if (msgServidor) return { texto: msgServidor, porCampo }
+
+  return { texto: err?.message ? String(err.message) : 'Tente de novo.', porCampo }
+}
+
 export default function Config() {
   const { toast } = useToast()
   const [aba, setAba] = useState<string>('fontes')
