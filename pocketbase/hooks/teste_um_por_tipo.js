@@ -200,17 +200,19 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     return corte > 0 ? nome.substring(0, corte).trim() : nome.trim()
   }
 
-  const contas = []
-  const canalPorConta = {}
+  // var, nao const: o JSVM do Skip (goja) perde o escopo de const declarado
+  // em certos pontos do handler — "contaPorConta is not defined" foi o erro
+  // real na primeira tentativa, com o codigo identico.
+  var contas = []
+  var canalPorConta = {}
   for (let c = 0; c < canais.length; c++) {
     const conta = contaDe(canais[c])
-    if (!contaPorConta[conta]) {
+    if (!canalPorConta[conta]) {
       contas.push(conta)
       canalPorConta[conta] = []
     }
     canalPorConta[conta].push(canais[c])
   }
-
   const marca = 'teste-' + new Date().getTime()
   const criados = []
   const erros = []
