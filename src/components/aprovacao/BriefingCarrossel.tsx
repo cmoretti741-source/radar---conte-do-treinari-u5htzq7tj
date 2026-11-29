@@ -1,9 +1,23 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import pb from '@/lib/pocketbase/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
+import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react'
 
 type Lamina = {
   n: number
@@ -19,26 +33,103 @@ type Briefing = {
   total_laminas?: number
   imagens_a_gerar?: number
   cor_base?: string
+  angulo?: string
+  voz?: string
   fonte_noticia?: { veiculo?: string; titulo?: string; resumo?: string }
   regras?: string[]
   laminas?: Lamina[]
 }
 
-// O briefing do carrossel tem que virar algo que o Carlos copia e leva para a
-// ferramenta de imagem. Entao: bloco por lamina, com separacao clara entre o
-// TEXTO (que entra na diagramacao) e a CENA (que a IA gera).
+const PAPEIS = ['capa', 'contexto', 'leitura', 'consequencia', 'virada', 'assinatura', 'cta']
+
+function contarImagens(laminas: Lamina[]) {
+  return laminas.filter((l) => (l.imagem || '').indexOf('1080x') >= 0).length
+}
+
+// Briefing do carrossel: leitura E edicao. O texto de cada lamina e a cena que
+// a IA de imagem recebe sao campos de trabalho do Carlos — ele precisa poder
+// reescrever sem pedir para ninguem. Salvar grava na variante.
 export default function BriefingCarrossel({ variante }: { variante: any }) {
   const { toast } = useToast()
   const [aberto, setAberto] = useState(false)
+  const [editando, setEditando] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [gerando, setGerando] = useState(false)
   const [copiado, setCopiado] = useState('')
 
-  const b: Briefing | null = variante?.briefing_carrossel || null
-  const laminas = useMemo(() => (b?.laminas || []) as Lamina[], [b])
+  const original: Briefing | null = variante?.briefing_carrossel || null
+  const [rascunho, setRascunho] = useState<Briefing | null>(original)
 
-  if (!b || laminas.length === 0) return null
+  // O registro pode ser atualizado por fora (aprovar, regenerar). Manter o
+  // rascunho em sincronia quando nao ha edicao em andamento.
+  useEffect(() => {
+    if (!editando) setRascunho(original)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variante?.id, variante?.updated])
 
-  // Texto puro para colar na ferramenta: so as cenas, porque o texto do slide
-  // vai na diagramacao, nao na IA de imagem.
+  const laminas = useMemo(() => (rascunho?.laminas || []) as Lamina[], [rascunho])
+
+  if (!rascunho || laminas.length === 0) return null
+
+  function mudar(indice: number, campo: keyof Lamina, valor: any) {
+    setRascunho((b) => {
+      if (!b) return b
+      const ls = [...(b.laminas || [])]
+      ls[indice] = { ...ls[indice], [campo]: valor }
+      return { ...b, laminas: ls }
+    })
+  }
+
+  function trocarTipo(indice: number, tipografico: boolean) {
+    const atual = laminas[indice]
+    if (tipografico) {
+      mudar(indice, 'imagem', 'tipografico: frase de impacto sobre fundo solido')
+    } else if ((atual.imagem || '').indexOf('1080x') < 0) {
+      mudar(
+        indice,
+        'imagem',
+        'Corredor de galpao industrial com estrutura metalica ao fundo. Luz industrial fria, sem sol direto. Plano medio, camera na altura do olho. Sem pessoas, sem logo, sem texto. 1080x1350.',
+      )
+    }
+  }
+
+  function adicionar() {
+    setRascunho((b) => {
+      if (!b) return b
+      const ls = [...(b.laminas || [])]
+      const n = ls.length + 1
+      ls.push({
+        n,
+        papel: 'leitura',
+        texto: '',
+        imagem: 'tipografico: frase de impacto sobre fundo solido',
+        instrucao: 'Uma ideia por lamina.',
+      })
+      return { ...b, laminas: ls.map((l, i) => ({ ...l, n: i + 1 })) }
+    })
+  }
+
+  function remover(indice: number) {
+    setRascunho((b) => {
+      if (!b) return b
+      const ls = (b.laminas || []).filter((_, i) => i !== indice)
+      return { ...b, laminas: ls.map((l, i) => ({ ...l, n: i + 1 })) }
+    })
+  }
+
+  function mover(indice: number, dir: -1 | 1) {
+    setRascunho((b) => {
+      if (!b) return b
+      const ls = [...(b.laminas || [])]
+      const alvo = indice + dir
+      if (alvo < 0 || alvo >= ls.length) return b
+      const tmp = ls[indice]
+      ls[indice] = ls[alvo]
+      ls[alvo] = tmp
+      return { ...b, laminas: ls.map((l, i) => ({ ...l, n: i + 1 })) }
+    })
+  }
+
   const soCenas = laminas
     .filter((l) => (l.imagem || '').indexOf('1080x') >= 0)
     .map((l) => `SLIDE ${l.n} (${l.papel}): ${l.imagem}`)
@@ -50,46 +141,117 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
       setCopiado(chave)
       setTimeout(() => setCopiado(''), 2000)
     } catch {
-      toast({ title: 'Não consegui copiar', description: 'Selecione o texto e copie manualmente.' })
+      toast({
+        title: 'Não consegui copiar',
+        description: 'Selecione o texto na tela e copie manualmente.',
+      })
     }
   }
 
+  async function salvar() {
+    if (!rascunho) return
+    setSalvando(true)
+    try {
+      const atualizado = {
+        ...rascunho,
+        total_laminas: rascunho.laminas?.length || 0,
+        imagens_a_gerar: contarImagens(rascunho.laminas || []),
+      }
+      await pb.collection('variantes').update(variante.id, {
+        briefing_carrossel: atualizado,
+      })
+      setRascunho(atualizado)
+      setEditando(false)
+      toast({ title: 'Briefing salvo', description: 'As alterações ficaram gravadas.' })
+    } catch {
+      toast({ title: 'Não consegui salvar', description: 'Tente de novo.' })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  // Cena pronta, objeto e lugar concretos, sem repetir a manchete.
+  async function gerarCenas() {
+    setGerando(true)
+    try {
+      const r: any = await pb.send('/backend/v1/briefing/gerar', {
+        method: 'POST',
+        body: { variante: variante.id },
+      })
+      if (r?.briefing) setRascunho(r.briefing)
+      toast({
+        title: 'Cenas geradas',
+        description: 'Confira e ajuste o que quiser antes de aprovar.',
+      })
+    } catch {
+      toast({
+        title: 'Não consegui gerar',
+        description: 'A geração usa crédito de IA e pode estar indisponível.',
+      })
+    } finally {
+      setGerando(false)
+    }
+  }
+
+  function cancelar() {
+    setRascunho(original)
+    setEditando(false)
+  }
+
+  const totalImagens = contarImagens(laminas)
+
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50/60">
-      <button
-        type="button"
-        onClick={() => setAberto((a) => !a)}
-        className="w-full flex items-center gap-2 px-3 py-2 text-left"
-      >
-        {aberto ? (
-          <ChevronDown className="h-4 w-4 text-slate-500" />
-        ) : (
-          <ChevronRight className="h-4 w-4 text-slate-500" />
+      <div className="flex items-center gap-2 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => setAberto((a) => !a)}
+          className="flex-1 flex items-center gap-2 text-left"
+        >
+          {aberto ? (
+            <ChevronDown className="h-4 w-4 text-slate-500" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-slate-500" />
+          )}
+          <span className="text-xs font-medium text-slate-700">
+            Briefing do carrossel — {laminas.length} lâminas
+          </span>
+          <Badge variant="outline" className="font-normal text-[10px]">
+            {totalImagens} imagem(ns)
+          </Badge>
+          <Badge variant="outline" className="font-normal text-[10px]">
+            {rascunho.proporcao || '4:5'}
+          </Badge>
+        </button>
+
+        {!editando && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2"
+            onClick={() => {
+              setAberto(true)
+              setEditando(true)
+            }}
+          >
+            <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
+          </Button>
         )}
-        <span className="text-xs font-medium text-slate-700">
-          Briefing do carrossel — {laminas.length} lâminas
-        </span>
-        <Badge variant="outline" className="font-normal text-[10px]">
-          {b.imagens_a_gerar || 0} imagem(ns) a gerar
-        </Badge>
-        <Badge variant="outline" className="font-normal text-[10px]">
-          {b.proporcao || '4:5'}
-        </Badge>
-      </button>
+      </div>
 
       {aberto && (
         <div className="px-3 pb-3 space-y-3">
           <p className="text-[11px] text-slate-600 leading-snug">
             A IA de imagem gera <strong>só a cena</strong>. O texto de cada lâmina entra na
-            diagramação — texto gerado por IA vem com erro e letra deformada.
+            diagramação. Tudo aqui é editável.
           </p>
 
-          {soCenas && (
+          <div className="grid grid-cols-2 gap-2">
             <Button
               variant="outline"
               size="sm"
-              className="w-full"
               onClick={() => copiar(soCenas, 'cenas')}
+              disabled={!soCenas || editando}
             >
               {copiado === 'cenas' ? (
                 <>
@@ -97,74 +259,193 @@ export default function BriefingCarrossel({ variante }: { variante: any }) {
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5 mr-1" /> Copiar só as cenas
+                  <Copy className="h-3.5 w-3.5 mr-1" /> Copiar cenas
                 </>
               )}
             </Button>
-          )}
+
+            <Button variant="outline" size="sm" onClick={gerarCenas} disabled={gerando || editando}>
+              {gerando ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> Gerando…
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 mr-1" /> Gerar cenas
+                </>
+              )}
+            </Button>
+          </div>
 
           <Separator />
 
           <div className="space-y-2.5">
-            {laminas.map((l) => {
+            {laminas.map((l, i) => {
               const temCena = (l.imagem || '').indexOf('1080x') >= 0
               return (
-                <div key={l.n} className="rounded border bg-white p-2 space-y-1.5">
-                  <div className="flex items-center gap-1.5">
+                <div key={i} className="rounded border bg-white p-2 space-y-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <Badge className="font-normal text-[10px] px-1.5 py-0">{l.n}</Badge>
-                    <span className="text-[10px] uppercase tracking-wide text-slate-500">
-                      {l.papel}
-                    </span>
-                    <span
+
+                    {editando ? (
+                      <select
+                        value={l.papel}
+                        onChange={(e) => mudar(i, 'papel', e.target.value)}
+                        className="text-[10px] uppercase tracking-wide border rounded px-1 py-0.5 bg-white"
+                      >
+                        {PAPEIS.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-[10px] uppercase tracking-wide text-slate-500">
+                        {l.papel}
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => editando && trocarTipo(i, temCena)}
+                      disabled={!editando}
                       className={`text-[10px] px-1.5 py-0 rounded ${
                         temCena ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
-                      }`}
+                      } ${editando ? 'underline cursor-pointer' : ''}`}
                     >
                       {temCena ? 'gera imagem' : 'tipográfico'}
-                    </span>
+                    </button>
+
+                    {editando && (
+                      <div className="ml-auto flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => mover(i, -1)}
+                          className="text-[10px] text-slate-500 px-1"
+                          title="Subir"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => mover(i, 1)}
+                          className="text-[10px] text-slate-500 px-1"
+                          title="Descer"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => remover(i)}
+                          className="text-[10px] text-red-600 px-1"
+                          title="Remover lâmina"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>
-                    <div className="text-[9px] uppercase tracking-wide text-slate-400">
+                    <div className="text-[9px] uppercase tracking-wide text-slate-400 mb-0.5">
                       Texto na lâmina
                     </div>
-                    <p className="text-xs text-slate-800 leading-snug">{l.texto}</p>
+                    {editando ? (
+                      <Textarea
+                        value={l.texto}
+                        onChange={(e) => mudar(i, 'texto', e.target.value)}
+                        className="min-h-[60px] text-xs leading-snug"
+                        placeholder="O texto que vai diagramado nesta lâmina"
+                      />
+                    ) : (
+                      <p className="text-xs text-slate-800 leading-snug">{l.texto}</p>
+                    )}
                   </div>
 
-                  {temCena && (
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <div className="text-[9px] uppercase tracking-wide text-slate-400">
-                          Cena para a IA
-                        </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <div className="text-[9px] uppercase tracking-wide text-slate-400">
+                        Cena para a IA
+                      </div>
+                      {!editando && temCena && (
                         <button
                           type="button"
-                          onClick={() => copiar(l.imagem, String(l.n))}
+                          onClick={() => copiar(l.imagem, String(i))}
                           className="text-[10px] text-slate-500 underline"
                         >
-                          {copiado === String(l.n) ? 'copiado' : 'copiar'}
+                          {copiado === String(i) ? 'copiado' : 'copiar'}
                         </button>
-                      </div>
-                      <p className="text-[11px] text-slate-600 leading-snug">{l.imagem}</p>
+                      )}
                     </div>
-                  )}
+                    {editando ? (
+                      <Textarea
+                        value={l.imagem}
+                        onChange={(e) => mudar(i, 'imagem', e.target.value)}
+                        className="min-h-[70px] text-[11px] leading-snug"
+                        placeholder="Objeto concreto + lugar + luz + enquadramento + o que NÃO aparece"
+                      />
+                    ) : (
+                      <p className="text-[11px] text-slate-600 leading-snug">{l.imagem}</p>
+                    )}
+                  </div>
 
-                  {l.instrucao && (
-                    <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-100 rounded px-1.5 py-1 leading-snug">
-                      {l.instrucao}
-                    </p>
-                  )}
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wide text-slate-400 mb-0.5">
+                      Instrução
+                    </div>
+                    {editando ? (
+                      <Input
+                        value={l.instrucao}
+                        onChange={(e) => mudar(i, 'instrucao', e.target.value)}
+                        className="h-8 text-[11px]"
+                        placeholder="Regra ou cuidado desta lâmina"
+                      />
+                    ) : (
+                      l.instrucao && (
+                        <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-100 rounded px-1.5 py-1 leading-snug">
+                          {l.instrucao}
+                        </p>
+                      )
+                    )}
+                  </div>
                 </div>
               )
             })}
           </div>
 
-          {b.regras && b.regras.length > 0 && (
+          {editando && (
+            <>
+              <Button variant="outline" size="sm" className="w-full" onClick={adicionar}>
+                <Plus className="h-3.5 w-3.5 mr-1" /> Adicionar lâmina
+              </Button>
+
+              <Separator />
+
+              <div className="flex gap-2">
+                <Button size="sm" className="flex-1" onClick={salvar} disabled={salvando}>
+                  {salvando ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> Salvando…
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-3.5 w-3.5 mr-1" /> Salvar briefing
+                    </>
+                  )}
+                </Button>
+                <Button size="sm" variant="outline" onClick={cancelar} disabled={salvando}>
+                  <X className="h-3.5 w-3.5 mr-1" /> Cancelar
+                </Button>
+              </div>
+            </>
+          )}
+
+          {!editando && rascunho.regras && rascunho.regras.length > 0 && (
             <div className="space-y-1">
               <div className="text-[9px] uppercase tracking-wide text-slate-400">
                 Regras que não podem ser quebradas
               </div>
-              {b.regras.map((r, i) => (
+              {rascunho.regras.map((r, i) => (
                 <p key={i} className="text-[10px] text-slate-600 leading-snug">
                   · {r}
                 </p>
