@@ -434,14 +434,25 @@ export default function Config() {
 
       <Card>
         <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium text-slate-700">O que já funciona</CardTitle>
+        </CardHeader>
+        <CardContent className="text-xs text-slate-600 space-y-1">
+          <p>· Coleta de notícia nas fontes ativas, filtrando pelos termos</p>
+          <p>· Geração de texto por canal ativo (uma variante por canal)</p>
+          <p>· Briefing de criativo por carrossel, editável lâmina a lâmina</p>
+          <p>· Disparo manual e agendado (2ª, 4ª e 6ª às 09h de Brasília)</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-slate-700">
             O que ainda não está ligado
           </CardTitle>
         </CardHeader>
         <CardContent className="text-xs text-slate-600 space-y-1">
-          <p>· Coleta automática de notícia (hoje só a amostra está no banco)</p>
-          <p>· Geração de variante por canal</p>
-          <p>· Publicação por API em Instagram e LinkedIn</p>
+          <p>· Publicação por API no Instagram (depende de permissão da Meta)</p>
+          <p>· Publicação por API no LinkedIn</p>
           <p>· Coleta de métrica depois de publicar</p>
         </CardContent>
       </Card>
