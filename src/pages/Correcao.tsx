@@ -31,10 +31,14 @@ export default function Correcao() {
   useEffect(() => {
     ;(async () => {
       try {
+        // Sem sort no servidor: aprovado_em e NULL em variante descartada, e
+        // ordenar por campo vazio derruba a consulta (400). Ordena aqui.
         const l = await pb.collection('variantes').getFullList<Variante>({
           filter: 'status != "rascunho"',
-          sort: '-aprovado_em',
         })
+        l.sort((a: any, b: any) =>
+          String(b.aprovado_em || b.created).localeCompare(String(a.aprovado_em || a.created)),
+        )
         setLinhas(
           l.map((v) => ({
             id: v.id,
