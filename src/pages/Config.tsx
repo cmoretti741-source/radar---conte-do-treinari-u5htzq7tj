@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import pb from '@/lib/pocketbase/client'
 import { COLECOES, acharColecao, type CampoDef, type ColecaoDef } from '@/lib/crud'
 import { ordenarCalendario } from '@/lib/calendario'
+import { definirAtivoEmLote } from '@/lib/ativoEmLote'
+import { ControleAtivoEmLote } from '@/components/config/ControleAtivoEmLote'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -119,6 +121,8 @@ export default function Config() {
   // ainda", igual a um cadastro realmente vazio. Em 29/11 o Carlos viu isso e
   // concluiu que o cadastro tinha sumido, quando o que houve foi 400 no sort.
   const [erroCarga, setErroCarga] = useState('')
+  // Liga/desliga em lote do campo ativo da secao inteira
+  const [gravandoLote, setGravandoLote] = useState(false)
 
   // Formulario
   const [formAberto, setFormAberto] = useState(false)
@@ -307,6 +311,34 @@ export default function Config() {
     }
   }
 
+  async function aplicarAtivoEmLote(valor: boolean) {
+    if (!def.campoAtivo || gravandoLote) return
+    const campo = def.campoAtivo
+    const ids = registros.filter((r) => !!r[campo] !== valor).map((r) => r.id as string)
+    if (ids.length === 0) return
+    setGravandoLote(true)
+    try {
+      const { gravados, falhas } = await definirAtivoEmLote(def.chave, campo, ids, valor)
+      const feitos = new Set(gravados)
+      setRegistros((atual) => atual.map((x) => (feitos.has(x.id) ? { ...x, [campo]: valor } : x)))
+      if (falhas === 0) {
+        toast({
+          title: valor ? 'Tudo ligado' : 'Tudo desligado',
+          description: `${gravados.length} ${def.rotulo.toLowerCase()} ${valor ? 'ligado(s)' : 'desligado(s)'}.`,
+        })
+      } else {
+        toast({
+          title: 'Gravação parcial',
+          description: `${gravados.length} gravado(s), ${falhas} não consegui salvar. Tente de novo.`,
+        })
+      }
+    } catch {
+      toast({ title: 'Não consegui salvar', description: 'Nada foi alterado. Tente de novo.' })
+    } finally {
+      setGravandoLote(false)
+    }
+  }
+
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase()
     if (!q) return registros
@@ -366,6 +398,15 @@ export default function Config() {
           </Button>
         </div>
       </div>
+
+      {def.campoAtivo && !carregando && !erroCarga && (
+        <ControleAtivoEmLote
+          total={registros.length}
+          ligados={registros.filter((r) => !!r[def.campoAtivo as string]).length}
+          ocupado={gravandoLote}
+          onAplicar={aplicarAtivoEmLote}
+        />
+      )}
 
       {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
 
