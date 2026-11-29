@@ -99,6 +99,63 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   for (let i = 0; i < paragrafos.length && ideias.length < 4; i++) ideias.push(paragrafos[i])
   while (ideias.length < 3) ideias.push('')
 
+  // CENA TEM QUE SER CENA, NAO CONCEITO. Repetir o titulo ("cena industrial
+  // que represente o assunto: <manchete>") nao gera imagem: toda ferramenta
+  // devolve algo generico. O agente Conteudo foi explicito: "estoque parado"
+  // nao gera; "pilhas de pecas em pallets num corredor de galpao" gera.
+  // Entao a cena vem de uma chamada de IA que descreve objeto e lugar.
+  let cenasIA = []
+  if (querImagem) {
+    try {
+      const pedido =
+        'Voce descreve CENAS para geracao de imagem de carrossel B2B industrial.\n' +
+        'Devolva exatamente 3 linhas, uma por cena, sem numeracao, sem comentario.\n' +
+        'Cada linha: OBJETO CONCRETO + LUGAR + LUZ + ENQUADRAMENTO + TOM DOCUMENTAL.\n' +
+        'PROIBIDO: pessoa, rosto, mao, logo, texto na imagem, conceito abstrato, metafora.\n' +
+        'PROIBIDO comecar com "Cena de" ou "Imagem de". Comece pelo objeto.\n' +
+        'Maximo 45 palavras por linha. Portugues do Brasil.\n\n' +
+        'CONTEXTO (use o assunto, nao copie a frase):\n' +
+        'Titulo: ' +
+        tituloNoticia +
+        '\n' +
+        'Resumo: ' +
+        resumoNoticia +
+        '\n' +
+        'Gancho do post: ' +
+        gancho +
+        '\n\n' +
+        'Cena 1 (capa, plano amplo do ambiente):\n' +
+        'Cena 2 (detalhe do problema dentro da operacao):\n' +
+        'Cena 3 (material ou ativo parado / acumulado):'
+      const r = $ai.chat({
+        model: 'reasoning',
+        messages: [{ role: 'user', content: pedido }],
+      })
+      let txt = ''
+      if (r && r.choices && r.choices[0] && r.choices[0].message) {
+        txt = String(r.choices[0].message.content || '')
+      }
+      cenasIA = txt
+        .split(/\n+/)
+        .map(function (l) {
+          return l
+            .replace(/^[-*\d.\s)]+/, '')
+            .replace(/^Cena \d+\s*[:\-]\s*/i, '')
+            .trim()
+        })
+        .filter(function (l) {
+          return l.length > 20
+        })
+    } catch (_) {
+      cenasIA = []
+    }
+  }
+
+  function cenaDe(indice, alternativa) {
+    const bruta = cenasIA.length > indice ? cenasIA[indice] : alternativa
+    return montarCena(bruta, false)
+  }
+
   const laminas = []
   laminas.push(
     lamina(
@@ -106,12 +163,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       'capa',
       gancho,
       querImagem
-        ? montarCena(
-            'Cena industrial ampla que represente o assunto: ' +
-              tituloNoticia.substring(0, 90) +
-              '.',
-            false,
-          )
+        ? cenaDe(0, 'Corredor de galpao industrial com estrutura metalica ao fundo.')
         : 'fundo solido' + (cores ? ' na cor ' + cores : '') + ', frase grande centralizada',
       'A imagem nao leva texto. Capa reprovada se servisse a qualquer outro consultor do mesmo tema.',
     ),
@@ -122,10 +174,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       'contexto',
       'O fato: ' + tituloNoticia,
       querImagem
-        ? montarCena(
-            'Detalhe de chao de fabrica ligado ao fato: ' + tituloNoticia.substring(0, 80) + '.',
-            false,
-          )
+        ? cenaDe(1, 'Bancada de trabalho industrial com ferramentas e cavacos de metal.')
         : 'fundo solido, texto grande, sem imagem',
       'Uma ideia por lamina. Se precisar de "e" ou "mas", sao duas laminas.',
     ),
@@ -145,7 +194,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       'consequencia',
       ideias[1] || 'O custo de ignorar',
       querImagem
-        ? montarCena('Ativo industrial parado ou material acumulado em area de producao.', false)
+        ? cenaDe(2, 'Pilhas de material acumulado em pallets no canto de um galpao industrial.')
         : 'fundo solido, texto grande',
       'Sem numero inventado. Se nao ha numero real, escreva sem numero.',
     ),
