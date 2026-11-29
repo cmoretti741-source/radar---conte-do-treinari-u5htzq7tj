@@ -506,7 +506,10 @@ export default function Config() {
         <CardContent className="text-xs text-slate-600 space-y-1">
           <p>· Coleta de notícia nas fontes ativas, filtrando pelos termos</p>
           <p>· Geração de texto por canal ativo (uma variante por canal)</p>
-          <p>· Briefing de criativo por carrossel, editável lâmina a lâmina</p>
+          <p>
+            · Briefing de criativo montado por tipo (carrossel, Reel, estático, artigo), editável
+            peça por peça
+          </p>
           <p>· Disparo manual e agendado (2ª, 4ª e 6ª às 09h de Brasília)</p>
         </CardContent>
       </Card>
