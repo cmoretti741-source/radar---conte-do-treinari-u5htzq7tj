@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
 import pb, { ANGULO_LABEL, FORMATO_LABEL } from '@/lib/pocketbase/client'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 
 type ItemPublico = {
   id: string
@@ -39,6 +42,18 @@ export default function Publico() {
   return (
     <div className="min-h-dvh bg-secondary/50">
       <div className="container mx-auto max-w-3xl px-4 py-10 space-y-6">
+        {/* Caminho de volta. Esta pagina abria sem nenhuma saida: quem tivesse
+            logado so voltava pelo botao do navegador, e quem chegasse por link
+            direto ficava preso. Em 29/11 o Carlos reportou exatamente isso. */}
+        {pb.authStore.isValid && (
+          <Link to="/painel">
+            <Button variant="outline" size="sm">
+              <ArrowLeft className="h-4 w-4 mr-1" />
+              Voltar ao painel
+            </Button>
+          </Link>
+        )}
+
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Publicações</h1>
           <p className="text-sm text-muted-foreground">
