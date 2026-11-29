@@ -27,7 +27,7 @@ export default function RadarHeader() {
   if (!pb.authStore.isValid) return null
 
   return (
-    <header className="bg-primary text-primary-foreground shadow-sm">
+    <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-sm">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between py-3">
           <div className="flex items-baseline gap-3">
