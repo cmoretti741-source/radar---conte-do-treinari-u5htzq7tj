@@ -36,24 +36,37 @@ export default function Escolha() {
   const [dados, setDados] = useState<Resultado | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
-  const [canais, setCanais] = useState<Variante[] | any[]>([])
+  const [canais, setCanais] = useState<any[]>([])
   const [canal, setCanal] = useState('')
   const [formato, setFormato] = useState('carrossel')
+  const [semCanal, setSemCanal] = useState(false)
 
   useEffect(() => {
     ;(async () => {
       try {
-        const cs = await pb.collection('canais').getFullList({ filter: 'ativo = true' })
+        // Se nenhum canal estiver ativo, mostra todos: uma tela em branco
+        // dizendo so "Calculando..." nao explica nada. Foi o que aconteceu
+        // quando o unico canal ativo estava desligado.
+        let cs: any[] = await pb.collection('canais').getFullList({ filter: 'ativo = true' })
+        if (cs.length === 0) {
+          cs = await pb.collection('canais').getFullList()
+          setSemCanal(true)
+        }
         setCanais(cs)
         if (cs.length > 0) setCanal(cs[0].id)
-      } catch {
-        /* segue sem canal */
+        else setCarregando(false)
+      } catch (err: any) {
+        setErro(err?.message || 'Nao consegui carregar os canais.')
+        setCarregando(false)
       }
     })()
   }, [])
 
   useEffect(() => {
-    if (!canal) return
+    if (!canal) {
+      setCarregando(false)
+      return
+    }
     calcular()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canal, formato])
@@ -113,6 +126,17 @@ export default function Escolha() {
           {carregando ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Recalcular'}
         </Button>
       </div>
+
+      {semCanal && (
+        <Alert className="border-amber-300 bg-amber-50">
+          <Info className="h-4 w-4" />
+          <AlertTitle>Nenhum canal ativo</AlertTitle>
+          <AlertDescription className="text-xs">
+            Todos os canais estão desligados na Configuração. Mostrando todos para você escolher,
+            mas sem canal ativo o sistema não gera post.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {carregando && <p className="text-sm text-slate-500">Calculando…</p>}
 
