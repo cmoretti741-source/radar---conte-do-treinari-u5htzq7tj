@@ -149,6 +149,14 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   const papeisComImagem = lista(tipo.getString('papeis_com_imagem'))
   const saida = String(tipo.getString('saida') || '').trim() || '1080x1350'
 
+  // SKILL DO TIPO — a instrução de como o criativo é escrito. Até 29/11 ela só
+  // era copiada para "instruções para o criativo" na aprovação, sem influenciar
+  // a montagem: o Carlos escrevia a regra e ela não valia. Agora vai como
+  // instrução da IA que monta, então estrutura, proibições e tom do cadastro
+  // passam a valer de verdade.
+  const skill = String(tipo.getString('skill') || '').trim()
+  const instrucaoMontagem = String(tipo.getString('instrucao_montagem') || '').trim()
+
   const ehVideo = saida === '1080x1920'
   const ehTexto = saida === 'texto'
   // Unidade é o que a montagem tem: blocos (texto/vídeo), peças (uma ou duas) ou
@@ -441,6 +449,80 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     return fn ? fn() : ''
   }
 
+  // ---------------------------------------------------------------------
+  // DISTRIBUICAO PELA SKILL
+  //
+  // Antes, o texto era jogado nas pecas em ordem de paragrafo: a Skill do tipo
+  // dizia "capa com o resultado, uma ideia por lamina, ate 25 palavras", e nada
+  // disso era lido. Agora a IA recebe a Skill e o texto APROVADO e decide o que
+  // vai em cada peca, seguindo a estrutura cadastrada.
+  //
+  // Limites de proposito: a IA NAO reescreve o post aprovado e NAO inventa
+  // fato. Ela so escolhe e condensa o que ja esta la. Se a chamada falhar,
+  // cai na distribuicao por paragrafo de antes — nunca fica sem peca.
+  // ---------------------------------------------------------------------
+  let distribuicao = {}
+  if (skill !== '' && paragrafos.length > 0 && papeis.length > 1) {
+    try {
+      const pedidoDist =
+        'Voce monta um criativo a partir de um texto JA APROVADO. Nao reescreva o texto, ' +
+        'nao invente fato, nao crie numero. Apenas escolha e condense o que ja existe.\n\n' +
+        '## Como este tipo de criativo e escrito (regras do dono)\n' +
+        skill +
+        '\n\n' +
+        (instrucaoMontagem !== ''
+          ? '## Como este tipo e montado\n' + instrucaoMontagem + '\n\n'
+          : '') +
+        '## Pecas, na ordem\n' +
+        papeis
+          .map(function (p, i) {
+            return i + 1 + '. ' + p
+          })
+          .join('\n') +
+        '\n\n' +
+        '## Texto aprovado (fonte unica)\n' +
+        String(textoCorpo || '').substring(0, 3000) +
+        '\n\n' +
+        '## Gancho aprovado\n' +
+        gancho +
+        '\n\n' +
+        'Devolva APENAS um JSON valido, sem comentario, sem bloco de codigo:\n' +
+        '{"pecas":[{"n":1,"texto":"..."}]}\n' +
+        'Uma entrada por peca, na ordem acima. Cada "texto" respeita o limite de palavras ' +
+        'que a Skill define para aquela peca. Se a Skill nao define, use no maximo 25 palavras, ' +
+        'exceto nos papeis de estrutura (titulo, subtitulo, contexto, cta, assinatura). ' +
+        'Para pecas sem texto (filme), devolva string vazia. Portugues do Brasil.'
+      const rDist = $ai.chat({
+        model: 'reasoning',
+        messages: [{ role: 'user', content: pedidoDist }],
+      })
+      let txtDist = ''
+      if (rDist && rDist.choices && rDist.choices[0] && rDist.choices[0].message) {
+        txtDist = String(rDist.choices[0].message.content || '')
+      }
+      txtDist = txtDist
+        .replace(/^```[a-z]*\s*/i, '')
+        .replace(/```\s*$/i, '')
+        .trim()
+      const ini = txtDist.indexOf('{')
+      const fim = txtDist.lastIndexOf('}')
+      if (ini >= 0 && fim > ini) {
+        const obj = JSON.parse(txtDist.substring(ini, fim + 1))
+        const arr = (obj && obj.pecas) || []
+        for (let d = 0; d < arr.length; d++) {
+          const item = arr[d]
+          if (!item) continue
+          const n = Number(item.n)
+          if (!isNaN(n) && n >= 1 && n <= papeis.length) {
+            distribuicao[n] = String(item.texto === undefined ? '' : item.texto).trim()
+          }
+        }
+      }
+    } catch (_) {
+      distribuicao = {}
+    }
+  }
+
   const pecas = []
   let conteudoUsado = 0
   for (let i = 0; i < papeis.length; i++) {
@@ -461,7 +543,12 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     ]
     if (textual.indexOf(k) >= 0) conteudoUsado++
 
-    const texto = textoDoPapel(papel, conteudoUsado - 1)
+    // O que a IA distribuiu (seguindo a Skill) vence a distribuicao por
+    // paragrafo. Vazio na distribuicao cai no texto por papel — o card nunca
+    // fica sem peca por falha da IA.
+    const textoPorSkill =
+      distribuicao[String(i + 1)] !== undefined ? distribuicao[String(i + 1)] : ''
+    const texto = textoPorSkill !== '' ? textoPorSkill : textoDoPapel(papel, conteudoUsado - 1)
     if (texto && usados.indexOf(texto) < 0) usados.push(texto)
 
     let imagem
@@ -552,6 +639,10 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       'Nenhum numero que nao esteja na noticia.',
       'Capa que anunciasse o assunto em vez do resultado esta reprovada.',
     ],
+    // De onde saiu a montagem: a tela mostra e o Carlos sabe se a Skill do
+    // tipo foi aplicada nesta geracao.
+    skill_aplicada: skill !== '' && Object.keys(distribuicao).length > 0,
+    skill_nome: tipo.getString('nome'),
     laminas: pecasFinais,
   }
 
