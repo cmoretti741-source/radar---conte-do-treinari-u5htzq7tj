@@ -51,7 +51,6 @@ export default function Disparar() {
   const [resultadoTeste, setResultadoTeste] = useState<any | null>(null)
   // Progresso da montagem: cada briefing chama IA e leva alguns segundos.
   const [montando, setMontando] = useState('')
-======>>> REPLACE
 
   useEffect(() => {
     ;(async () => {
