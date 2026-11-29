@@ -448,15 +448,37 @@ export default function Disparar() {
                   size="sm"
                   className="h-auto p-0 text-[11px]"
                   onClick={async () => {
-                    setMontando('Montando pendentes…')
                     try {
-                      const r: any = await pb.send('/backend/v1/teste/montar_pendentes', {
+                      const r: any = await pb.send('/backend/v1/teste/pendentes', {
                         method: 'POST',
                         body: { cliente: clienteId },
                       })
+                      const lista = r?.pendentes || []
+                      if (lista.length === 0) {
+                        toast({ title: 'Nada pendente', description: 'Todos já têm briefing.' })
+                        return
+                      }
+                      let ok = 0
+                      const falhas: string[] = []
+                      for (let i = 0; i < lista.length; i++) {
+                        const item = lista[i]
+                        setMontando(`Montando ${item.formato} (${i + 1}/${lista.length})…`)
+                        try {
+                          await pb.send('/backend/v1/briefing/gerar', {
+                            method: 'POST',
+                            body: { variante: item.id },
+                          })
+                          ok++
+                        } catch {
+                          falhas.push(item.formato)
+                        }
+                      }
                       toast({
                         title: 'Montagem concluída',
-                        description: `${r.montados || 0} de ${r.pendentes || 0} briefing(s) montado(s).`,
+                        description:
+                          falhas.length === 0
+                            ? `${ok} briefing(s) montado(s).`
+                            : `${ok} montado(s), ${falhas.length} falhou(aram): ${falhas.join(', ')}`,
                       })
                     } catch {
                       toast({ title: 'Não consegui montar' })

@@ -300,10 +300,13 @@ routerAdd('POST', '/backend/v1/teste/limpar', (e) => {
   return e.json(200, { ok: true, apagados: apagados, poupados: poupados })
 })
 
-// Gera o briefing de TODOS os rascunhos que ainda nao tem. Serve para consertar
-// os itens que nasceram antes da montagem por tipo existir — e para o Carlos
-// recuperar um card que apareceu sem a montagem.
-routerAdd('POST', '/backend/v1/teste/montar_pendentes', (e) => {
+// Lista os criativos que existem mas nao tem briefing montado.
+//
+// A MONTAGEM NAO ACONTECE AQUI: $http.send para localhost nao alcanca o proprio
+// PocketBase dentro do Skip Cloud (a chamada sai e nao volta). Quem monta e a
+// tela, chamando /briefing/gerar uma variante por vez — assim o Carlos ve o
+// progresso e nenhuma requisicao estoura o tempo.
+routerAdd('POST', '/backend/v1/teste/pendentes', (e) => {
   if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
   const cab = e.requestInfo().body || {}
   const clienteId = String(cab.cliente || '')
@@ -321,35 +324,17 @@ routerAdd('POST', '/backend/v1/teste/montar_pendentes', (e) => {
   const todos = $app.findRecordsByFilter('variantes', '', '', 2000, 0)
   const alvos = []
   for (let i = 0; i < todos.length; i++) {
-    const b = comoObjeto(todos[i].get('briefing'))
+    const rec = todos[i]
+    if (rec.getString('status') === 'descartado') continue
+    const b = comoObjeto(rec.get('briefing'))
     if (b && b.laminas && b.laminas.length > 0) continue
-    if (todos[i].getString('status') === 'descartado') continue
-    alvos.push(todos[i])
+    alvos.push({
+      id: rec.id,
+      formato: rec.getString('formato'),
+      tipo: rec.getString('tipo_criativo'),
+      status: rec.getString('status'),
+    })
   }
 
-  let montados = 0
-  const erros = []
-  const auth = String(e.request.header.get('Authorization') || '')
-  for (let i = 0; i < alvos.length; i++) {
-    try {
-      const resp = $http.send({
-        url: 'http://127.0.0.1:8090/backend/v1/briefing/gerar',
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: auth },
-        body: JSON.stringify({ variante: alvos[i].id }),
-        timeout: 60,
-      })
-      if (resp.statusCode === 200) montados++
-      else erros.push(alvos[i].getString('formato') + ': status ' + resp.statusCode)
-    } catch (err) {
-      erros.push(alvos[i].getString('formato') + ': ' + String(err).substring(0, 80))
-    }
-  }
-
-  return e.json(200, {
-    ok: true,
-    pendentes: alvos.length,
-    montados: montados,
-    erros: erros,
-  })
+  return e.json(200, { ok: true, total: alvos.length, pendentes: alvos })
 })
