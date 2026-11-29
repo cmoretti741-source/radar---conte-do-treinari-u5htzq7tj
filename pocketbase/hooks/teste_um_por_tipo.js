@@ -53,7 +53,9 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     noticia = ns[0]
   }
 
-  // Tipos ativos e disponíveis nesta versão, na ordem do cadastro.
+  // Tipos ativos, na ordem do cadastro. O teste e justamente para ver o que
+  // ainda nao saiu: por isso inclui os tipos ainda nao disponiveis na versao
+  // (filme, outdoor), que o motor normal nunca produz.
   const tipos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', 'nome', 0, 0)
   const alvos = []
   for (let i = 0; i < tipos.length; i++) {
@@ -187,9 +189,16 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     const nomeTipo = tipo.getString('nome')
     const formaChave = chave(nomeTipo)
     const saida = String(tipo.getString('saida') || '').trim() || '1080x1350'
-    // Formato gravado na variante: o nome do tipo, normalizado.
-    const formatoVar =
-      formaChave === 'reels' ? 'reel' : formaChave === 'estatico' ? 'estatico' : formaChave
+    // Formato gravado na variante: precisa ser UM DOS VALORES do select.
+    // "filme 3s + carrossel" e "outdoor com voz" nao casam por chave, entao
+    // sao mapeados explicitamente.
+    let formatoVar = 'carrossel'
+    if (formaChave.indexOf('reel') === 0) formatoVar = 'reel'
+    else if (formaChave.indexOf('estatico') === 0) formatoVar = 'estatico'
+    else if (formaChave.indexOf('artigo') === 0) formatoVar = 'artigo'
+    else if (formaChave.indexOf('carrossel') >= 0) formatoVar = 'carrossel'
+    else if (formaChave.indexOf('filme') === 0) formatoVar = 'filme'
+    else if (formaChave.indexOf('outdoor') === 0) formatoVar = 'outdoor'
 
     // Canal representativo: o primeiro cuja rede casa com o tipo; senão o primeiro.
     let canal = canais[0]
@@ -215,7 +224,14 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     v.set('voz', voz)
     v.set('angulo', escolha.angulo)
     v.set('publico', escolha.publico)
-    v.set('objecao', '')
+    // objecao e obrigatorio no schema: usa a do angulo, nunca vazio.
+    const OBJ_POR_ANGULO = {
+      objecao: 'reduzir custo e so cortar gente',
+      autoridade: 'nao tenho tempo para medir, preciso decidir agora',
+      prova: 'ja tentei reduzir custo e o ganho nao se sustentou',
+      opiniao: 'o mercado esta ruim, nao e hora de mexer em nada',
+    }
+    v.set('objecao', OBJ_POR_ANGULO[escolha.angulo] || OBJ_POR_ANGULO.opiniao)
     v.set('gancho', String(base.gancho || '').substring(0, 400))
     v.set('texto', base.texto)
     v.set('hashtags', '')

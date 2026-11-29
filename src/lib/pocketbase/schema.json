@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T16:05:23.944Z",
+  "generatedAt": "2026-11-29T16:06:44.115Z",
   "collections": [
     {
       "name": "users",
@@ -1019,7 +1019,9 @@
             "reel",
             "carrossel",
             "estatico",
-            "artigo"
+            "artigo",
+            "filme",
+            "outdoor"
           ]
         },
         {
