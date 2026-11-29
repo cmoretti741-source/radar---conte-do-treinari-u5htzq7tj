@@ -571,7 +571,8 @@ function CampoForm({
           id={campo.nome}
           value={String(valor ?? '')}
           onChange={(e) => onChange(e.target.value)}
-          rows={3}
+          rows={campo.linhas ?? 3}
+          className={campo.classeTextarea}
         />
       ) : (
         <Input

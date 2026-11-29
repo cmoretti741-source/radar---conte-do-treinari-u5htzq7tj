@@ -13,6 +13,8 @@ export type CampoDef = {
   ajuda?: string
   padrao?: string | boolean | number
   largura?: 'cheia' | 'metade'
+  linhas?: number
+  classeTextarea?: string
 }
 
 export type Dependencia = { colecao: string; campo: string; descricao: string }
@@ -282,6 +284,8 @@ export const COLECOES: ColecaoDef[] = [
         nome: 'skill',
         rotulo: 'Skill',
         tipo: 'textarea',
+        linhas: 10,
+        classeTextarea: 'resize-y',
         ajuda:
           'Instrução fixa que se aplica sempre que um criativo deste tipo é gerado. Ao aprovar uma notícia, este texto vira as "Instruções para o criativo" dela. Obrigatória para aprovar.',
       },
