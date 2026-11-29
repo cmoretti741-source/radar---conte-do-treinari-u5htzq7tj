@@ -340,7 +340,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       // nem repetir um paragrafo que ja virou outro bloco — era o que
       // acontecia: subtitulo e "leitura" saiam identicos.
       // Usa o primeiro paragrafo que sobrou depois dos papeis de conteudo.
-      const sobra = paragrafos[papeisConteudoCount]
+      const sobra = paragrafos[papeisConteudo.length]
       if (sobra && sobra.trim() !== gancho) return fraseCurta(sobra.trim(), 120)
       return ''
     },
