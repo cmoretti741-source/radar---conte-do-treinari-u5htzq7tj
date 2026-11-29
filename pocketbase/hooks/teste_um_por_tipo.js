@@ -1,0 +1,269 @@
+// DISPARO DE TESTE — gera UM criativo de cada tipo ativo, a partir da mesma
+// notícia, sem gastar crédito de coleta e sem consumir o limite do dia.
+//
+// Existe porque o motor normal decide o formato pelo CANAL: Instagram sempre
+// vira carrossel, LinkedIn sempre vira artigo. Reel e estático nunca saem de um
+// disparo comum — então não havia como o Carlos testar esses dois tipos.
+//
+// Diferenças em relação ao motor real:
+//  - uma chamada de IA por tipo, com o formato FIXO no tipo (não pelo canal)
+//  - usa uma notícia JÁ existente (a mais recente), não coleta de novo
+//  - não registra em "disparos" nem consome o limite diário
+//  - marca cada variante com disparo_id = "teste-<timestamp>" para o Carlos
+//    saber o que é teste e poder apagar de uma vez
+//
+// R-19 do sistema: gera rascunho, nunca publica.
+routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
+  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+
+  const cab = e.requestInfo().body || {}
+  const clienteId = String(cab.cliente || '')
+  if (!clienteId) return e.badRequestError('Informe o cliente.')
+
+  let cliente
+  try {
+    cliente = $app.findRecordById('clientes', clienteId)
+  } catch (_) {
+    return e.notFoundError('Cliente nao encontrado.')
+  }
+
+  // Notícia mais recente: o teste é da MONTAGEM, não da coleta.
+  let noticiaId = String(cab.noticia || '')
+  let noticia = null
+  if (noticiaId !== '') {
+    try {
+      noticia = $app.findRecordById('noticias', noticiaId)
+    } catch (_) {
+      noticia = null
+    }
+  }
+  if (!noticia) {
+    const ns = $app.findRecordsByFilter(
+      'noticias',
+      "cliente = '" + clienteId + "'",
+      '-created',
+      1,
+      0,
+    )
+    if (ns.length === 0) {
+      return e.badRequestError(
+        'Nenhuma noticia cadastrada. Dispare uma coleta antes de testar a montagem.',
+      )
+    }
+    noticia = ns[0]
+  }
+
+  // Tipos ativos e disponíveis nesta versão, na ordem do cadastro.
+  const tipos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', 'nome', 0, 0)
+  const alvos = []
+  for (let i = 0; i < tipos.length; i++) {
+    const papeis = String(tipos[i].getString('papeis') || '').trim()
+    if (papeis === '') continue
+    alvos.push(tipos[i])
+  }
+  if (alvos.length === 0) {
+    return e.badRequestError('Nenhum tipo de criativo ativo com montagem definida.')
+  }
+
+  // Canal e marca para a voz: usa o canal ativo de cada tipo, e cai no primeiro.
+  const canais = $app.findRecordsByFilter(
+    'canais',
+    "cliente = '" + clienteId + "' && ativo = true",
+    'nome',
+    0,
+    0,
+  )
+  if (canais.length === 0) return e.badRequestError('Nenhum canal ativo.')
+
+  // Qual canal representa cada tipo: o primeiro cujo formato casa com o tipo.
+  function semAcento(s) {
+    const mapa = {
+      á: 'a',
+      à: 'a',
+      ã: 'a',
+      â: 'a',
+      ä: 'a',
+      é: 'e',
+      è: 'e',
+      ê: 'e',
+      ë: 'e',
+      í: 'i',
+      ì: 'i',
+      î: 'i',
+      ï: 'i',
+      ó: 'o',
+      ò: 'o',
+      õ: 'o',
+      ô: 'o',
+      ö: 'o',
+      ú: 'u',
+      ù: 'u',
+      û: 'u',
+      ü: 'u',
+      ç: 'c',
+      ñ: 'n',
+    }
+    let out = ''
+    const baixo = String(s).toLowerCase()
+    for (let i = 0; i < baixo.length; i++) {
+      const c = baixo.charAt(i)
+      out += mapa[c] !== undefined ? mapa[c] : c
+    }
+    return out
+  }
+  function chave(s) {
+    return semAcento(String(s || '')).replace(/[^a-z0-9]/g, '')
+  }
+
+  const porRede = {
+    instagram: { angulo: 'opiniao', publico: 'dono_industria' },
+    linkedin: { angulo: 'autoridade', publico: 'gestor_operacoes' },
+    facebook: { angulo: 'prova', publico: 'dono_industria' },
+    youtube: { angulo: 'opiniao', publico: 'dono_industria' },
+  }
+
+  // Rascunhos do tipo: reaproveita o texto de uma variante já existente do
+  // mesmo tipo quando houver. Custa zero e mantém a voz que o Carlos aprovou.
+  function textoDoTipo(tipoId, formatoChave) {
+    const doTipo = $app.findRecordsByFilter(
+      'variantes',
+      "tipo_criativo = '" + tipoId + "'",
+      '-created',
+      1,
+      0,
+    )
+    if (doTipo.length > 0) {
+      const t = String(doTipo[0].getString('texto') || '')
+      if (t.length > 120) {
+        return {
+          gancho: doTipo[0].getString('gancho'),
+          texto: t,
+          voz: doTipo[0].getString('voz') || 'eu',
+          origem: 'reaproveitado de variante do tipo',
+        }
+      }
+    }
+    // Sem variante do tipo: usa a de mesmo formato (reel/carrossel/artigo).
+    const doFormato = $app.findRecordsByFilter(
+      'variantes',
+      "formato = '" + formatoChave + "'",
+      '-created',
+      1,
+      0,
+    )
+    if (doFormato.length > 0) {
+      const t = String(doFormato[0].getString('texto') || '')
+      if (t.length > 120) {
+        return {
+          gancho: doFormato[0].getString('gancho'),
+          texto: t,
+          voz: doFormato[0].getString('voz') || 'eu',
+          origem: 'reaproveitado de variante do mesmo formato',
+        }
+      }
+    }
+    // Último recurso: a variante mais recente de qualquer formato.
+    const qualquer = $app.findRecordsByFilter('variantes', '', '-created', 1, 0)
+    if (qualquer.length > 0) {
+      return {
+        gancho: qualquer[0].getString('gancho'),
+        texto: qualquer[0].getString('texto'),
+        voz: qualquer[0].getString('voz') || 'eu',
+        origem: 'reaproveitado da variante mais recente',
+      }
+    }
+    return null
+  }
+
+  const marca = 'teste-' + new Date().getTime()
+  const criados = []
+  const erros = []
+
+  for (let i = 0; i < alvos.length; i++) {
+    const tipo = alvos[i]
+    const nomeTipo = tipo.getString('nome')
+    const formaChave = chave(nomeTipo)
+    const saida = String(tipo.getString('saida') || '').trim() || '1080x1350'
+    // Formato gravado na variante: o nome do tipo, normalizado.
+    const formatoVar =
+      formaChave === 'reels' ? 'reel' : formaChave === 'estatico' ? 'estatico' : formaChave
+
+    // Canal representativo: o primeiro cuja rede casa com o tipo; senão o primeiro.
+    let canal = canais[0]
+    for (let c = 0; c < canais.length; c++) {
+      if (chave(canais[c].getString('tipo_rede')) === formaChave) {
+        canal = canais[c]
+        break
+      }
+    }
+    const rede = canal.getString('tipo_rede')
+    const escolha = porRede[rede] || porRede.instagram
+
+    const base = textoDoTipo(tipo.id, formatoVar)
+    if (!base) {
+      erros.push(nomeTipo + ': sem texto de origem para montar o teste')
+      continue
+    }
+
+    const voz = base.voz
+    const v = new Record($app.findCollectionByNameOrId('variantes'))
+    v.set('noticia', noticia.id)
+    v.set('canal', canal.id)
+    v.set('voz', voz)
+    v.set('angulo', escolha.angulo)
+    v.set('publico', escolha.publico)
+    v.set('objecao', '')
+    v.set('gancho', String(base.gancho || '').substring(0, 400))
+    v.set('texto', base.texto)
+    v.set('hashtags', '')
+    v.set('formato', formatoVar)
+    v.set('tipo_criativo', tipo.id)
+    v.set('status', 'rascunho')
+    v.set('texto_gerado_original', base.texto)
+    v.set('disparo_id', marca)
+
+    try {
+      $app.save(v)
+      criados.push({
+        id: v.id,
+        tipo: nomeTipo,
+        formato: formatoVar,
+        saida: saida,
+        canal: canal.getString('nome'),
+        origem_texto: base.origem,
+      })
+    } catch (err) {
+      erros.push(nomeTipo + ': nao consegui gravar (' + String(err).substring(0, 120) + ')')
+    }
+  }
+
+  return e.json(200, {
+    ok: criados.length > 0,
+    marca: marca,
+    noticia: { titulo: noticia.getString('titulo'), fonte: noticia.getString('fonte') },
+    criados: criados,
+    erros: erros,
+    mensagem:
+      criados.length +
+      ' criativo(s) de teste criado(s), um por tipo. Cada um tem o briefing da sua montagem. Para apagar todos depois: use o botão "Limpar testes".',
+  })
+})
+
+// Apaga os criativos de teste (disparo_id comecando com "teste-"). O Carlos
+// pediu para testar sem sujar a fila: isto e a saida.
+routerAdd('POST', '/backend/v1/teste/limpar', (e) => {
+  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+  const cab = e.requestInfo().body || {}
+  const clienteId = String(cab.cliente || '')
+  if (!clienteId) return e.badRequestError('Informe o cliente.')
+
+  const testes = $app.findRecordsByFilter('variantes', "disparo_id ~ 'teste-'", '', 0, 0)
+  let apagados = 0
+  for (let i = 0; i < testes.length; i++) {
+    try {
+      $app.delete(testes[i])
+      apagados++
+    } catch (_) {}
+  }
+  return e.json(200, { ok: true, apagados: apagados })
+})

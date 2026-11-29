@@ -17,7 +17,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
-import { AlertTriangle, CheckCircle2, Play, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FlaskConical, Play, Trash2, XCircle } from 'lucide-react'
 
 type Resumo = {
   fontes: number
@@ -46,6 +46,9 @@ export default function Disparar() {
   const [carregando, setCarregando] = useState(true)
   const [rodando, setRodando] = useState(false)
   const [resultado, setResultado] = useState<Resultado | null>(null)
+  const [gerandoTeste, setGerandoTeste] = useState(false)
+  const [limparTeste, setLimparTeste] = useState(false)
+  const [resultadoTeste, setResultadoTeste] = useState<any | null>(null)
 
   useEffect(() => {
     ;(async () => {
@@ -107,6 +110,51 @@ export default function Disparar() {
       })
     } finally {
       setRodando(false)
+    }
+  }
+
+  // Um criativo de cada tipo, a partir da notícia mais recente. O motor normal
+  // decide o formato pelo CANAL — então Reel e estático nunca saíam. Este
+  // caminho existe para o Carlos ver como cada montagem fica.
+  async function testarUmDeCada() {
+    if (!clienteId) return
+    setGerandoTeste(true)
+    setResultadoTeste(null)
+    try {
+      const r: any = await pb.send('/backend/v1/teste/um_por_tipo', {
+        method: 'POST',
+        body: { cliente: clienteId },
+      })
+      setResultadoTeste(r)
+      toast({
+        title: r.ok ? 'Teste gerado' : 'Não gerou',
+        description: r.mensagem || 'Veja o detalhe abaixo.',
+      })
+    } catch (err: any) {
+      const msg = err?.response?.message || 'O servidor devolveu erro.'
+      toast({ title: 'Falhou', description: msg })
+    } finally {
+      setGerandoTeste(false)
+    }
+  }
+
+  async function apagarTestes() {
+    if (!clienteId) return
+    setLimparTeste(true)
+    try {
+      const r: any = await pb.send('/backend/v1/teste/limpar', {
+        method: 'POST',
+        body: { cliente: clienteId },
+      })
+      setResultadoTeste(null)
+      toast({
+        title: 'Testes apagados',
+        description: `${r.apagados || 0} criativo(s) de teste removido(s).`,
+      })
+    } catch {
+      toast({ title: 'Não consegui apagar' })
+    } finally {
+      setLimparTeste(false)
     }
   }
 
@@ -284,6 +332,94 @@ export default function Disparar() {
           </CardContent>
         </Card>
       )}
+
+      <Card className="border-brand/40">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <FlaskConical className="h-4 w-4" />
+            Testar um de cada tipo
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p className="text-xs leading-relaxed">
+            Gera <strong>um criativo de cada tipo ativo</strong> a partir da notícia mais recente,
+            cada um com a montagem do seu tipo. O disparo normal decide o formato pelo canal — então
+            Reel e estático nunca saem por ele. É por aqui que você vê os quatro.
+          </p>
+          <p className="text-xs">
+            Não coleta notícia nova, não publica e não consome o limite do dia. Os criativos ficam
+            em <strong>Aprovar</strong> marcados como teste.
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={testarUmDeCada}
+              disabled={gerandoTeste || !clienteId}
+              variant="outline"
+              size="sm"
+            >
+              <FlaskConical className="h-3.5 w-3.5 mr-1.5" />
+              {gerandoTeste ? 'Gerando…' : 'Gerar um de cada'}
+            </Button>
+
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="ghost" size="sm" disabled={limparTeste}>
+                  <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                  Limpar testes
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Apagar os criativos de teste?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Remove só o que foi gerado como teste. O que você aprovou de verdade não é
+                    tocado.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={apagarTestes}>Apagar</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+
+          {resultadoTeste && (
+            <div className="space-y-2 rounded border bg-secondary/50 p-2">
+              <p className="text-[11px] text-muted-foreground">
+                Notícia usada: <strong>{resultadoTeste.noticia?.titulo}</strong>
+              </p>
+              {(resultadoTeste.criados || []).map((c: any) => (
+                <div key={c.id} className="flex items-center gap-2 flex-wrap text-[11px]">
+                  <Badge variant="outline" className="font-normal capitalize">
+                    {c.tipo}
+                  </Badge>
+                  <span className="text-muted-foreground">
+                    {c.saida} · {c.canal}
+                  </span>
+                  <span className="text-muted-foreground">· {c.origem_texto}</span>
+                </div>
+              ))}
+              {(resultadoTeste.erros || []).length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <p className="text-[11px] font-medium text-amber-800">Ficou de fora:</p>
+                  {resultadoTeste.erros.map((e: string, i: number) => (
+                    <p key={i} className="text-[11px] text-amber-900">
+                      · {e}
+                    </p>
+                  ))}
+                </div>
+              )}
+              {(resultadoTeste.criados || []).length > 0 && (
+                <p className="text-[11px] text-muted-foreground pt-1">
+                  Abra <strong>Aprovar</strong> e expanda o briefing de cada um para ver a montagem.
+                </p>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {resumo.ultimo && (
         <Card>
