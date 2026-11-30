@@ -41,13 +41,13 @@ import {
 import {
   linkPasta,
   statusDrive,
-  conectarDrive,
   entregarCriativo,
   nomeArquivoPeca,
   mimeDeExt,
   type ArquivoCriativo,
 } from '@/lib/drive'
 import { montarLamina, papelDaLamina, dataUrlParaBlob, type PapelDiagrama } from '@/lib/diagramador'
+import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnectors'
 
 type Item = {
   variante: string
@@ -127,6 +127,11 @@ export default function Gerar() {
   const [entregando, setEntregando] = useState<string>('')
   const [narrando, setNarrando] = useState<string>('')
   const [montando, setMontando] = useState<string>('')
+  // Reconexao do Drive: o consentimento pode ser bloqueado como popup, e aí
+  // o link fica disponivel para o usuario abrir com um clique dele.
+  const [driveBusy, setDriveBusy] = useState(false)
+  const [driveLink, setDriveLink] = useState<string | null>(null)
+  const [driveErro, setDriveErro] = useState<string | null>(null)
   // Peças montadas nesta sessão, por variante: o blob é o que sobe no Drive e
   // o preview é só o que aparece na tela.
   const [pecas, setPecasMap] = useState<
@@ -138,19 +143,55 @@ export default function Gerar() {
   const [fTipo, setFTipo] = useState('todos')
   const [fBusca, setFBusca] = useState('')
 
+  async function verificarDrive() {
+    try {
+      setDrive(await statusDrive())
+    } catch {
+      setDrive('not_connected')
+    }
+  }
+
   useEffect(() => {
-    ;(async () => {
-      try {
-        setDrive(await statusDrive())
-      } catch {
-        setDrive('not_connected')
-      }
-    })()
+    verificarDrive()
   }, [])
 
   useEffect(() => {
     carregar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /**
+   * Reconecta o Drive pedindo a permissão de ARQUIVO.
+   *
+   * O botão antigo só aparecia quando o Drive constava como "não conectado".
+   * Se a conta já estava conectada com permissão rasa (só identidade), o botão
+   * desaparecia e não havia como reautorizar. Agora ele está sempre na tela:
+   * conectado, vira "Reconectar".
+   */
+  async function reconectarDrive() {
+    setDriveBusy(true)
+    setDriveErro(null)
+    setDriveLink(null)
+    try {
+      if (drive === 'connected') {
+        await disconnect('googledrive')
+        setDrive('not_connected')
+      }
+      await connect('googledrive')
+      // A janela de consentimento abre em outra aba; a volta dispara o
+      // listener de foco que atualiza o estado.
+    } catch (e: any) {
+      if (e instanceof ConnectPopupBlockedError) setDriveLink(e.url)
+      else setDriveErro(String(e?.message || e))
+    } finally {
+      setDriveBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    const atualizar = () => verificarDrive()
+    window.addEventListener('focus', atualizar)
+    return () => window.removeEventListener('focus', atualizar)
   }, [])
 
   async function carregar() {
@@ -410,8 +451,7 @@ export default function Gerar() {
    *
    * Grava o que já existe de forma definitiva: o texto de cada peça, o
    * briefing, a ficha e o manifest. As peças diagramadas nesta sessão e a
-   * mídia que o backend gerou (áudio da narração) entram como binário — antes
-   * o Drive recebia apenas texto.
+   * mídia que o backend gerou (áudio da narração) entram como binário.
    */
   async function entregar(varianteId: string) {
     setEntregando(varianteId)
@@ -554,14 +594,50 @@ export default function Gerar() {
             )}
             Atualizar
           </Button>
-          {drive !== 'connected' && (
-            <Button size="sm" onClick={() => conectarDrive()}>
+          {/* Sempre visível: conectado vira "Reconectar", porque a conta pode
+              estar ligada com permissão rasa e precisar de reautorização. */}
+          <Button size="sm" onClick={reconectarDrive} disabled={driveBusy}>
+            {driveBusy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
               <HardDriveDownload className="h-4 w-4" />
-              Conectar Drive
-            </Button>
-          )}
+            )}
+            {drive === 'connected' ? 'Reconectar Drive' : 'Conectar Drive'}
+          </Button>
         </div>
       </div>
+
+      {drive === 'connected' && (
+        <Alert>
+          <CheckCircle2 className="h-4 w-4" />
+          <AlertTitle>Drive conectado</AlertTitle>
+          <AlertDescription className="text-sm">
+            Se a gravação falhar por permissão, clique em <strong>Reconectar Drive</strong> e
+            autorize o acesso a arquivos na tela do Google.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {driveLink && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>O navegador bloqueou a janela de autorização</AlertTitle>
+          <AlertDescription className="text-sm">
+            Abra a página de conexão:{' '}
+            <a href={driveLink} target="_blank" rel="noopener noreferrer" className="underline">
+              autorizar o Google Drive
+            </a>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {driveErro && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Não consegui abrir a autorização</AlertTitle>
+          <AlertDescription className="text-sm">{driveErro}</AlertDescription>
+        </Alert>
+      )}
 
       {erroCarga && (
         <Alert variant="destructive">
