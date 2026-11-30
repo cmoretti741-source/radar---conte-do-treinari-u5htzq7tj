@@ -157,6 +157,34 @@ routerAdd('POST', '/backend/v1/teste/fila', (e) => {
       tem_briefing: String(r.get('briefing') || '').length > 2,
       gancho: String(r.getString('gancho') || '').substring(0, 80),
       texto_inicio: tx.substring(0, 160),
+      noticia_titulo: (function () {
+        try {
+          return $app.findRecordById('noticias', r.getString('noticia')).getString('titulo')
+        } catch (_) {
+          return ''
+        }
+      })(),
+      noticia_veiculo: (function () {
+        try {
+          return $app.findRecordById('noticias', r.getString('noticia')).getString('fonte')
+        } catch (_) {
+          return ''
+        }
+      })(),
+      noticia_url: (function () {
+        try {
+          return $app.findRecordById('noticias', r.getString('noticia')).getString('url')
+        } catch (_) {
+          return ''
+        }
+      })(),
+      noticia_resumo: (function () {
+        try {
+          return $app.findRecordById('noticias', r.getString('noticia')).getString('resumo')
+        } catch (_) {
+          return ''
+        }
+      })(),
       saida: (function () {
         try {
           return $app
