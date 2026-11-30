@@ -1,15 +1,9 @@
 // Agendador: confere o CALENDÁRIO DO DIA antes de gastar IA.
 //
-// Antes ele disparava toda segunda, quarta e sexta, sem olhar o calendário.
-// Em 30/11 o Carlos mostrou o print: só a linha de SEGUNDA (Carrossel · Prova)
-// está ativa — e o motor gerou 12 variantes em quatro canais no dia anterior.
-//
-// Agora, antes de qualquer chamada de IA:
-//   1) calcula o dia da semana em São Paulo (o cron roda em UTC);
-//   2) procura linha ATIVA no calendário para esse dia;
-//   3) sem linha ativa -> não dispara, e registra o motivo no log.
-//
-// Assim o calendário passa a ser o liga/desliga de verdade.
+// Duas correções que vieram do Carlos em 30/11:
+//   1) o calendário manda: dia sem linha ativa não gera nada;
+//   2) pode haver dia com MAIS DE UM post — então ele manda TODAS as linhas
+//      ativas do dia, não só a primeira.
 //
 // Cada callback tem a sua própria cópia: o JSVM executa callback em outro pool
 // e não enxerga função de topo.
@@ -65,8 +59,16 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
     })
   }
 
-  const formatoDoDia = ativas[0].getString('formato')
-  const pilarDoDia = ativas[0].getString('pilar')
+  // TODAS as linhas do dia, na ordem do horário.
+  const posts = []
+  for (let i = 0; i < ativas.length; i++) {
+    posts.push({
+      calendario_id: ativas[i].id,
+      formato: ativas[i].getString('formato'),
+      pilar: ativas[i].getString('pilar'),
+      horario: ativas[i].getString('horario'),
+    })
+  }
 
   let resultado = null
   try {
@@ -78,9 +80,11 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
       body: JSON.stringify({
         cliente: clienteId,
         chave: chave,
-        // O motor usa estes dois campos para decidir o que gerar.
-        formato_do_dia: formatoDoDia,
-        pilar_do_dia: pilarDoDia,
+        // O motor percorre esta lista: um conjunto de variantes por post do dia.
+        posts_do_dia: posts,
+        // Compatibilidade: o primeiro post também vai nos campos antigos.
+        formato_do_dia: posts.length > 0 ? posts[0].formato : '',
+        pilar_do_dia: posts.length > 0 ? posts[0].pilar : '',
       }),
     })
     if (res.statusCode === 200) {
@@ -100,16 +104,17 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
     ok: true,
     disparou: true,
     dia_semana: diaSemana,
-    formato: formatoDoDia,
-    pilar: pilarDoDia,
+    posts: posts.length,
+    formatos: posts.map(function (p) {
+      return p.formato + '/' + p.pilar
+    }),
     quando: agora.toISOString(),
     resultado: resultado,
   })
 })
 
 // Segunda, quarta e sexta, 12:00 UTC = 09:00 em São Paulo.
-// O dia da semana é reconferido DENTRO do callback contra o calendário: o cron
-// só acorda nesses dias, mas quem decide se gera é a configuração do Carlos.
+// O dia da semana é reconferido DENTRO do callback contra o calendário.
 cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
   let chave = ''
   try {
@@ -151,12 +156,15 @@ cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
     return
   }
 
-  let formato = ''
-  let pilar = ''
-  try {
-    formato = ativas[0].getString('formato')
-    pilar = ativas[0].getString('pilar')
-  } catch (_) {}
+  const posts = []
+  for (let i = 0; i < ativas.length; i++) {
+    posts.push({
+      calendario_id: ativas[i].id,
+      formato: ativas[i].getString('formato'),
+      pilar: ativas[i].getString('pilar'),
+      horario: ativas[i].getString('horario'),
+    })
+  }
 
   try {
     const res = $http.send({
@@ -167,8 +175,9 @@ cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
       body: JSON.stringify({
         cliente: clienteId,
         chave: chave,
-        formato_do_dia: formato,
-        pilar_do_dia: pilar,
+        posts_do_dia: posts,
+        formato_do_dia: posts.length > 0 ? posts[0].formato : '',
+        pilar_do_dia: posts.length > 0 ? posts[0].pilar : '',
       }),
     })
     $app
@@ -179,10 +188,8 @@ cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
         res.statusCode,
         'dia',
         diaSemana,
-        'formato',
-        formato,
-        'pilar',
-        pilar,
+        'posts',
+        posts.length,
       )
   } catch (err) {
     $app.logger().error('radar: falha no disparo agendado', 'erro', String(err))

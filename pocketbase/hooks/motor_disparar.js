@@ -1,9 +1,10 @@
 // Motor de um disparo: le fontes ativas, filtra por termos ativos, gera uma
 // variante por canal ativo. NUNCA publica. Sempre registra o que fez.
 //
-// CALENDARIO MANDA (correcao de 30/11): o formato e o pilar vem do calendario
-// de publicacao do cliente. Sem isso o motor gerava carrossel, artigo e
-// estatico em quatro canais mesmo com so a segunda-feira ligada.
+// CALENDARIO MANDA (30/11): formato e pilar vem do calendario de publicacao.
+// DIA COM MAIS DE UM POST: o agendador manda `posts_do_dia` com todas as linhas
+// ativas; cada uma vira um conjunto de variantes, e a variante guarda de qual
+// linha veio (`calendario`) e o `horario_previsto`.
 //
 // Direito autoral: o modelo recebe titulo e resumo, nunca o corpo da materia.
 // Todo o codigo vive DENTRO do callback (o JSVM roda o handler em outro VM).
@@ -209,7 +210,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       xml = ''
     }
 
-    // Extrai itens do RSS sem parser: título, link, data e descrição.
     const itens = []
     const blocos = xml.split(/<item[\s>]/i)
     for (let b = 1; b < blocos.length; b++) {
@@ -240,7 +240,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       })
     }
 
-    // Filtra pelos termos ativos, casando variações (acento, plural).
     let casou = 0
     for (let i = 0; i < itens.length; i++) {
       const it = itens[i]
@@ -270,7 +269,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       }
       if (!bateu) continue
 
-      // Já existe? Não duplica.
       let existe = []
       try {
         existe = $app.findRecordsByFilter(
@@ -294,7 +292,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       rec.set('termo', termoUsado)
       rec.set('relevancia', 'media')
       rec.set('virou_conteudo', false)
-      // data_publicacao é opcional: se não parsear, deixa vazio em vez de mentir.
       if (it.data) {
         const d = new Date(it.data)
         if (!isNaN(d.getTime())) rec.set('data_publicacao', d.toISOString())
@@ -320,7 +317,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     disparo.set('quando', agora)
     disparo.set('noticias', 0)
     disparo.set('variantes', 0)
-    disparo.set('origem', 'agendador')
+    disparo.set('origem', String(cab.origem || 'agendador'))
     disparo.set('observacao', 'Nenhuma noticia nova casou com os termos.')
     try {
       $app.save(disparo)
@@ -336,8 +333,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   }
 
   // ------------------------------------------------------------- geracao
-  // FORMATO E PILAR DO DIA vem do calendario (correcao de 30/11).
-  // Sem eles, cai na tabela padrao por rede social logo abaixo.
   let formatoDoDia = String(cab.formato_do_dia || '')
   let pilarDoDia = String(cab.pilar_do_dia || '')
 
@@ -346,24 +341,50 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   let geradas = 0
   const erros = []
 
-  const porRede = {
-    instagram: { angulo: 'opiniao', publico: 'dono_industria', formato: 'carrossel' },
-    linkedin: { angulo: 'autoridade', publico: 'gestor_operacoes', formato: 'artigo' },
-    facebook: { angulo: 'prova', publico: 'dono_industria', formato: 'estatico' },
-    youtube: { angulo: 'opiniao', publico: 'dono_industria', formato: 'artigo' },
-  }
-
-  // O calendario vence: se veio formato, ele vale em TODOS os canais.
   const PILAR_PARA_ANGULO = { prova: 'prova', objecao: 'objecao', autoridade: 'autoridade' }
-  if (formatoDoDia !== '' || pilarDoDia !== '') {
-    const redes = Object.keys(porRede)
-    for (let i = 0; i < redes.length; i++) {
-      const r = porRede[redes[i]]
-      if (formatoDoDia !== '') r.formato = formatoDoDia
-      if (pilarDoDia !== '' && PILAR_PARA_ANGULO[pilarDoDia]) {
-        r.angulo = PILAR_PARA_ANGULO[pilarDoDia]
+
+  // DIAS COM MAIS DE UM POST (pedido do Carlos em 30/11). Cada linha ativa do
+  // dia vira um conjunto de variantes com o seu formato e pilar.
+  let postsDoDia = []
+  try {
+    if (cab.posts_do_dia && cab.posts_do_dia.length) {
+      for (let i = 0; i < cab.posts_do_dia.length; i++) {
+        const p = cab.posts_do_dia[i]
+        if (!p) continue
+        postsDoDia.push({
+          calendario_id: String(p.calendario_id || ''),
+          formato: String(p.formato || ''),
+          pilar: String(p.pilar || ''),
+          horario: String(p.horario || ''),
+        })
       }
     }
+  } catch (_) {
+    postsDoDia = []
+  }
+  if (postsDoDia.length === 0) {
+    postsDoDia.push({ calendario_id: '', formato: formatoDoDia, pilar: pilarDoDia, horario: '' })
+  }
+
+  // Tabela padrão por rede, sobrescrita pelo formato/pilar da linha.
+  function regrasDoPost(post) {
+    const tabela = {
+      instagram: { angulo: 'opiniao', publico: 'dono_industria', formato: 'carrossel' },
+      linkedin: { angulo: 'autoridade', publico: 'gestor_operacoes', formato: 'artigo' },
+      facebook: { angulo: 'prova', publico: 'dono_industria', formato: 'estatico' },
+      youtube: { angulo: 'opiniao', publico: 'dono_industria', formato: 'artigo' },
+    }
+    if (post && (post.formato !== '' || post.pilar !== '')) {
+      const redes = Object.keys(tabela)
+      for (let i = 0; i < redes.length; i++) {
+        const r = tabela[redes[i]]
+        if (post.formato !== '') r.formato = post.formato
+        if (post.pilar !== '' && PILAR_PARA_ANGULO[post.pilar]) {
+          r.angulo = PILAR_PARA_ANGULO[post.pilar]
+        }
+      }
+    }
+    return tabela
   }
 
   const objecaoPorAngulo = {
@@ -409,106 +430,135 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
 
   const doDia = gravadas.slice(0, noticiasQueCabem)
 
-  for (let n = 0; n < doDia.length; n++) {
-    const noticia = doDia[n]
-    for (let c = 0; c < canais.length; c++) {
-      if (chamadas >= TETO_IA) break
-      const canal = canais[c]
-      const rede = String(canal.getString('tipo_rede') || 'instagram').toLowerCase()
-      const escolha = porRede[rede] || porRede.instagram
+  // UM CONJUNTO POR POST DO DIA.
+  for (let pi = 0; pi < postsDoDia.length; pi++) {
+    const postAtual = postsDoDia[pi]
+    const porRedeDoPost = regrasDoPost(postAtual)
 
-      // ---------- prompt (titulo + resumo; nunca o corpo da materia)
-      const sistema =
-        'Voce escreve para a marca ' +
-        (marca ? marca.getString('nome') : 'Treinari') +
-        '. ' +
-        (marca ? String(marca.getString('tom') || '') : '') +
-        ' Regras: ' +
-        regras +
-        ' ' +
-        (skillDoTipo(escolha.formato)
-          ? 'Formato ' + escolha.formato + ': ' + skillDoTipo(escolha.formato)
-          : '')
+    for (let i = 0; i < doDia.length; i++) {
+      if (chamadas + porNoticia > TETO_IA) {
+        erros.push(
+          'Parei antes da noticia ' +
+            (i + 1) +
+            ' no post "' +
+            (postAtual.formato || 'padrao') +
+            '": passaria do teto de ' +
+            TETO_IA +
+            '.',
+        )
+        break
+      }
+      const noticia = doDia[i]
+      const titulo = noticia.titulo
+      const resumo = noticia.resumo
+      const fonteNome = noticia.fonte
 
-      const pedido =
-        'NOTICIA\nTitulo: ' +
-        noticia.titulo +
-        '\nFonte: ' +
-        noticia.fonte +
-        '\nResumo: ' +
-        noticia.resumo +
-        '\n\nTAREFA\n' +
-        'Angulo: ' +
-        escolha.angulo +
-        '\nObjecao a tratar: ' +
-        (objecaoPorAngulo[escolha.angulo] || '') +
-        '\nPublico: ' +
-        escolha.publico +
-        '\nCanal: ' +
-        canal.getString('nome') +
-        '\nVoz: ' +
-        (canal.getString('voz') === 'nos' ? 'nos (empresa)' : 'eu (pessoa)') +
-        '\n\nResponda em JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
+      for (let c = 0; c < canais.length; c++) {
+        if (chamadas >= TETO_IA) break
+        const canal = canais[c]
+        const rede = String(canal.getString('tipo_rede') || 'instagram').toLowerCase()
+        const voz = canal.getString('voz')
+        const escolha = porRedeDoPost[rede] || porRedeDoPost.instagram
+        const objecao = objecaoPorAngulo[escolha.angulo] || ''
 
-      let texto = ''
-      let gancho = ''
-      let hashtags = tagsPorRede[rede] || ''
-      let gerou = false
+        const sistema =
+          'Voce e redator de conteudo B2B sobre industria e custo operacional.\n' +
+          'Marca: ' +
+          (marca ? marca.getString('nome') : 'Treinari') +
+          '\nTom: ' +
+          (marca ? String(marca.getString('tom') || '') : '') +
+          '\nRegras: ' +
+          regras +
+          '\nFormato pedido: ' +
+          escolha.formato +
+          '\n' +
+          (skillDoTipo(escolha.formato)
+            ? 'Skill do formato: ' + skillDoTipo(escolha.formato) + '\n'
+            : '') +
+          (montagemDoTipo(escolha.formato)
+            ? 'Montagem: ' + montagemDoTipo(escolha.formato) + '\n'
+            : '') +
+          '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
 
-      try {
-        const ai = $ai.chat({
-          messages: [
-            { role: 'system', content: sistema },
-            { role: 'user', content: pedido },
-          ],
-          model: 'fast',
-        })
-        const bruto = String(ai.content || '')
-        chamadas++
-        const m = bruto.match(/\{[\s\S]*\}/)
-        if (m) {
-          const j = JSON.parse(m[0])
-          gancho = String(j.gancho || '').substring(0, 200)
-          texto = String(j.texto || '')
-          if (j.hashtags) hashtags = String(j.hashtags)
-          gerou = gancho !== '' && texto !== ''
+        const pedido =
+          'NOTICIA\nTitulo: ' +
+          titulo +
+          '\nFonte: ' +
+          fonteNome +
+          '\nResumo: ' +
+          resumo +
+          '\n\nANGULO: ' +
+          escolha.angulo +
+          '\nOBJECAO A TRATAR: ' +
+          objecao +
+          '\nPUBLICO: ' +
+          escolha.publico +
+          '\nVOZ: ' +
+          (voz === 'nos' ? 'nos (empresa)' : 'eu (pessoa)')
+
+        let gancho = ''
+        let texto = ''
+        let hashtags = tagsPorRede[rede] || ''
+        let ok = false
+
+        try {
+          const ai = $ai.chat({
+            messages: [
+              { role: 'system', content: sistema },
+              { role: 'user', content: pedido },
+            ],
+            model: 'fast',
+          })
+          const bruto = String(ai.content || '')
+          chamadas++
+          const m = bruto.match(/\{[\s\S]*\}/)
+          if (m) {
+            const j = JSON.parse(m[0])
+            gancho = String(j.gancho || '').substring(0, 200)
+            texto = String(j.texto || '')
+            if (j.hashtags) hashtags = String(j.hashtags)
+            ok = gancho !== '' && texto !== ''
+          }
+        } catch (err) {
+          erros.push(
+            fonteNome + ' / ' + canal.getString('nome') + ': ' + String(err).substring(0, 120),
+          )
+          continue
         }
-      } catch (err) {
-        erros.push(
-          noticia.fonte + ' / ' + canal.getString('nome') + ': ' + String(err).substring(0, 120),
-        )
-        continue
-      }
 
-      if (!gerou) {
-        erros.push(
-          noticia.fonte + ' / ' + canal.getString('nome') + ': a IA nao devolveu JSON utilizavel.',
-        )
-        continue
-      }
+        if (!ok) {
+          erros.push(
+            fonteNome + ' / ' + canal.getString('nome') + ': a IA nao devolveu JSON utilizavel.',
+          )
+          continue
+        }
 
-      const variante = new Record($app.findCollectionByNameOrId('variantes'))
-      variante.set('noticia', noticia.id)
-      variante.set('canal', canal.id)
-      variante.set('voz', canal.getString('voz') === 'nos' ? 'nos' : 'eu')
-      variante.set('angulo', escolha.angulo)
-      variante.set('publico', escolha.publico)
-      variante.set('objecao', objecaoPorAngulo[escolha.angulo] || '')
-      variante.set('gancho', gancho)
-      variante.set('texto', texto)
-      variante.set('hashtags', hashtags)
-      variante.set('formato', escolha.formato)
-      variante.set('status', 'rascunho')
-      variante.set('texto_gerado_original', texto)
-      variante.set('disparo_id', disparo.id)
-      const tipoId = tipoPorFormato(escolha.formato)
-      if (tipoId !== '') variante.set('tipo_criativo', tipoId)
-      try {
-        $app.save(variante)
-        noticia.virou_conteudo = true
-        geradas++
-      } catch (err) {
-        erros.push('salvar variante: ' + String(err).substring(0, 120))
+        const variante = new Record($app.findCollectionByNameOrId('variantes'))
+        variante.set('noticia', noticia.id)
+        variante.set('canal', canal.id)
+        variante.set('voz', voz === 'nos' ? 'nos' : 'eu')
+        variante.set('angulo', escolha.angulo)
+        variante.set('publico', escolha.publico)
+        variante.set('objecao', objecao)
+        variante.set('gancho', gancho)
+        variante.set('texto', texto)
+        variante.set('hashtags', hashtags)
+        variante.set('formato', escolha.formato)
+        variante.set('status', 'rascunho')
+        variante.set('texto_gerado_original', texto)
+        variante.set('disparo_id', disparo.id)
+        const tipoId = tipoPorFormato(escolha.formato)
+        if (tipoId !== '') variante.set('tipo_criativo', tipoId)
+        // De qual linha do calendario veio, e o horario previsto.
+        if (postAtual.calendario_id !== '') variante.set('calendario', postAtual.calendario_id)
+        if (postAtual.horario !== '') variante.set('horario_previsto', postAtual.horario)
+
+        try {
+          $app.save(variante)
+          geradas++
+        } catch (err) {
+          erros.push('salvar variante: ' + String(err).substring(0, 120))
+        }
       }
     }
   }
@@ -531,8 +581,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     noticias: gravadas.length,
     variantes: geradas,
     chamadas_ia: chamadas,
-    formato_usado: formatoDoDia || 'padrao por rede',
-    pilar_usado: pilarDoDia || 'padrao por rede',
+    posts_do_dia: postsDoDia.length,
+    formatos: postsDoDia.map(function (p) {
+      return p.formato + '/' + p.pilar
+    }),
     erros: erros,
     fontes_com_erro: fontesComErro,
     funil: funil,
