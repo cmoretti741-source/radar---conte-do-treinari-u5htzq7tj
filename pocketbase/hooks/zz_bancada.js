@@ -696,7 +696,8 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
 
     // "Gemba – Gemba": a substituição de "chão de fábrica" por Gemba casou com
     // uma frase que já dizia Gemba e duplicou o termo.
-    s = s.replace(/Gemba\s*[–\-—]\s*Gemba/gi, 'Gemba')
+    s = s.replace(/\bgemba\b/gi, 'Gemba')
+    s = s.replace(/Gemba\s*[–\-—]\s*(o\s+)?Gemba/gi, 'Gemba')
     s = s.replace(/\bGemba\b[^.!?]{0,40}?\bGemba\b/gi, 'Gemba')
 
     for (let i = 0; i < trocas.length; i++) s = s.replace(trocas[i][0], trocas[i][1])
