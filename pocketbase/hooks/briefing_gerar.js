@@ -490,9 +490,19 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
         '\n\n' +
         'Devolva APENAS um JSON valido, sem comentario, sem bloco de codigo:\n' +
         '{"pecas":[{"n":1,"texto":"..."}]}\n' +
-        'Uma entrada por peca, na ordem acima. Cada "texto" respeita o limite de palavras ' +
-        'que a Skill define para aquela peca. Se a Skill nao define, use no maximo 25 palavras, ' +
-        'exceto nos papeis de estrutura (titulo, subtitulo, contexto, cta, assinatura). ' +
+        'Uma entrada por peca, na ordem acima. ' +
+        // TEXTO vs PECA DE FEED: o teto de 25 palavras existe para lamina, onde
+        // texto longo nao se le. Aplicado a um artigo, ele picava o paragrafo no
+        // meio da frase e o "artigo" saia com cara de carrossel — foi o defeito
+        // que o Carlos viu em 30/11. Em artigo, o bloco e paragrafo COMPLETO.
+        (ehTexto
+          ? 'Este tipo e TEXTO CORRIDO, nao peca de feed. Cada "texto" e um paragrafo ' +
+            'COMPLETO, com as frases inteiras: nunca cortado no meio, nunca resumido. ' +
+            'Siga a estrutura da Skill (paragrafos de 2 a 3 linhas) e NAO aplique limite ' +
+            'de palavras por bloco. '
+          : 'Cada "texto" respeita o limite de palavras que a Skill define para aquela ' +
+            'peca. Se a Skill nao define, use no maximo 25 palavras, exceto nos papeis ' +
+            'de estrutura (titulo, subtitulo, contexto, cta, assinatura). ') +
         'Para pecas sem texto (filme), devolva string vazia. Portugues do Brasil.'
       const rDist = $ai.chat({
         model: 'reasoning',

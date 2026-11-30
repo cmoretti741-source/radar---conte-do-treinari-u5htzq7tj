@@ -102,6 +102,11 @@ type VarianteLinha = {
   papeis_narracao: boolean
   // Midia ja gerada nesta variante (audios/imagens no proprio registro).
   arquivos_gerados: string[]
+  // Saida do TIPO, lida do briefing: "texto" e artigo (nao se diagrama em
+  // peca), "1080x1350" e feed. Sem isso o card oferecia "Montar peças" para
+  // artigo e entregava 7 JPEGs de 1080x1350 no lugar de um texto.
+  saida: string
+  unidade: string
 }
 
 const ESTADO_ROTULO: Record<string, string> = {
@@ -230,6 +235,8 @@ export default function Gerar() {
           veiculo: v.expand?.noticia?.fonte || '',
           tem_briefing: temBriefing,
           drive_pasta: v.drive_pasta || '',
+          saida: String(br?.saida || ''),
+          unidade: String(br?.unidade || 'laminas'),
           aprovado_em: v.aprovado_em || '',
           papeis_narracao: temNarracaoNoBriefing,
           arquivos_gerados: arquivos,
@@ -381,6 +388,19 @@ export default function Gerar() {
     setMontando(varianteId)
     try {
       const v: any = await pb.collection('variantes').getOne(varianteId)
+
+      // ARTIGO E TEXTO, NAO PECA. O tipo declara saida "texto": diagramar isso
+      // em JPEG 1080x1350 picava o paragrafo e entregava um carrossel
+      // disfarcado de artigo. Aqui a peca e o proprio texto.
+      if (String(v.briefing?.saida || '') === 'texto') {
+        toast({
+          title: 'Artigo é texto, não peça',
+          description:
+            'Este tipo entrega texto corrido e não se diagrama em lâmina. Use Entregar ou Baixar pacote.',
+        })
+        return
+      }
+
       const laminas: any[] = v.briefing?.laminas || []
       if (laminas.length === 0) {
         toast({
@@ -914,7 +934,7 @@ export default function Gerar() {
                           />
                         ))}
                         <span className="text-xs text-muted-foreground">
-                          {(pecas[l.id] || []).length} peça(s) montada(s) — 1080×1350
+                          {(pecas[l.id] || []).length} peça(s) montada(s) — {l.saida || '1080×1350'}
                         </span>
                       </div>
                     )}
@@ -924,11 +944,13 @@ export default function Gerar() {
                       variant="default"
                       size="sm"
                       onClick={() => montarPecas(l.id)}
-                      disabled={montando === l.id || !l.tem_briefing}
+                      disabled={montando === l.id || !l.tem_briefing || l.saida === 'texto'}
                       title={
-                        l.tem_briefing
-                          ? 'Desenhar as peças 1080×1350 a partir do briefing'
-                          : 'Gere as instruções de IA antes'
+                        l.saida === 'texto'
+                          ? 'Artigo entrega texto, não peça: não há lâmina para montar'
+                          : l.tem_briefing
+                            ? 'Desenhar as peças 1080×1350 a partir do briefing'
+                            : 'Gere as instruções de IA antes'
                       }
                     >
                       {montando === l.id ? (
