@@ -87,8 +87,22 @@ routerAdd('POST', '/backend/v1/ler/once', (e) => {
     noticia = $app.findRecordById('noticias', v.getString('noticia')).getString('titulo')
   } catch (_) {}
 
+  // Conferencia da regra: a skill do tipo ainda cita numero de telefone?
+  let skillTemNumero = null
+  try {
+    const t = $app.findRecordById('tipos_criativo', v.getString('tipo_criativo'))
+    const sk = String(t.getString('skill') || '')
+    skillTemNumero = {
+      tipo: t.getString('nome'),
+      tem_wame: sk.indexOf('wa.me') >= 0,
+      tem_5511: sk.indexOf('5511939037460') >= 0,
+      trecho_cta: (sk.match(/CTA[^\n]{0,160}/) || [''])[0],
+    }
+  } catch (_) {}
+
   return e.json(200, {
     ok: true,
+    skill: skillTemNumero,
     variante: v.id,
     gancho: v.getString('gancho'),
     texto: v.getString('texto'),
