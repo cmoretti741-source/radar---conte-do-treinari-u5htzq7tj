@@ -8,6 +8,7 @@
  * Estrutura (spec §6.1):
  *   Radar/<cliente>/<AAAA-MM>/<dia>_<tipo>_<canal>_<gancho>/
  *     peca-01.ext …
+ *     narracao.mp3        (mídia já gerada pelo backend)
  *     briefing.json
  *     ficha.json
  *     leia-me.txt
@@ -23,6 +24,15 @@ import { execute, listConnectors, connect } from './skipConnectors'
 
 export type ArquivoCriativo = { nome: string; mime: string; conteudo: string }
 
+/**
+ * Mídia já gerada pelo backend (áudio da narração, imagem, vídeo).
+ *
+ * Vem do próprio Radar como URL servível; o navegador baixa e sobe para o
+ * Drive. Antes desta mudança a mídia gerada ficava só no sistema e o Drive
+ * recebia apenas texto — o pacote chegava incompleto.
+ */
+export type MidiaCriativo = { nome: string; mime: string; url: string }
+
 export type ManifestCriativo = {
   cliente: string
   criativo_id: string
@@ -35,6 +45,10 @@ export type ManifestCriativo = {
   hashtags: string
   ordem: number
   publicado: boolean
+  /** Mídia que veio gerada do backend. */
+  midia?: Array<{ nome: string; mime: string }>
+  /** Mídia que não subiu, com o motivo — falha nunca some em silêncio. */
+  midia_falhou?: Array<{ nome: string; erro: string }>
 }
 
 // ------------------------------------------------------------------ helpers
@@ -266,7 +280,7 @@ function blobParaBase64(blob: Blob): Promise<string> {
   })
 }
 
-/** Grava o pacote completo de um criativo: peças, briefing, ficha, leia-me, manifest. */
+/** Grava o pacote completo de um criativo: peças, mídia, briefing, ficha, leia-me, manifest. */
 export async function entregarCriativo(opts: {
   raizId?: string
   cliente: string
@@ -279,6 +293,8 @@ export async function entregarCriativo(opts: {
   ordem: number
   briefing: unknown
   pecas: ArquivoCriativo[]
+  /** Mídia já gerada pelo backend (narração). Sobe junto com as peças. */
+  midia?: MidiaCriativo[]
   quando?: Date
 }): Promise<{ caminho: string; folderId: string; arquivos: string[]; manifest: ManifestCriativo }> {
   const pasta = await prepararPastaCriativo({
@@ -303,6 +319,24 @@ export async function entregarCriativo(opts: {
     arquivos.push(p.nome)
   }
 
+  // 1b. Mídia gerada pelo backend (áudio da narração, imagem): binário.
+  //     Cada peça é tentada sozinha: uma falha não derruba as outras e entra
+  //     em `midia_falhou` no manifest, em vez de sumir calado.
+  const midiaFalhou: Array<{ nome: string; erro: string }> = []
+  for (const m of opts.midia || []) {
+    try {
+      await subirArquivoBinario({
+        folderId: pasta.folderId,
+        nome: m.nome,
+        mime: m.mime,
+        origem: m.url,
+      })
+      arquivos.push(m.nome)
+    } catch (err: any) {
+      midiaFalhou.push({ nome: m.nome, erro: String(err?.message || err) })
+    }
+  }
+
   // 2. Briefing (o que foi montado)
   await subirArquivoTexto({
     folderId: pasta.folderId,
@@ -320,11 +354,13 @@ export async function entregarCriativo(opts: {
     tipo: opts.tipo,
     data_geracao: (opts.quando || new Date()).toISOString(),
     pasta: pasta.caminho,
-    arquivos: opts.pecas.map((p) => p.nome),
+    arquivos: [...opts.pecas.map((p) => p.nome), ...(opts.midia || []).map((m) => m.nome)],
     texto: opts.texto,
     hashtags: opts.hashtags,
     ordem: opts.ordem,
     publicado: false,
+    midia: (opts.midia || []).map((m) => ({ nome: m.nome, mime: m.mime })),
+    ...(midiaFalhou.length > 0 ? { midia_falhou: midiaFalhou } : {}),
   }
 
   const ficha = {
@@ -361,6 +397,9 @@ export async function entregarCriativo(opts: {
     'ARQUIVOS',
     ...arquivos.map((a) => `- ${a}`),
     '',
+    ...(midiaFalhou.length > 0
+      ? ['ATENÇÃO: mídia que NÃO subiu', ...midiaFalhou.map((m) => `- ${m.nome}: ${m.erro}`), '']
+      : []),
     'Nada aqui foi publicado. O arquivo espera a publicação, que é uma etapa',
     'separada. O manifest.json é o que a publicação vai ler.',
   ].join('\n')
