@@ -1,13 +1,18 @@
-// Agendador: chama o motor em segunda, quarta e sexta as 09:00 de Sao Paulo.
+// Agendador: confere o CALENDÁRIO DO DIA antes de gastar IA.
 //
-// Fuso: cronAdd avalia em UTC. Sao Paulo e UTC-3, entao 09:00 local = 12:00 UTC.
-// Cron "0 12 * * 1,3,5" = segunda, quarta, sexta as 12:00 UTC.
+// Antes ele disparava toda segunda, quarta e sexta, sem olhar o calendário.
+// Em 30/11 o Carlos mostrou o print: só a linha de SEGUNDA (Carrossel · Prova)
+// está ativa — e o motor gerou 12 variantes em quatro canais no dia anterior.
 //
-// O motor gasta credito de IA, entao exige a chave do agendador.
-// A publicacao continua manual: o agendador gera rascunho, nunca publica.
+// Agora, antes de qualquer chamada de IA:
+//   1) calcula o dia da semana em São Paulo (o cron roda em UTC);
+//   2) procura linha ATIVA no calendário para esse dia;
+//   3) sem linha ativa -> não dispara, e registra o motivo no log.
 //
-// Cada callback tem a sua propria copia da chamada: o JSVM do PocketBase
-// executa callback em outro pool de VM e nao enxerga funcao de topo.
+// Assim o calendário passa a ser o liga/desliga de verdade.
+//
+// Cada callback tem a sua própria cópia: o JSVM executa callback em outro pool
+// e não enxerga função de topo.
 routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
   let chave = ''
   try {
@@ -29,6 +34,40 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
     return e.json(200, { ok: false, mensagem: 'Nenhum cliente proprio cadastrado.' })
   }
 
+  // --- dia da semana em São Paulo (UTC-3), não em UTC
+  const DIAS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado']
+  const agora = new Date()
+  const emSaoPaulo = new Date(agora.getTime() - 3 * 60 * 60 * 1000)
+  const diaSemana = DIAS[emSaoPaulo.getUTCDay()]
+
+  let ativas = []
+  try {
+    ativas = $app.findRecordsByFilter(
+      'calendario_publicacao',
+      "cliente = '" + clienteId + "' && dia_semana = '" + diaSemana + "' && ativo = true",
+      'horario',
+      0,
+      0,
+    )
+  } catch (_) {
+    ativas = []
+  }
+
+  if (ativas.length === 0) {
+    $app
+      .logger()
+      .info('radar: sem linha ativa no calendario para hoje, disparo cancelado', 'dia', diaSemana)
+    return e.json(200, {
+      ok: true,
+      disparou: false,
+      dia_semana: diaSemana,
+      mensagem: 'O calendário não tem linha ativa para ' + diaSemana + '. Nada foi gerado.',
+    })
+  }
+
+  const formatoDoDia = ativas[0].getString('formato')
+  const pilarDoDia = ativas[0].getString('pilar')
+
   let resultado = null
   try {
     const res = $http.send({
@@ -36,21 +75,41 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
       method: 'POST',
       timeout: 300,
       headers: { 'Content-Type': 'application/json', 'X-Radar-Key': chave },
-      body: JSON.stringify({ cliente: clienteId, chave: chave }),
+      body: JSON.stringify({
+        cliente: clienteId,
+        chave: chave,
+        // O motor usa estes dois campos para decidir o que gerar.
+        formato_do_dia: formatoDoDia,
+        pilar_do_dia: pilarDoDia,
+      }),
     })
     if (res.statusCode === 200) {
       resultado = JSON.parse(new TextDecoder().decode(new Uint8Array(res.body)))
     } else {
-      return e.json(200, { ok: false, mensagem: 'Motor respondeu ' + res.statusCode })
+      return e.json(200, {
+        ok: false,
+        dia_semana: diaSemana,
+        mensagem: 'Motor respondeu ' + res.statusCode,
+      })
     }
   } catch (err) {
-    return e.json(200, { ok: false, mensagem: String(err) })
+    return e.json(200, { ok: false, dia_semana: diaSemana, mensagem: String(err) })
   }
 
-  return e.json(200, { ok: true, quando: new Date().toISOString(), resultado: resultado })
+  return e.json(200, {
+    ok: true,
+    disparou: true,
+    dia_semana: diaSemana,
+    formato: formatoDoDia,
+    pilar: pilarDoDia,
+    quando: agora.toISOString(),
+    resultado: resultado,
+  })
 })
 
-// Segunda, quarta e sexta, 12:00 UTC = 09:00 em Sao Paulo.
+// Segunda, quarta e sexta, 12:00 UTC = 09:00 em São Paulo.
+// O dia da semana é reconferido DENTRO do callback contra o calendário: o cron
+// só acorda nesses dias, mas quem decide se gera é a configuração do Carlos.
 cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
   let chave = ''
   try {
@@ -69,15 +128,62 @@ cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
     return
   }
 
+  const DIAS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado']
+  const agora = new Date()
+  const emSaoPaulo = new Date(agora.getTime() - 3 * 60 * 60 * 1000)
+  const diaSemana = DIAS[emSaoPaulo.getUTCDay()]
+
+  let ativas = []
+  try {
+    ativas = $app.findRecordsByFilter(
+      'calendario_publicacao',
+      "cliente = '" + clienteId + "' && dia_semana = '" + diaSemana + "' && ativo = true",
+      'horario',
+      0,
+      0,
+    )
+  } catch (_) {
+    ativas = []
+  }
+
+  if (ativas.length === 0) {
+    $app.logger().info('radar: calendario sem linha ativa, disparo pulado', 'dia', diaSemana)
+    return
+  }
+
+  let formato = ''
+  let pilar = ''
+  try {
+    formato = ativas[0].getString('formato')
+    pilar = ativas[0].getString('pilar')
+  } catch (_) {}
+
   try {
     const res = $http.send({
       url: 'https://radar-conteudo-treinari-41232.shrd01.internal.goskip.dev/backend/v1/disparar',
       method: 'POST',
       timeout: 300,
       headers: { 'Content-Type': 'application/json', 'X-Radar-Key': chave },
-      body: JSON.stringify({ cliente: clienteId, chave: chave }),
+      body: JSON.stringify({
+        cliente: clienteId,
+        chave: chave,
+        formato_do_dia: formato,
+        pilar_do_dia: pilar,
+      }),
     })
-    $app.logger().info('radar: disparo agendado', 'status', res.statusCode, 'cliente', clienteId)
+    $app
+      .logger()
+      .info(
+        'radar: disparo agendado',
+        'status',
+        res.statusCode,
+        'dia',
+        diaSemana,
+        'formato',
+        formato,
+        'pilar',
+        pilar,
+      )
   } catch (err) {
     $app.logger().error('radar: falha no disparo agendado', 'erro', String(err))
   }
