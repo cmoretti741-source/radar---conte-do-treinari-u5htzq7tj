@@ -7,13 +7,13 @@
  * com fonte real, no navegador — sem dependência nova.
  *
  * Regras que vieram de erro real e não podem voltar:
- *  1. A linha do AUTOR manda. Se ela cabe na largura, entra inteira — só se
- *     não couber é quebrada por palavra. Re-quebrar deformava a frase.
+ *  1. A linha do AUTOR manda. Se cabe na largura, entra inteira — só é
+ *     quebrada por palavra quando não cabe.
  *  2. Entrelinha de 1.4. Com 1.24 as linhas colavam uma na outra.
  *  3. Linha vazia é ALTURA, não lixo: é o respiro entre pergunta e chamada.
- *  4. Tirar o contato não pode deixar lixo. Linha que sobra só com conector e
- *     pontuação — "ou (", "e -", ")" — some. Cuidado: testar "tem letra" não
- *     basta, porque "ou" tem letra; é preciso limpar as pontas antes.
+ *  4. Tirar o contato não pode deixar lixo ("ou (", ")"). A decisão é feita
+ *     POR PALAVRA limpa, não por regex de classe de caracteres — a tentativa
+ *     com regex apagou o texto inteiro e isso não pode se repetir.
  *
  * Regra de ouro: nenhum telefone, link, wa.me ou @ na imagem. O contato vive
  * na legenda, na bio ou no comentário.
@@ -35,7 +35,28 @@ const MARGEM = 88
 
 const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
 
-const CONECTORES = /^(ou|e|em|no|na|pelo|pela|via|veja|acesse|chame|fale)\b[\s:,-]*/i
+// Palavras que não sustentam uma linha sozinhas depois que o contato saiu.
+const CONECTORES = [
+  'ou',
+  'e',
+  'em',
+  'no',
+  'na',
+  'pelo',
+  'pela',
+  'via',
+  'veja',
+  'acesse',
+  'chame',
+  'fale',
+  'clique',
+  'link',
+]
+
+/** Tira pontuação das pontas de uma palavra. */
+function semPonta(w: string): string {
+  return w.replace(/^[()[\]{}\-–—:;,./"']+/, '').replace(/[()[\]{}\-–—:;,./"']+$/, '')
+}
 
 /** Remove contato que tenha escapado: número, link, wa.me, @. */
 export function limparTexto(t: string): string {
@@ -43,23 +64,28 @@ export function limparTexto(t: string): string {
   s = s.replace(/(https?:\/\/\S+|wa\.me\/\S+|www\.\S+)/gi, '')
   s = s.replace(/\+?\d[\d\s().-]{7,}\d/g, '')
   s = s.replace(/@\w+/g, '')
-  s = s.replace(/[ \t]*[:,;]\s*(?=[:\n]|$)/gm, '')
-  s = s.replace(/[ \t]{2,}/g, ' ')
-  s = s.replace(/[:;,]\s*$/gm, '')
 
   const linhas = s.split('\n').map((l) => l.trim())
+  const saida: string[] = []
 
-  // Depois de tirar o contato sobra linha só com conector e pontuação.
-  // Testar "tem letra" não resolve — "ou" tem letra. Limpa as pontas primeiro
-  // e só então decide.
-  const uteis = linhas.filter((l, i) => {
-    if (l === '') return i > 0 && i < linhas.length - 1
-    let limpa = l.replace(/^[\s([{-–—:;,./]+/, '').replace(/[\s)\]} -–—:;,./]+$/, '')
-    limpa = limpa.replace(CONECTORES, '')
-    limpa = limpa.replace(/^[\s([{-–—:;,./]+/, '').replace(/[\s)\]} -–—:;,./]+$/, '')
-    return /[A-Za-zÀ-ÿ0-9]/.test(limpa)
-  })
-  return uteis.join('\n')
+  for (let i = 0; i < linhas.length; i++) {
+    const l = linhas[i]
+    if (l === '') {
+      // Linha vazia do meio é respiro: fica.
+      if (i > 0 && i < linhas.length - 1) saida.push('')
+      continue
+    }
+    // Decide por palavra: sobra linha cujas palavras são todas conector ou
+    // pontuação? Então ela virou lixo no recorte do contato.
+    const tokens = l
+      .split(/\s+/)
+      .map(semPonta)
+      .filter((w) => w !== '')
+    const reais = tokens.filter((w) => CONECTORES.indexOf(w.toLowerCase()) < 0)
+    if (reais.length > 0) saida.push(l)
+  }
+
+  return saida.join('\n')
 }
 
 function medir(ctx: CanvasRenderingContext2D, texto: string, tam: number): number {
