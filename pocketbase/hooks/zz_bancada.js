@@ -423,10 +423,18 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
 
     // Rótulo de estrutura no começo da linha: "Capa:", "Slide 3:", "Slide 3 -",
     // "Lâmina 2:", "Bloco 1:", "Título:", "Fala:", "Tela:", "GANCHO (0-3s):"
-    s = s.replace(
-      /^\s*(capa|slide|l[aâ]mina|bloco|pe[cç]a|t[ií]tulo|subt[ií]tulo|fala|tela|texto|gancho|problema|virada|fechamento|contexto|leitura|mecanismo|contraponto|fecho|cta|narra[cç][aã]o)\s*(\(\s*[0-9]+\s*[-\u2013]\s*[0-9]+\s*s\s*\))?\s*[:\-\u2013]\s*/gim,
-      '',
-    )
+    //
+    // EM PASSES: "Slide 1 – Capa:" tem DOIS rótulos em sequência. Uma passada
+    // remove "Slide 1 –" e deixa "Capa:" na frente, que o mesmo regex do início
+    // de linha não pega de novo. Por isso repete até não mudar mais.
+    const rotulo =
+      /^\s*(capa|slide|l[aâ]mina|bloco|pe[cç]a|t[ií]tulo|subt[ií]tulo|fala|tela|texto|gancho|problema|virada|fechamento|contexto|leitura|mecanismo|contraponto|fecho|cta|narra[cç][aã]o)\s*(\(\s*[0-9]+\s*[-\u2013]\s*[0-9]+\s*s\s*\))?\s*[:\-\u2013]\s*/gim
+    const numLista = /^\s*\d+\s*[\u20e3\ufe0f]?\s*[.)\-\u2013]?\s*/gm
+    for (let passo = 0; passo < 4; passo++) {
+      const antes = s
+      s = s.replace(rotulo, '').replace(numLista, '')
+      if (s === antes) break
+    }
 
     // Numeração e emoji de lista no começo da linha: "1.", "1)", "1️⃣"
     s = s.replace(/^\s*\d+\s*[\u20e3\ufe0f]?\s*[.)\-\u2013]?\s*/gm, '')
