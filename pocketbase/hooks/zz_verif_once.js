@@ -22,7 +22,12 @@ routerAdd('POST', '/backend/v1/verif/once', (e) => {
 
   const listaTipos = []
   for (let i = 0; i < tipos.length; i++) {
-    const mapa = tipos[i].get('midia_por_papel') || {}
+    let mapa = {}
+    try {
+      mapa = JSON.parse(String(tipos[i].get('midia_por_papel'))) || {}
+    } catch (_) {
+      mapa = {}
+    }
     const comMidia = Object.keys(mapa).filter(function (k) {
       return String(mapa[k] || '') !== ''
     })

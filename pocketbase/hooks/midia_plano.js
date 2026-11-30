@@ -57,6 +57,19 @@ routerAdd('POST', '/backend/v1/midia/plano', (e) => {
     return semAcento(String(s || '')).replace(/[^a-z0-9]/g, '')
   }
 
+  // JSONField no JSVM volta como ARRAY DE BYTES, nao como objeto JS:
+  // rec.get('midia_por_papel') tem chaves 0,1,2... e nunca .capa.
+  // String(valor) devolve o JSON em texto; JSON.parse transforma em objeto.
+  function comoObjeto(valor) {
+    if (valor === null || valor === undefined || valor === '') return null
+    try {
+      const o = JSON.parse(String(valor))
+      return o && typeof o === 'object' ? o : null
+    } catch (_) {
+      return null
+    }
+  }
+
   // ---------------------------------------------------------------
   // Índices: ações por chave, provedores por id, matriz por par.
   // Carregados uma vez, não por variante.
@@ -155,17 +168,17 @@ routerAdd('POST', '/backend/v1/midia/plano', (e) => {
       continue
     }
 
-    // Briefing montado?
-    const briefing = variante.get('briefing')
-    const temBriefing = briefing && briefing.laminas && briefing.laminas.length > 0
+    // Briefing montado? JSONField volta como array de bytes.
+    const briefing = comoObjeto(variante.get('briefing'))
+    const temBriefing = !!(briefing && briefing.laminas && briefing.laminas.length > 0)
 
     // -------------------------------------------------------------
     // Quais papéis pedem mídia, e de qual ação.
     // Lê midia_por_papel do tipo. Papel vazio = tipográfico: NÃO é
     // pendência, e é isso que impede 4 imagens inúteis por carrossel.
     // -------------------------------------------------------------
-    const mapa = tipo.get('midia_por_papel') || {}
-    const excecao = tipo.get('motor_por_acao') || {}
+    const mapa = comoObjeto(tipo.get('midia_por_papel')) || {}
+    const excecao = comoObjeto(tipo.get('motor_por_acao')) || {}
 
     const papeis = String(tipo.getString('papeis') || '')
       .split(/[,\n]/)

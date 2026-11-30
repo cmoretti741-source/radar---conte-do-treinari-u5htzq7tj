@@ -61,6 +61,18 @@ routerAdd('POST', '/backend/v1/gerar/lote', (e) => {
     return semAcento(String(s || '')).replace(/[^a-z0-9]/g, '')
   }
 
+  // JSONField no JSVM volta como ARRAY DE BYTES (chaves 0,1,2...), nunca como
+  // objeto JS. String() devolve o JSON em texto; JSON.parse transforma.
+  function comoObjeto(valor) {
+    if (valor === null || valor === undefined || valor === '') return null
+    try {
+      const o = JSON.parse(String(valor))
+      return o && typeof o === 'object' ? o : null
+    } catch (_) {
+      return null
+    }
+  }
+
   // Índices carregados uma vez.
   const acoes = $app.findRecordsByFilter('acoes_midia', 'ativo = true', 'ordem', 0, 0)
   const acaoPorChave = {}
@@ -189,8 +201,8 @@ routerAdd('POST', '/backend/v1/gerar/lote', (e) => {
       continue
     }
 
-    // Briefing
-    const briefing = variante.get('briefing')
+    // Briefing (JSONField volta como array de bytes)
+    const briefing = comoObjeto(variante.get('briefing'))
     if (!briefing || !briefing.laminas || briefing.laminas.length === 0) {
       resposta.push({
         variante: varianteId,
@@ -204,8 +216,8 @@ routerAdd('POST', '/backend/v1/gerar/lote', (e) => {
     }
 
     // Plano de mídia congelado no item.
-    const mapa = tipo.get('midia_por_papel') || {}
-    const excecao = tipo.get('motor_por_acao') || {}
+    const mapa = comoObjeto(tipo.get('midia_por_papel')) || {}
+    const excecao = comoObjeto(tipo.get('motor_por_acao')) || {}
     const papeis = String(tipo.getString('papeis') || '')
       .split(/[,\n]/)
       .map(function (p) {
