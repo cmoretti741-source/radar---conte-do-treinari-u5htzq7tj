@@ -281,6 +281,54 @@ routerAdd('POST', '/backend/v1/teste/texto', (e) => {
   })
 })
 
+// Grava texto e gancho numa variante existente, SEM gerar nada.
+//
+// Existe porque o Carlos disse (30/11) que os textos da primeira rodada eram
+// melhores que os regenerados, e a saída certa não é gerar de novo: é formatar
+// o que ele já aprovou. Aqui o texto entra como ele mandou, sem passar por IA.
+routerAdd('POST', '/backend/v1/teste/gravar', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const id = String(corpo.id || '').trim()
+  if (id === '') return e.badRequestError('Informe o id.')
+  var rec = null
+  try {
+    rec = $app.findRecordById('variantes', id)
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: 'Nao encontrei a variante.' })
+  }
+
+  if (corpo.texto !== undefined) rec.set('texto', String(corpo.texto))
+  if (corpo.gancho !== undefined) rec.set('gancho', String(corpo.gancho))
+  if (corpo.hashtags !== undefined) rec.set('hashtags', String(corpo.hashtags))
+  if (corpo.status !== undefined) rec.set('status', String(corpo.status))
+
+  try {
+    $app.save(rec)
+  } catch (err2) {
+    return e.json(200, { ok: false, mensagem: String(err2).substring(0, 200) })
+  }
+  const tx = String(rec.getString('texto') || '')
+  return e.json(200, {
+    ok: true,
+    id: rec.id,
+    status: rec.getString('status'),
+    chars: tx.length,
+    palavras: tx.split(/\s+/).filter(function (p) {
+      return p.length > 0
+    }).length,
+    gancho: rec.getString('gancho'),
+  })
+})
+
 // Apaga UMA variante pelo id. Serve para tirar um card ruim da fila sem
 // limpar tudo e gerar de novo.
 routerAdd('POST', '/backend/v1/teste/apagar', (e) => {
