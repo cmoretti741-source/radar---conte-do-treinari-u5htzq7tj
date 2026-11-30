@@ -417,7 +417,9 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     assinatura: ehEu
       ? 'Se a peca pede o Carlos, e FOTO REAL, nunca gerada por IA.'
       : 'Voz "nos": assinatura Treinari.',
-    cta: 'CTA leva a wa.me/5511939037460 com texto pre-preenchido. Nunca "link na bio".',
+    // Nunca o numero do WhatsApp na propria imagem: a lamina leva a chamada
+    // em texto, e o contato vive fora da peca (legenda, bio, comentario).
+    cta: 'CTA e chamada em TEXTO na peca. Proibido numero de telefone, link ou @ na imagem.',
     filme: 'Tres segundos, camera em movimento sobre o objeto. Sem fala, sem texto.',
     frase: 'Ate 8 palavras. Precisa fazer sentido sozinha no feed.',
     narracao: 'Quinze segundos, no maximo 40 palavras, voz de quem opera.',
