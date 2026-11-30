@@ -178,6 +178,11 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
     return e.badRequestError('Não existe adaptador para o provedor "' + nomeProv + '".')
   }
 
+  // A API aceita speed de 0.7 a 1.2 e recusa o resto com 400.
+  // Fora da faixa: usa 1.0 em vez de derrubar a geração inteira.
+  let velocidade = ajustes.speed === undefined ? 1.0 : Number(ajustes.speed)
+  if (!(velocidade >= 0.7 && velocidade <= 1.2)) velocidade = 1.0
+
   let resp
   try {
     resp = $http.send({
@@ -198,6 +203,7 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
           style: ajustes.style === undefined ? 0.0 : ajustes.style,
           use_speaker_boost:
             ajustes.use_speaker_boost === undefined ? true : ajustes.use_speaker_boost,
+          speed: velocidade,
         },
       }),
       timeout: 60,
@@ -273,6 +279,7 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
       voice_id: voiceId,
       voice_nome: String(cfg.voice_nome || ''),
       modelo: modelId,
+      speed: velocidade,
       caracteres: texto.length,
       bytes: bytes.length,
       gerado_em: new Date().toISOString(),
@@ -287,6 +294,7 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
     variante: varianteId,
     provedor: nomeProv,
     voz: String(cfg.voice_nome || voiceId),
+    speed: velocidade,
     caracteres: texto.length,
     bytes: bytes.length,
     arquivo: nomeFinal,
