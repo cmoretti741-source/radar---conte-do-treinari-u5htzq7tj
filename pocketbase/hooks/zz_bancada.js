@@ -570,7 +570,8 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     // quebra é informação. No artigo a quebra é acidente do rascunho: a IA
     // devolve uma frase por linha e o texto sai picado, com um parágrafo de
     // 12 palavras. Aqui as frases voltam a formar parágrafo de verdade.
-    if (ehTexto) return agruparEmParagrafos(saida.join(' '))
+    // A variável ehTexto é do briefing_gerar; aqui o critério é o formato.
+    if (formatoVar === 'artigo') return agruparEmParagrafos(saida.join(' '))
 
     return saida.join('\n').trim()
   }
