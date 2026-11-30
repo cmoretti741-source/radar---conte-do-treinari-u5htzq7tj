@@ -40,6 +40,7 @@ routerAdd('POST', '/backend/v1/teste/tipos', (e) => {
       papeis_com_imagem: t.getString('papeis_com_imagem'),
       tem_skill: String(t.getString('skill') || '').length > 0,
       tem_montagem: String(t.getString('instrucao_montagem') || '').length > 0,
+      skill: String(t.getString('skill') || ''),
     })
   }
   return e.json(200, { ok: true, total: lista.length, tipos: lista })
