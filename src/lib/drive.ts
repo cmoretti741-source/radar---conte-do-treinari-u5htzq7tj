@@ -7,7 +7,7 @@
  *
  * Estrutura (spec §6.1):
  *   Radar/<cliente>/<AAAA-MM>/<dia>_<tipo>_<canal>_<gancho>/
- *     peca-01.ext …
+ *     peca-01.jpg …       (peças diagramadas no navegador)
  *     narracao.mp3        (mídia já gerada pelo backend)
  *     briefing.json
  *     ficha.json
@@ -25,13 +25,20 @@ import { execute, listConnectors, connect } from './skipConnectors'
 export type ArquivoCriativo = { nome: string; mime: string; conteudo: string }
 
 /**
- * Mídia já gerada pelo backend (áudio da narração, imagem, vídeo).
+ * Arquivo binário pronto para subir: blob do navegador (peça diagramada) ou
+ * URL servível (mídia gerada pelo backend).
  *
- * Vem do próprio Radar como URL servível; o navegador baixa e sobe para o
- * Drive. Antes desta mudança a mídia gerada ficava só no sistema e o Drive
- * recebia apenas texto — o pacote chegava incompleto.
+ * Antes desta mudança o Drive recebia apenas texto e a mídia ficava só no
+ * sistema — o pacote chegava incompleto.
  */
-export type MidiaCriativo = { nome: string; mime: string; url: string }
+export type MidiaCriativo = {
+  nome: string
+  mime: string
+  /** Blob já em memória (peça diagramada) … */
+  blob?: Blob
+  /** … ou endereço para baixar (mídia que o backend gerou). */
+  url?: string
+}
 
 export type ManifestCriativo = {
   cliente: string
@@ -45,7 +52,7 @@ export type ManifestCriativo = {
   hashtags: string
   ordem: number
   publicado: boolean
-  /** Mídia que veio gerada do backend. */
+  /** Mídia binária que subiu junto. */
   midia?: Array<{ nome: string; mime: string }>
   /** Mídia que não subiu, com o motivo — falha nunca some em silêncio. */
   midia_falhou?: Array<{ nome: string; erro: string }>
@@ -240,21 +247,26 @@ export async function subirArquivoTexto(opts: {
 }
 
 /**
- * Sobe um arquivo binário (imagem, vídeo, áudio) a partir de um data URL ou
- * de uma URL https.
+ * Sobe um arquivo binário (imagem, vídeo, áudio).
  *
- * O navegador busca os bytes e envia em base64 — o conector não aceita caminho
- * local nem URL direta para conteúdo binário.
+ * Aceita um Blob já em memória (a peça que o diagramador desenhou) ou uma URL
+ * para baixar (o áudio que o backend gerou). O conector não aceita caminho
+ * local nem URL direta para conteúdo binário: os bytes vão em base64.
  */
 export async function subirArquivoBinario(opts: {
   folderId: string
   nome: string
   mime: string
-  origem: string // data URL ou https://
+  blob?: Blob
+  origem?: string // data URL ou https://
 }): Promise<{ id: string; nome: string; tamanho: number }> {
-  const resp = await fetch(opts.origem)
-  if (!resp.ok) throw new Error(`Não consegui baixar a mídia (HTTP ${resp.status}).`)
-  const blob = await resp.blob()
+  let blob = opts.blob
+  if (!blob) {
+    if (!opts.origem) throw new Error('Sem conteúdo para enviar.')
+    const resp = await fetch(opts.origem)
+    if (!resp.ok) throw new Error(`Não consegui baixar a mídia (HTTP ${resp.status}).`)
+    blob = await resp.blob()
+  }
 
   const base64 = await blobParaBase64(blob)
   const res = await execute('GOOGLEDRIVE_CREATE_FILE', {
@@ -293,7 +305,7 @@ export async function entregarCriativo(opts: {
   ordem: number
   briefing: unknown
   pecas: ArquivoCriativo[]
-  /** Mídia já gerada pelo backend (narração). Sobe junto com as peças. */
+  /** Binários: peças diagramadas no navegador e mídia gerada pelo backend. */
   midia?: MidiaCriativo[]
   quando?: Date
 }): Promise<{ caminho: string; folderId: string; arquivos: string[]; manifest: ManifestCriativo }> {
@@ -308,7 +320,7 @@ export async function entregarCriativo(opts: {
 
   const arquivos: string[] = []
 
-  // 1. Peças finais
+  // 1. Peças em texto (o conteúdo de cada lâmina, para conferência)
   for (const p of opts.pecas) {
     await subirArquivoTexto({
       folderId: pasta.folderId,
@@ -319,9 +331,9 @@ export async function entregarCriativo(opts: {
     arquivos.push(p.nome)
   }
 
-  // 1b. Mídia gerada pelo backend (áudio da narração, imagem): binário.
-  //     Cada peça é tentada sozinha: uma falha não derruba as outras e entra
-  //     em `midia_falhou` no manifest, em vez de sumir calado.
+  // 1b. Binários: peça diagramada (blob) e mídia do backend (url).
+  //     Cada arquivo é tentado sozinho: uma falha não derruba as outras e
+  //     entra em `midia_falhou` no manifest, em vez de sumir calado.
   const midiaFalhou: Array<{ nome: string; erro: string }> = []
   for (const m of opts.midia || []) {
     try {
@@ -329,6 +341,7 @@ export async function entregarCriativo(opts: {
         folderId: pasta.folderId,
         nome: m.nome,
         mime: m.mime,
+        blob: m.blob,
         origem: m.url,
       })
       arquivos.push(m.nome)

@@ -35,6 +35,7 @@ import {
   RefreshCw,
   Upload,
   Volume2,
+  LayoutTemplate,
   XCircle,
 } from 'lucide-react'
 import {
@@ -46,6 +47,7 @@ import {
   mimeDeExt,
   type ArquivoCriativo,
 } from '@/lib/drive'
+import { montarLamina, papelDaLamina, dataUrlParaBlob, type PapelDiagrama } from '@/lib/diagramador'
 
 type Item = {
   variante: string
@@ -124,6 +126,12 @@ export default function Gerar() {
   const [resultado, setResultado] = useState<any | null>(null)
   const [entregando, setEntregando] = useState<string>('')
   const [narrando, setNarrando] = useState<string>('')
+  const [montando, setMontando] = useState<string>('')
+  // Peças montadas nesta sessão, por variante: o blob é o que sobe no Drive e
+  // o preview é só o que aparece na tela.
+  const [pecas, setPecasMap] = useState<
+    Record<string, Array<{ blob: Blob; preview: string; nome: string }>>
+  >({})
 
   // filtros
   const [fCanal, setFCanal] = useState('todos')
@@ -318,6 +326,80 @@ export default function Gerar() {
     }
   }
 
+  /**
+   * Monta as PEÇAS a partir do briefing — a diagramação.
+   *
+   * Aqui está a diferença entre ter imagem e ter criativo: o texto do briefing
+   * vira JPEG 1080×1350 com fonte real, na mesma sessão, sem provedor novo.
+   * A imagem da cena só é usada se já existir em `arquivos_gerados`.
+   */
+  async function montarPecas(varianteId: string) {
+    setMontando(varianteId)
+    try {
+      const v: any = await pb.collection('variantes').getOne(varianteId)
+      const laminas: any[] = v.briefing?.laminas || []
+      if (laminas.length === 0) {
+        toast({
+          title: 'Sem instruções',
+          description: 'Gere as instruções de IA no card de aprovação antes de montar.',
+        })
+        return
+      }
+
+      // Cena já gerada (se houver) entra na capa.
+      const arquivos: string[] = Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []
+      const imagemNome = arquivos.find((n) => /\.(png|jpe?g|webp)$/i.test(n))
+      const imagemUrl = imagemNome
+        ? pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, imagemNome)
+        : null
+
+      const assinatura = 'Carlos Moretti'
+      const geradas: Array<{ nome: string; blob: Blob }> = []
+
+      for (let i = 0; i < laminas.length; i++) {
+        const l = laminas[i]
+        const papel: PapelDiagrama = papelDaLamina(
+          l.papel || l.nome || '',
+          i,
+          laminas.length,
+          !!imagemUrl,
+        )
+        const { dataUrl } = await montarLamina({
+          texto: String(l.texto || ''),
+          papel,
+          imagemUrl: papel === 'capa' ? imagemUrl : null,
+          assinatura,
+        })
+        geradas.push({
+          nome: `peca-${String(i + 1).padStart(2, '0')}.jpg`,
+          blob: dataUrlParaBlob(dataUrl),
+        })
+      }
+
+      // Mostra na tela e deixa pronto para o Entregar.
+      setPecasMap((m) => ({
+        ...m,
+        [varianteId]: geradas.map((g) => ({
+          blob: g.blob,
+          preview: URL.createObjectURL(g.blob),
+          nome: g.nome,
+        })),
+      }))
+
+      toast({
+        title: 'Peças montadas',
+        description: `${geradas.length} lâmina(s) 1080×1350 prontas. Use Entregar para gravar no Drive.`,
+      })
+    } catch (err: any) {
+      toast({
+        title: 'Não montou',
+        description: err?.message || 'Falha ao desenhar as peças.',
+      })
+    } finally {
+      setMontando('')
+    }
+  }
+
   /** Uma variante tem papel de narração no briefing? */
   function temNarracao(l: VarianteLinha): boolean {
     return l.papeis_narracao === true
@@ -327,8 +409,8 @@ export default function Gerar() {
    * Entrega o criativo no Drive.
    *
    * Grava o que já existe de forma definitiva: o texto de cada peça, o
-   * briefing, a ficha e o manifest. A mídia já gerada (o áudio da narração)
-   * entra junto, baixada do próprio backend — antes ela ficava só no sistema e
+   * briefing, a ficha e o manifest. As peças diagramadas nesta sessão e a
+   * mídia que o backend gerou (áudio da narração) entram como binário — antes
    * o Drive recebia apenas texto.
    */
   async function entregar(varianteId: string) {
@@ -353,7 +435,7 @@ export default function Gerar() {
       const quando = new Date()
 
       // Monta as peças de texto a partir do briefing.
-      const pecas: ArquivoCriativo[] = laminas.map((l: any, i: number) => {
+      const pecasTexto: ArquivoCriativo[] = laminas.map((l: any, i: number) => {
         const n = i + 1
         const ext = 'txt'
         const nome = nomeArquivoPeca({
@@ -393,16 +475,22 @@ export default function Gerar() {
         criativoId: v.id,
         ordem: 1,
         briefing,
-        pecas,
-        // Mídia que o backend já gerou: baixada do próprio Radar e subida junto.
-        // collectionId vem do REGISTRO (pbc_...), não do nome da coleção.
-        midia: (Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []).map(
-          (nome: string) => ({
+        pecas: pecasTexto,
+        // Binários que sobem junto: 1) as peças diagramadas nesta sessão
+        // (blob já em memória) e 2) a mídia que o backend gerou (baixada
+        // pela URL). collectionId vem do REGISTRO (pbc_...).
+        midia: [
+          ...(pecas[v.id] || []).map((p) => ({
+            nome: p.nome,
+            mime: 'image/jpeg',
+            blob: p.blob,
+          })),
+          ...(Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []).map((nome: string) => ({
             nome,
             mime: mimeDeExt(String(nome).split('.').pop() || ''),
             url: pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, nome),
-          }),
-        ),
+          })),
+        ],
       })
 
       // Registra no sistema: sem isso a tela sabe, o sistema não.
@@ -560,7 +648,7 @@ export default function Gerar() {
               return (
                 <div
                   key={l.id}
-                  className="flex items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/40"
+                  className="flex flex-wrap items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/40"
                 >
                   <Checkbox
                     className="mt-1"
@@ -613,8 +701,58 @@ export default function Gerar() {
                         ))}
                       </div>
                     )}
+
+                    {(pecas[l.id] || []).length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
+                        {(pecas[l.id] || []).map((p, i) => (
+                          <img
+                            key={i}
+                            src={p.preview}
+                            alt={`Peça ${i + 1}`}
+                            className="h-28 w-auto rounded border"
+                          />
+                        ))}
+                        <span className="text-xs text-muted-foreground">
+                          {(pecas[l.id] || []).length} peça(s) montada(s) — 1080×1350
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => montarPecas(l.id)}
+                      disabled={montando === l.id || !l.tem_briefing}
+                      title={
+                        l.tem_briefing
+                          ? 'Desenhar as peças 1080×1350 a partir do briefing'
+                          : 'Gere as instruções de IA antes'
+                      }
+                    >
+                      {montando === l.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <LayoutTemplate className="h-4 w-4" />
+                      )}
+                      Montar peças
+                    </Button>
+                    {temNarracao(l) && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => narrar(l.id)}
+                        disabled={narrando === l.id}
+                        title="Gerar a narração com a voz configurada"
+                      >
+                        {narrando === l.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Volume2 className="h-4 w-4" />
+                        )}
+                        Narração
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -633,22 +771,6 @@ export default function Gerar() {
                       )}
                       Entregar
                     </Button>
-                    {temNarracao(l) && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => narrar(l.id)}
-                        disabled={narrando === l.id}
-                        title="Gerar a narração com a voz configurada"
-                      >
-                        {narrando === l.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Volume2 className="h-4 w-4" />
-                        )}
-                        Narração
-                      </Button>
-                    )}
                     <Button
                       variant="ghost"
                       size="sm"
