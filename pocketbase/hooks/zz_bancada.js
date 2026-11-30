@@ -463,7 +463,19 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       }
       const j = JSON.parse(m[0])
       const g = limparTexto(j.gancho || '').split('\n')[0] || ''
-      const t = limparTexto(j.texto || '')
+      let t = limparTexto(j.texto || '')
+      // ESTÁTICO É UMA FRASE SÓ: a peça inteira é a frase. Quando a IA devolve
+      // o texto vazio ou só uma palavra, o gancho É o texto — não faz sentido
+      // recusar um card cujo conteúdo é, por definição, uma linha.
+      if (
+        formatoVar === 'estatico' &&
+        t.split(/\s+/).filter(function (p) {
+          return p.length > 0
+        }).length < 4 &&
+        g !== ''
+      ) {
+        t = g
+      }
       const palavras = t.split(/\s+/).filter(function (p) {
         return p.length > 0
       }).length
