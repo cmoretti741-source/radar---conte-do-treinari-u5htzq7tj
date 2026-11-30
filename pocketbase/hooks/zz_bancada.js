@@ -382,39 +382,110 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     '\n\nEscreva o texto DESTE tipo de criativo, respeitando a Skill acima. ' +
     'Nenhum numero que nao esteja na noticia. Nunca copie frase da materia.'
 
+  // ---------------------------------------------------------------------
+  // LIMPEZA DO TEXTO
+  //
+  // A IA escreve com marcação de markdown e rótulo de estrutura ("**titulo**",
+  // "Capa:", "Slide 2:", "1️⃣ GANCHO"). Isso faz sentido no rascunho dela e
+  // NÃO faz sentido no card: o Carlos lê o post, não o roteiro. Aqui a marcação
+  // sai e fica só o texto que vai ser publicado.
+  // ---------------------------------------------------------------------
+  function limparTexto(t) {
+    let s = String(t || '')
+
+    // Cabeçalho de markdown e negrito
+    s = s.replace(/^\s{0,3}#{1,6}\s*/gm, '')
+    s = s.replace(/\*\*/g, '')
+    s = s.replace(/(^|\s)\*(\S)/g, '$1$2').replace(/(\S)\*(\s|$)/g, '$1$2')
+
+    // Rótulo de estrutura no começo da linha: "Capa:", "Slide 3:", "Slide 3 -",
+    // "Lâmina 2:", "Bloco 1:", "Título:", "Fala:", "Tela:", "GANCHO (0-3s):"
+    s = s.replace(
+      /^\s*(capa|slide|l[aâ]mina|bloco|pe[cç]a|t[ií]tulo|subt[ií]tulo|fala|tela|texto|gancho|problema|virada|fechamento|contexto|leitura|mecanismo|contraponto|fecho|cta|narra[cç][aã]o)\s*(\(\s*[0-9]+\s*[-\u2013]\s*[0-9]+\s*s\s*\))?\s*[:\-\u2013]\s*/gim,
+      '',
+    )
+
+    // Numeração e emoji de lista no começo da linha: "1.", "1)", "1️⃣"
+    s = s.replace(/^\s*\d+\s*[\u20e3\ufe0f]?\s*[.)\-\u2013]?\s*/gm, '')
+    s = s.replace(/[\u20e3]/g, '')
+
+    // Linhas que sobraram vazias ou só com símbolo
+    const linhas = s.split('\n')
+    const saida = []
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i].replace(/\s+/g, ' ').trim()
+      if (l === '' || l === ':' || l === '-') continue
+      saida.push(l)
+    }
+    return saida.join('\n').trim()
+  }
+
+  // Tamanho mínimo de texto útil por tipo. Estático é uma frase (a Skill pede
+  // até 8 palavras), então 4 é o piso; o resto precisa de corpo de verdade.
+  // Um "texto" de 1 palavra é a IA falhando, não um criativo.
+  var minimoPalavras = 25
+  if (formatoVar === 'outdoor') minimoPalavras = 20
+  else if (formatoVar === 'estatico') minimoPalavras = 4
+
   var gancho = ''
   var texto = ''
   var hashtags = '#custos #industria'
   var erroIA = ''
-  try {
-    const ai = $ai.chat({
-      messages: [
-        { role: 'system', content: sistema },
-        { role: 'user', content: pedido },
-      ],
-      model: 'fast',
-    })
-    // A resposta é formato OpenAI: o texto vive em choices[0].message.content.
-    // Ler "ai.content" devolve undefined e o card nasce vazio — descoberto na
-    // sonda de 30/11, que mostrou as chaves reais da resposta.
-    let bruto = ''
-    if (ai && ai.choices && ai.choices[0] && ai.choices[0].message) {
-      bruto = String(ai.choices[0].message.content || '')
-    } else if (ai && ai.content) {
-      bruto = String(ai.content)
-    }
-    const m = bruto.match(/\{[\s\S]*\}/)
-    if (m) {
+  var tentativa = 0
+  var tentativas = 0
+
+  // Até 3 tentativas: a IA às vezes devolve JSON quebrado ou texto curto
+  // demais. Repetir custa uma chamada e evita um card inútil na fila.
+  while (tentativa < 3) {
+    tentativa++
+    tentativas = tentativa
+    try {
+      const ai = $ai.chat({
+        messages: [
+          { role: 'system', content: sistema },
+          { role: 'user', content: pedido },
+        ],
+        model: 'fast',
+      })
+      // A resposta é formato OpenAI: o texto vive em choices[0].message.content.
+      // Ler "ai.content" devolve undefined e o card nasce vazio — descoberto na
+      // sonda de 30/11, que mostrou as chaves reais da resposta.
+      let bruto = ''
+      if (ai && ai.choices && ai.choices[0] && ai.choices[0].message) {
+        bruto = String(ai.choices[0].message.content || '')
+      } else if (ai && ai.content) {
+        bruto = String(ai.content)
+      }
+      const m = bruto.match(/\{[\s\S]*\}/)
+      if (!m) {
+        erroIA = 'sem JSON na resposta (tentativa ' + tentativa + ')'
+        continue
+      }
       const j = JSON.parse(m[0])
-      gancho = String(j.gancho || '').substring(0, 400)
-      texto = String(j.texto || '')
+      const g = limparTexto(j.gancho || '').split('\n')[0] || ''
+      const t = limparTexto(j.texto || '')
+      const palavras = t.split(/\s+/).filter(function (p) {
+        return p.length > 0
+      }).length
+      if (g === '' || palavras < minimoPalavras) {
+        erroIA =
+          'texto fraco: ' +
+          palavras +
+          ' palavra(s), minimo ' +
+          minimoPalavras +
+          ' (tentativa ' +
+          tentativa +
+          ')'
+        continue
+      }
+      gancho = g.substring(0, 400)
+      texto = t
       if (j.hashtags) hashtags = String(j.hashtags)
+      erroIA = ''
+      break
+    } catch (errAi) {
+      erroIA = 'EXCECAO: ' + String(errAi).substring(0, 200)
     }
-    if (gancho === '' || texto === '') {
-      erroIA = 'A IA devolveu JSON sem gancho ou sem texto. BRUTO: ' + bruto.substring(0, 400)
-    }
-  } catch (errAi) {
-    erroIA = 'EXCECAO: ' + String(errAi).substring(0, 300)
   }
 
   // Sem texto a IA falhou: devolve o motivo em vez de tentar gravar um card
@@ -454,6 +525,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     })
   }
 
+  // Conferência na própria resposta: o texto que ficou gravado, para o agente
+  // ver se a limpeza funcionou antes de dizer ao Carlos que está pronto.
+  var textoFinal = String(v.getString('texto') || '')
+
   return e.json(200, {
     ok: true,
     id: v.id,
@@ -469,6 +544,8 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     }).length,
     gancho: gancho,
     erro_ia: erroIA,
+    tentativas: tentativas,
     noticia: noticia.getString('titulo'),
+    texto_final: textoFinal.substring(0, 400),
   })
 })
