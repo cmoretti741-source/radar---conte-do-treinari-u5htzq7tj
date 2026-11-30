@@ -6,11 +6,14 @@
  * em português (erra acento e deforma letra). Aqui o texto entra por código,
  * com fonte real, no navegador — sem dependência nova.
  *
- * Regras que vieram de erro real (30/11) e não podem voltar:
- *  1. A fonte se escolhe pela LINHA MAIS LARGA, nunca pela caixa toda —
- *     senão a frase re-quebra deformada ("Quer saber / quanto / a sua").
+ * Regras que vieram de erro real e não podem voltar:
+ *  1. A linha do AUTOR manda. Se ela cabe na largura, entra inteira — só se
+ *     não couber é quebrada por palavra. Re-quebrar deformava a frase
+ *     ("Quer saber / quanto / a sua operação").
  *  2. Entrelinha de 1.4. Com 1.24 as linhas colavam uma na outra.
  *  3. Linha vazia é ALTURA, não lixo: é o respiro entre pergunta e chamada.
+ *  4. Tirar o contato não pode deixar lixo: linha que sobra só com pontuação —
+ *     "ou (", ")", "-" — some junto.
  *
  * Regra de ouro: nenhum telefone, link, wa.me ou @ na imagem. O contato vive
  * na legenda, na bio ou no comentário.
@@ -42,45 +45,56 @@ export function limparTexto(t: string): string {
   s = s.replace(/[ \t]{2,}/g, ' ')
   s = s.replace(/\b(ou|e|em|no|pelo|via)\s*$/gim, '')
   s = s.replace(/[:;,]\s*$/gm, '')
-  // Preserva a linha vazia do meio: ela é o respiro entre blocos.
+
   const linhas = s.split('\n').map((l) => l.trim())
-  const temConteudo = linhas.some((l) => /\w/.test(l))
-  if (!temConteudo) return ''
-  return linhas
-    .filter((l, i) => /\w/.test(l) || (l === '' && i > 0 && i < linhas.length - 1))
-    .join('\n')
+
+  // Depois de tirar o contato, sobra linha só com pontuação: "(", ")", "-",
+  // "ou (". Isso não é texto, é lixo do recorte — some. A linha vazia do meio
+  // fica, porque é o respiro entre blocos.
+  const uteis = linhas.filter((l, i) => {
+    if (l === '') return i > 0 && i < linhas.length - 1
+    return /[A-Za-zÀ-ÿ0-9]/.test(l)
+  })
+  return uteis.join('\n')
 }
 
-function medir(ctx: CanvasRenderingContext2D, texto: string, tam: number, negrito = true): number {
-  ctx.font = `${negrito ? '700' : '400'} ${tam}px ${FAMILIA}`
+function medir(ctx: CanvasRenderingContext2D, texto: string, tam: number): number {
+  ctx.font = `700 ${tam}px ${FAMILIA}`
   return ctx.measureText(texto).width
 }
 
 /**
- * Quebra o texto em linhas que cabem na largura, respeitando as quebras que
- * o autor escreveu e tratando a linha vazia como respiro.
+ * Prepara as linhas para desenho.
+ *
+ * A linha do autor entra inteira quando cabe. Só quando não cabe é quebrada
+ * por palavra — e a fonte desce até tudo caber.
  */
 function prepararLinhas(
   ctx: CanvasRenderingContext2D,
   texto: string,
   largura: number,
   tamIni: number,
-  tamMin = 38,
+  tamMin = 30,
 ): { linhas: string[]; tam: number } {
   const brutas = texto.split('\n')
-  const comTexto = brutas.filter((l) => l.trim() !== '')
-
-  // A fonte é escolhida pela linha mais larga depois de quebrar por palavra.
   let tam = tamIni
   let resultado: string[] = []
+
   while (tam >= tamMin) {
-    const quebradas: string[] = []
+    const montadas: string[] = []
     let cabe = true
+
     for (const bruta of brutas) {
       if (bruta.trim() === '') {
-        quebradas.push('')
+        montadas.push('')
         continue
       }
+      // Cabe inteira? Entra inteira. É a linha que o autor escreveu.
+      if (medir(ctx, bruta, tam) <= largura) {
+        montadas.push(bruta)
+        continue
+      }
+      // Não cabe: quebra por palavra.
       const palavras = bruta.split(/\s+/)
       let atual = ''
       for (const p of palavras) {
@@ -88,7 +102,7 @@ function prepararLinhas(
         if (medir(ctx, tentativa, tam) <= largura) {
           atual = tentativa
         } else {
-          if (atual) quebradas.push(atual)
+          if (atual) montadas.push(atual)
           if (medir(ctx, p, tam) > largura) {
             cabe = false
             break
@@ -97,18 +111,18 @@ function prepararLinhas(
         }
       }
       if (!cabe) break
-      if (atual) quebradas.push(atual)
+      if (atual) montadas.push(atual)
     }
+
     if (cabe) {
-      resultado = quebradas
+      resultado = montadas
       break
     }
     tam -= 3
   }
 
-  // Nada quebrou (texto curto demais): usa as linhas como vieram.
   if (resultado.length === 0) {
-    resultado = comTexto
+    resultado = brutas.filter((l) => l.trim() !== '')
     tam = tamMin
   }
   return { linhas: resultado, tam }
@@ -120,28 +134,25 @@ function desenharBloco(
   linhas: string[],
   tam: number,
   topo: number,
-  larguraTotal: number,
   cor: [number, number, number],
-  centralizado = false,
-) {
+): number {
   const alt = Math.round(tam * 1.4)
   const vao = Math.round(tam * 1.1)
-  const total = linhas.reduce((s, l) => s + (l === '' ? vao : alt), 0)
   let y = topo
   ctx.fillStyle = rgb(cor)
   ctx.textBaseline = 'top'
   ctx.font = `700 ${tam}px ${FAMILIA}`
   for (const l of linhas) {
-    if (l !== '') {
-      if (centralizado) {
-        ctx.fillText(l, (LARGURA - ctx.measureText(l).width) / 2, y)
-      } else {
-        ctx.fillText(l, MARGEM, y)
-      }
-    }
+    if (l !== '') ctx.fillText(l, MARGEM, y)
     y += l === '' ? vao : alt
   }
-  return total
+  return y - topo
+}
+
+function alturaDoBloco(linhas: string[], tam: number): number {
+  const alt = Math.round(tam * 1.4)
+  const vao = Math.round(tam * 1.1)
+  return linhas.reduce((s, l) => s + (l === '' ? vao : alt), 0)
 }
 
 function novoCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -164,16 +175,11 @@ function carregarImagem(url: string): Promise<HTMLImageElement> {
 }
 
 /** Cobre a área inteira sem distorcer (crop central). */
-function desenharCobrindo(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  alvoW = LARGURA,
-  alvoH = ALTURA,
-) {
-  const escala = Math.max(alvoW / img.width, alvoH / img.height)
+function desenharCobrindo(ctx: CanvasRenderingContext2D, img: HTMLImageElement) {
+  const escala = Math.max(LARGURA / img.width, ALTURA / img.height)
   const w = img.width * escala
   const h = img.height * escala
-  ctx.drawImage(img, (alvoW - w) / 2, (alvoH - h) / 2, w, h)
+  ctx.drawImage(img, (LARGURA - w) / 2, (ALTURA - h) / 2, w, h)
 }
 
 export type PapelDiagrama = 'capa' | 'tipografica' | 'cta'
@@ -193,7 +199,7 @@ export async function montarLamina(opts: {
 }): Promise<{ dataUrl: string; papel: PapelDiagrama }> {
   const texto = limparTexto(opts.texto)
   if (!texto) throw new Error('A lâmina não tem texto para desenhar.')
-  const papel: PapelDiagrama = opts.papel || (opts.imagemUrl ? 'capa' : 'tipografica')
+  const papel: PapelDiagrama = opts.papel || 'tipografica'
   const { canvas, ctx } = novoCanvas()
   const larguraTexto = LARGURA - MARGEM * 2
 
@@ -205,10 +211,8 @@ export async function montarLamina(opts: {
     ctx.fillRect(MARGEM, 72, 72, 7)
 
     const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 96)
-    const alt = Math.round(tam * 1.4)
-    const vao = Math.round(tam * 1.1)
-    const total = linhas.reduce((s, l) => s + (l === '' ? vao : alt), 0)
-    desenharBloco(ctx, linhas, tam, Math.round((ALTURA - total) / 2) - 10, larguraTexto, ESCURO)
+    const total = alturaDoBloco(linhas, tam)
+    desenharBloco(ctx, linhas, tam, Math.round((ALTURA - total) / 2) - 10, ESCURO)
 
     if (opts.assinatura) {
       ctx.font = `400 26px ${FAMILIA}`
@@ -240,7 +244,7 @@ export async function montarLamina(opts: {
     ctx.fillStyle = rgb(LARANJA)
     ctx.fillRect(MARGEM, topo + 34, 62, 6)
 
-    desenharBloco(ctx, linhas, tam, topo + 48, larguraTexto, BRANCO)
+    desenharBloco(ctx, linhas, tam, topo + 48, BRANCO)
 
     if (opts.assinatura) {
       ctx.font = `400 26px ${FAMILIA}`
@@ -257,10 +261,8 @@ export async function montarLamina(opts: {
   ctx.fillRect(MARGEM, 72, 72, 8)
 
   const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 104)
-  const alt = Math.round(tam * 1.4)
-  const vao = Math.round(tam * 1.1)
-  const total = linhas.reduce((s, l) => s + (l === '' ? vao : alt), 0)
-  desenharBloco(ctx, linhas, tam, Math.round((ALTURA - total) / 2), larguraTexto, BRANCO)
+  const total = alturaDoBloco(linhas, tam)
+  desenharBloco(ctx, linhas, tam, Math.round((ALTURA - total) / 2), BRANCO)
 
   if (opts.assinatura) {
     ctx.font = `400 26px ${FAMILIA}`
@@ -273,8 +275,8 @@ export async function montarLamina(opts: {
 /**
  * Escolhe o papel da lâmina pelo que o briefing diz.
  *
- * A última lâmina é chamada para ação: fundo laranja. A primeira, se tem cena,
- * é a capa. O resto é tipográfico — uma ideia por lâmina.
+ * A última lâmina é chamada para ação (fundo laranja). A primeira, se tem
+ * cena, é a capa. O resto é tipográfico — uma ideia por lâmina.
  */
 export function papelDaLamina(
   papel: string,
@@ -283,9 +285,7 @@ export function papelDaLamina(
   temImagem: boolean,
 ): PapelDiagrama {
   const p = String(papel || '').toLowerCase()
-  if (p.includes('cta') || p.includes('cta') || p.includes('fecho') || p.includes('chamada')) {
-    return 'cta'
-  }
+  if (p.includes('cta') || p.includes('fecho') || p.includes('chamada')) return 'cta'
   if (indice === total - 1 && total > 1) return 'cta'
   if (indice === 0 && temImagem) return 'capa'
   return 'tipografica'
