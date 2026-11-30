@@ -200,6 +200,55 @@ routerAdd('POST', '/backend/v1/teste/fila', (e) => {
   return e.json(200, { ok: true, total: lista.length, fila: lista })
 })
 
+// Troca a Skill de um tipo. Usado quando a skill escrita permite alucinação e
+// precisa ser corrigida — o Carlos pediu em 30/11 depois de pegar o artigo
+// inventando "errei ao ajustar a capacidade" e negando fato que a fonte dava.
+routerAdd('POST', '/backend/v1/teste/skill', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const nome = String(corpo.tipo || '').trim()
+  const nova = String(corpo.skill || '')
+  if (nome === '' || nova === '') return e.badRequestError('Informe tipo e skill.')
+  if (nova.length > 5000) {
+    return e.json(200, {
+      ok: false,
+      mensagem: 'A skill tem ' + nova.length + ' caracteres; o campo aceita no maximo 5000.',
+    })
+  }
+
+  var tipo = null
+  const tipos = $app.findRecordsByFilter('tipos_criativo', '', 'nome', 0, 0)
+  for (let i = 0; i < tipos.length; i++) {
+    if (tipos[i].getString('nome') === nome) {
+      tipo = tipos[i]
+      break
+    }
+  }
+  if (!tipo) return e.json(200, { ok: false, mensagem: 'Tipo nao encontrado: ' + nome })
+
+  const antes = String(tipo.getString('skill') || '').length
+  tipo.set('skill', nova)
+  try {
+    $app.save(tipo)
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 200) })
+  }
+  return e.json(200, {
+    ok: true,
+    tipo: nome,
+    chars_antes: antes,
+    chars_agora: nova.length,
+  })
+})
+
 // Apaga UMA variante pelo id. Serve para tirar um card ruim da fila sem
 // limpar tudo e gerar de novo.
 routerAdd('POST', '/backend/v1/teste/apagar', (e) => {
