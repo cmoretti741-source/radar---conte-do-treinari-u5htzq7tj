@@ -4,72 +4,28 @@
 // Para isso a fila precisa nascer limpa e com um card por tipo, apenas na
 // conta ce.moretti — 12 cards (tipo x 2 contas) o obrigariam a pular metade.
 //
-// Protegida por chave própria (TESTE_KEY), não por login: quem chama é o
-// agente pelo shell, e o navegador do Carlos não precisa saber disso.
+// ATENÇÃO (erro real em 30/11): este arquivo nasceu com funções declaradas no
+// TOPO e as rotas não registraram — 404 em todas. O JSVM do Skip executa o
+// callback em outro pool e não enxerga função de topo. Por isso tudo aqui vive
+// DENTRO de cada handler, repetido quando preciso. Não "otimizar" isso
+// subindo helper para o topo: quebra de novo, e quebra em silêncio.
 //
-// Rotas:
-//   POST /backend/v1/teste/tipos        -> confere o cadastro dos tipos
-//   POST /backend/v1/teste/limpar_tudo  -> apaga variantes, publicações e lotes
-//   POST /backend/v1/teste/um_tipo      -> cria UM criativo do tipo pedido,
-//                                          só na conta ce.moretti
+// Protegida por chave própria (TESTE_KEY), não por login: quem chama é o
+// agente pelo shell.
 //
 // Nada aqui publica. R-19 do sistema: gera rascunho, nunca publica.
 
-function chaveOk(e, corpo) {
+// Confere o cadastro: sem papeis não há montagem, e o card nasce quebrado.
+routerAdd('POST', '/backend/v1/teste/tipos', (e) => {
+  const corpo = e.requestInfo().body || {}
   let esperada = ''
   try {
     esperada = String($secrets.get('TESTE_KEY') || '')
   } catch (_) {
     esperada = ''
   }
-  const recebida = String((corpo && corpo.chave) || e.request.header.get('X-Teste-Key') || '')
-  return esperada !== '' && recebida === esperada
-}
-
-function semAcento(s) {
-  const mapa = {
-    á: 'a',
-    à: 'a',
-    ã: 'a',
-    â: 'a',
-    ä: 'a',
-    é: 'e',
-    è: 'e',
-    ê: 'e',
-    ë: 'e',
-    í: 'i',
-    ì: 'i',
-    î: 'i',
-    ï: 'i',
-    ó: 'o',
-    ò: 'o',
-    õ: 'o',
-    ô: 'o',
-    ö: 'o',
-    ú: 'u',
-    ù: 'u',
-    û: 'u',
-    ü: 'u',
-    ç: 'c',
-    ñ: 'n',
-  }
-  let out = ''
-  const baixo = String(s || '').toLowerCase()
-  for (let i = 0; i < baixo.length; i++) {
-    const c = baixo.charAt(i)
-    out += mapa[c] !== undefined ? mapa[c] : c
-  }
-  return out
-}
-
-function chave(s) {
-  return semAcento(String(s || '')).replace(/[^a-z0-9]/g, '')
-}
-
-// Confere o cadastro: sem papeis não há montagem, e o card nasce quebrado.
-routerAdd('POST', '/backend/v1/teste/tipos', (e) => {
-  const corpo = e.requestInfo().body || {}
-  if (!chaveOk(e, corpo)) return e.unauthorizedError('Chave invalida.')
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
 
   const tipos = $app.findRecordsByFilter('tipos_criativo', '', 'nome', 0, 0)
   const lista = []
@@ -95,73 +51,124 @@ routerAdd('POST', '/backend/v1/teste/tipos', (e) => {
 // variantes, depois os lotes de geração que sobraram sem item.
 routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   const corpo = e.requestInfo().body || {}
-  if (!chaveOk(e, corpo)) return e.unauthorizedError('Chave invalida.')
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
 
-  const contagem = { publicacoes: 0, variantes: 0, geracoes: 0, disparos: 0, erros: [] }
+  var conta = { publicacoes: 0, variantes: 0, geracoes: 0, disparos: 0, erros: [] }
 
-  const pubs = $app.findRecordsByFilter('publicacoes', '', '', 5000, 0)
-  for (let i = 0; i < pubs.length; i++) {
+  var pubs = $app.findRecordsByFilter('publicacoes', '', '', 5000, 0)
+  for (var ip = 0; ip < pubs.length; ip++) {
     try {
-      $app.delete(pubs[i])
-      contagem.publicacoes++
-    } catch (err) {
-      contagem.erros.push('publicacao ' + pubs[i].id + ': ' + String(err).substring(0, 80))
+      $app.delete(pubs[ip])
+      conta.publicacoes++
+    } catch (errP) {
+      conta.erros.push('publicacao ' + pubs[ip].id + ': ' + String(errP).substring(0, 80))
     }
   }
 
-  const vars = $app.findRecordsByFilter('variantes', '', '', 5000, 0)
-  for (let i = 0; i < vars.length; i++) {
+  var vars = $app.findRecordsByFilter('variantes', '', '', 5000, 0)
+  for (var iv = 0; iv < vars.length; iv++) {
     try {
-      $app.delete(vars[i])
-      contagem.variantes++
-    } catch (err) {
-      contagem.erros.push('variante ' + vars[i].id + ': ' + String(err).substring(0, 80))
+      $app.delete(vars[iv])
+      conta.variantes++
+    } catch (errV) {
+      conta.erros.push('variante ' + vars[iv].id + ': ' + String(errV).substring(0, 80))
     }
   }
 
-  const ger = $app.findRecordsByFilter('geracoes', '', '', 5000, 0)
-  for (let i = 0; i < ger.length; i++) {
+  var ger = $app.findRecordsByFilter('geracoes', '', '', 5000, 0)
+  for (var ig = 0; ig < ger.length; ig++) {
     try {
-      $app.delete(ger[i])
-      contagem.geracoes++
-    } catch (err) {
-      contagem.erros.push('geracao ' + ger[i].id + ': ' + String(err).substring(0, 80))
+      $app.delete(ger[ig])
+      conta.geracoes++
+    } catch (errG) {
+      conta.erros.push('geracao ' + ger[ig].id + ': ' + String(errG).substring(0, 80))
     }
   }
 
-  const dis = $app.findRecordsByFilter('disparos', '', '', 5000, 0)
-  for (let i = 0; i < dis.length; i++) {
+  var dis = $app.findRecordsByFilter('disparos', '', '', 5000, 0)
+  for (var id = 0; id < dis.length; id++) {
     try {
-      $app.delete(dis[i])
-      contagem.disparos++
-    } catch (err) {
-      contagem.erros.push('disparo ' + dis[i].id + ': ' + String(err).substring(0, 80))
+      $app.delete(dis[id])
+      conta.disparos++
+    } catch (errD) {
+      conta.erros.push('disparo ' + dis[id].id + ': ' + String(errD).substring(0, 80))
     }
   }
 
   return e.json(200, {
-    ok: contagem.erros.length === 0,
-    apagados: contagem,
+    ok: conta.erros.length === 0,
+    apagados: conta,
     mensagem:
       'Fila limpa: ' +
-      contagem.variantes +
+      conta.variantes +
       ' variante(s), ' +
-      contagem.publicacoes +
-      ' publicação(ões), ' +
-      contagem.geracoes +
-      ' lote(s). Nenhuma notícia foi apagada.',
+      conta.publicacoes +
+      ' publicacao(oes), ' +
+      conta.geracoes +
+      ' lote(s), ' +
+      conta.disparos +
+      ' disparo(s). Nenhuma noticia foi apagada.',
   })
 })
 
 // Cria UM criativo do tipo pedido, só na conta ce.moretti.
-//
-// O texto é escrito pela IA com a Skill e a montagem do próprio tipo — o mesmo
-// caminho do motor — para o card não nascer com texto emprestado de outro tipo.
-// Se a IA falhar, grava o card mesmo assim com texto vazio e avisa: melhor um
-// card a menos de conteúdo do que a bancada inteira parada.
 routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   const corpo = e.requestInfo().body || {}
-  if (!chaveOk(e, corpo)) return e.unauthorizedError('Chave invalida.')
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  // ---- helpers, todos DENTRO do handler (ver aviso no topo do arquivo)
+  function semAcento(s) {
+    const mapa = {
+      á: 'a',
+      à: 'a',
+      ã: 'a',
+      â: 'a',
+      ä: 'a',
+      é: 'e',
+      è: 'e',
+      ê: 'e',
+      ë: 'e',
+      í: 'i',
+      ì: 'i',
+      î: 'i',
+      ï: 'i',
+      ó: 'o',
+      ò: 'o',
+      õ: 'o',
+      ô: 'o',
+      ö: 'o',
+      ú: 'u',
+      ù: 'u',
+      û: 'u',
+      ü: 'u',
+      ç: 'c',
+      ñ: 'n',
+    }
+    let out = ''
+    const baixo = String(s || '').toLowerCase()
+    for (let i = 0; i < baixo.length; i++) {
+      const c = baixo.charAt(i)
+      out += mapa[c] !== undefined ? mapa[c] : c
+    }
+    return out
+  }
+  function chave(s) {
+    return semAcento(String(s || '')).replace(/[^a-z0-9]/g, '')
+  }
 
   const alvoNome = String(corpo.tipo || '').trim()
   if (alvoNome === '') return e.badRequestError('Informe o tipo.')
@@ -176,7 +183,7 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   }
 
   // Tipo pedido, entre os ativos.
-  let tipo = null
+  var tipo = null
   const tipos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', 'nome', 0, 0)
   for (let i = 0; i < tipos.length; i++) {
     if (chave(tipos[i].getString('nome')) === chave(alvoNome)) {
@@ -200,14 +207,14 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   }
 
   // Notícia mais recente do cliente: o teste é da MONTAGEM, não da coleta.
-  let noticia = null
+  var noticia = null
   const ns = $app.findRecordsByFilter('noticias', "cliente = '" + clienteId + "'", '-created', 1, 0)
   if (ns.length > 0) noticia = ns[0]
   if (!noticia) {
     return e.json(200, { ok: false, mensagem: 'Nenhuma noticia cadastrada.' })
   }
 
-  // Canais DA CONTA ce.moretti. O nome tem o padrão "<conta> - <rede>".
+  // Canais DA CONTA. O nome segue o padrão "<conta> - <rede>".
   const canais = $app.findRecordsByFilter(
     'canais',
     "cliente = '" + clienteId + "' && ativo = true",
@@ -219,29 +226,32 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   for (let c = 0; c < canais.length; c++) {
     const nome = String(canais[c].getString('nome') || '')
     const corte = nome.indexOf(' - ')
-    const conta = (corte > 0 ? nome.substring(0, corte) : nome).trim()
-    if (chave(conta) === chave(contaAlvo)) daConta.push(canais[c])
+    const contaNome = (corte > 0 ? nome.substring(0, corte) : nome).trim()
+    if (chave(contaNome) === chave(contaAlvo)) daConta.push(canais[c])
   }
   if (daConta.length === 0) {
+    const todas = []
+    for (let c2 = 0; c2 < canais.length; c2++) todas.push(canais[c2].getString('nome'))
     return e.json(200, {
       ok: false,
       mensagem: 'Nenhum canal ativo da conta "' + contaAlvo + '".',
+      canais_ativos: todas,
     })
   }
 
   // Canal representativo: o primeiro cuja rede casa com o tipo; senão o primeiro.
   const formaChave = chave(tipo.getString('nome'))
-  let canal = daConta[0]
-  for (let c = 0; c < daConta.length; c++) {
-    const rede = chave(daConta[c].getString('tipo_rede'))
-    if (rede === formaChave || (formaChave.indexOf('reel') === 0 && rede === 'reel')) {
-      canal = daConta[c]
+  var canal = daConta[0]
+  for (let c3 = 0; c3 < daConta.length; c3++) {
+    const redeC = chave(daConta[c3].getString('tipo_rede'))
+    if (redeC === formaChave || (formaChave.indexOf('reel') === 0 && redeC === 'reel')) {
+      canal = daConta[c3]
       break
     }
   }
 
   // Formato gravado na variante: precisa ser UM DOS VALORES do select.
-  let formatoVar = 'carrossel'
+  var formatoVar = 'carrossel'
   if (formaChave.indexOf('reel') === 0) formatoVar = 'reel'
   else if (formaChave.indexOf('estatico') === 0) formatoVar = 'estatico'
   else if (formaChave.indexOf('artigo') === 0 || formaChave.indexOf('texto') === 0)
@@ -268,13 +278,13 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   }
   const objecao = OBJ[escolha.angulo] || OBJ.opiniao
 
-  let marca = null
+  var marca = null
   try {
     const ms = $app.findRecordsByFilter('marcas', "voz = '" + voz + "'", '', 1, 0)
     if (ms.length > 0) marca = ms[0]
   } catch (_) {}
 
-  let regras = ''
+  var regras = ''
   try {
     const rr = $app.findRecordsByFilter('regras_engajamento', '', '', 1, 0)
     if (rr.length > 0) regras = String(rr[0].get('conteudo') || '')
@@ -319,10 +329,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     '\n\nEscreva o texto DESTE tipo de criativo, respeitando a Skill acima. ' +
     'Nenhum numero que nao esteja na noticia. Nunca copie frase da materia.'
 
-  let gancho = ''
-  let texto = ''
-  let hashtags = '#custos #industria'
-  let erroIA = ''
+  var gancho = ''
+  var texto = ''
+  var hashtags = '#custos #industria'
+  var erroIA = ''
   try {
     const ai = $ai.chat({
       messages: [
@@ -340,8 +350,8 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       if (j.hashtags) hashtags = String(j.hashtags)
     }
     if (gancho === '' || texto === '') erroIA = 'A IA devolveu JSON sem gancho ou sem texto.'
-  } catch (err) {
-    erroIA = String(err).substring(0, 160)
+  } catch (errAi) {
+    erroIA = String(errAi).substring(0, 160)
   }
 
   const v = new Record($app.findCollectionByNameOrId('variantes'))
@@ -362,10 +372,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
 
   try {
     $app.save(v)
-  } catch (err) {
+  } catch (errSave) {
     return e.json(200, {
       ok: false,
-      mensagem: 'Nao consegui gravar: ' + String(err).substring(0, 160),
+      mensagem: 'Nao consegui gravar: ' + String(errSave).substring(0, 160),
     })
   }
 
