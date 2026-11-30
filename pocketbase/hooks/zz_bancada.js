@@ -249,6 +249,38 @@ routerAdd('POST', '/backend/v1/teste/skill', (e) => {
   })
 })
 
+// Devolve o texto COMPLETO de uma variante, para leitura e conferência sem
+// login. A rota "fila" corta em 160 caracteres de propósito (é lista).
+routerAdd('POST', '/backend/v1/teste/texto', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const id = String(corpo.id || '').trim()
+  if (id === '') return e.badRequestError('Informe o id.')
+  var rec = null
+  try {
+    rec = $app.findRecordById('variantes', id)
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: 'Nao encontrei a variante.' })
+  }
+  return e.json(200, {
+    ok: true,
+    id: rec.id,
+    status: rec.getString('status'),
+    gancho: rec.getString('gancho'),
+    texto: rec.getString('texto'),
+    hashtags: rec.getString('hashtags'),
+    formato: rec.getString('formato'),
+  })
+})
+
 // Apaga UMA variante pelo id. Serve para tirar um card ruim da fila sem
 // limpar tudo e gerar de novo.
 routerAdd('POST', '/backend/v1/teste/apagar', (e) => {
