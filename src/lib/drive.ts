@@ -1,0 +1,390 @@
+/**
+ * Entrega do criativo no Google Drive.
+ *
+ * Roda no NAVEGADOR de propósito: os conectores usam a conta do dono, então o
+ * arquivo é criado no Drive dele. O backend não tem a credencial do Drive, e
+ * fingir que tem seria mentir na tela.
+ *
+ * Estrutura (spec §6.1):
+ *   Radar/<cliente>/<AAAA-MM>/<dia>_<tipo>_<canal>_<gancho>/
+ *     peca-01.ext …
+ *     briefing.json
+ *     ficha.json
+ *     leia-me.txt
+ *     manifest.json
+ *
+ * Nada aqui publica. O manifest é o contrato com a spec de publicação.
+ *
+ * LIMITE DECLARADO: os nomes das ferramentas do conector (GOOGLEDRIVE_*) são
+ * chamados por string. Se um nome mudar, a tela mostra o erro do conector em
+ * vez de marcar como entregue — nunca falha em silêncio.
+ */
+import { execute, listConnectors, connect } from './skipConnectors'
+
+export type ArquivoCriativo = { nome: string; mime: string; conteudo: string }
+
+export type ManifestCriativo = {
+  cliente: string
+  criativo_id: string
+  canal: string
+  tipo: string
+  data_geracao: string
+  pasta: string
+  arquivos: string[]
+  texto: string
+  hashtags: string
+  ordem: number
+  publicado: boolean
+}
+
+// ------------------------------------------------------------------ helpers
+
+const semAcento = (s: string) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+
+/** Nome de pasta/arquivo seguro: sem acento, sem espaço, sem caractere proibido. */
+export function slug(s: string, max = 48): string {
+  return (
+    semAcento(s)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, max) || 'sem-nome'
+  )
+}
+
+/** AAAA-MM-DD no fuso local. */
+export function dataCurta(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** AAAA-MM do mês corrente. */
+export function mesCurto(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}`
+}
+
+/**
+ * Monta o nome da pasta do criativo.
+ * <dia>_<tipo>_<canal>_<gancho> — exemplo:
+ * 02_reel_instagram_custo-que-ninguem-mede
+ */
+export function nomePastaCriativo(opts: {
+  quando?: Date
+  tipo: string
+  canal: string
+  gancho: string
+}): string {
+  const d = opts.quando || new Date()
+  const dia = String(d.getDate()).padStart(2, '0')
+  return `${dia}_${slug(opts.tipo, 20)}_${slug(opts.canal, 20)}_${slug(opts.gancho, 40)}`
+}
+
+export function nomeArquivoPeca(opts: {
+  quando?: Date
+  tipo: string
+  canal: string
+  gancho: string
+  n: number
+  ext: string
+}): string {
+  const d = opts.quando || new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  const data = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  const nn = String(opts.n).padStart(2, '0')
+  return `${data}_${slug(opts.tipo, 20)}_${slug(opts.canal, 20)}_${slug(opts.gancho, 40)}_p${nn}.${opts.ext}`
+}
+
+const MIME_POR_EXT: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  txt: 'text/plain',
+  json: 'application/json',
+}
+
+export function mimeDeExt(ext: string): string {
+  return MIME_POR_EXT[String(ext).toLowerCase()] || 'application/octet-stream'
+}
+
+// ------------------------------------------------------------------ Drive
+
+/** Lê o estado do conector do Drive para a conta do dono. */
+export async function statusDrive(): Promise<'connected' | 'not_connected' | 'expired'> {
+  const lista = await listConnectors()
+  const achado = lista.find((c) => String(c.toolkit).toUpperCase().includes('DRIVE'))
+  return achado ? achado.status : 'not_connected'
+}
+
+/** Conecta o Drive. O usuário precisa clicar (consentimento). */
+export async function conectarDrive(returnUrl?: string): Promise<void> {
+  await connect('googledrive', returnUrl)
+}
+
+type RespostaDrive = { id?: string; name?: string; webViewLink?: string }
+
+function extrair(res: { successful: boolean; data: unknown; error: string | null }): RespostaDrive {
+  if (!res.successful) throw new Error(res.error || 'O Drive recusou a operação.')
+  const d = res.data as any
+  const id = (d && (d.id || (d.file && d.file.id) || (d.data && d.data.id))) || ''
+  const name = (d && (d.name || (d.file && d.file.name) || (d.data && d.data.name))) || ''
+  const link =
+    (d && (d.webViewLink || (d.file && d.file.webViewLink) || (d.data && d.data.webViewLink))) || ''
+  return { id: String(id || ''), name: String(name || ''), webViewLink: String(link || '') }
+}
+
+/** Escapa aspas simples para a sintaxe de busca do Drive. */
+function esc(s: string): string {
+  return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+}
+
+/** Cria uma pasta e devolve o id. Se já existir com o mesmo nome no pai, procura. */
+export async function garantirPasta(nome: string, paiId?: string): Promise<string> {
+  const args: Record<string, unknown> = { name: nome }
+  if (paiId) args.parents = [paiId]
+
+  let erroCriacao: unknown = null
+  try {
+    const res = await execute('GOOGLEDRIVE_CREATE_FOLDER', args)
+    const r = extrair(res)
+    if (r.id) return r.id
+    erroCriacao = new Error('O Drive não devolveu o id da pasta.')
+  } catch (err) {
+    erroCriacao = err
+  }
+
+  // Pasta já existente: procura pelo nome dentro do pai.
+  try {
+    const busca = await execute('GOOGLEDRIVE_FIND_FILE', {
+      q: paiId
+        ? `name = '${esc(nome)}' and '${paiId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+        : `name = '${esc(nome)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+      pageSize: 1,
+    })
+    const d = (busca.data as any) || {}
+    const lista = (d.files as any[]) || []
+    if (lista.length > 0 && lista[0].id) return String(lista[0].id)
+  } catch {
+    /* cai no erro original */
+  }
+
+  throw erroCriacao instanceof Error
+    ? erroCriacao
+    : new Error('Não consegui criar nem achar a pasta no Drive.')
+}
+
+/**
+ * Cria as pastas Radar/<cliente>/<mes>/<criativo> e devolve o caminho e o id.
+ * Cria uma por vez, do topo para baixo: o Drive não aceita caminho com barras.
+ */
+export async function prepararPastaCriativo(opts: {
+  raizId?: string
+  cliente: string
+  quando?: Date
+  tipo: string
+  canal: string
+  gancho: string
+}): Promise<{ caminho: string; folderId: string; partes: string[] }> {
+  const clientePasta = slug(opts.cliente, 32)
+  const mes = mesCurto(opts.quando)
+  const criativo = nomePastaCriativo(opts)
+
+  const partes = ['Radar', clientePasta, mes, criativo]
+  let pai = opts.raizId || ''
+  let idAtual = ''
+
+  for (const parte of partes) {
+    idAtual = await garantirPasta(parte, pai)
+    pai = idAtual
+  }
+
+  return { caminho: partes.join('/'), folderId: idAtual, partes }
+}
+
+/** Sobe um arquivo de texto/JSON para uma pasta. */
+export async function subirArquivoTexto(opts: {
+  folderId: string
+  nome: string
+  conteudo: string
+  mime?: string
+}): Promise<{ id: string; nome: string }> {
+  const res = await execute('GOOGLEDRIVE_CREATE_FILE', {
+    name: opts.nome,
+    mimeType: opts.mime || 'text/plain',
+    parents: [opts.folderId],
+    content: opts.conteudo,
+  })
+  const r = extrair(res)
+  return { id: r.id || '', nome: opts.nome }
+}
+
+/**
+ * Sobe um arquivo binário (imagem, vídeo, áudio) a partir de um data URL ou
+ * de uma URL https.
+ *
+ * O navegador busca os bytes e envia em base64 — o conector não aceita caminho
+ * local nem URL direta para conteúdo binário.
+ */
+export async function subirArquivoBinario(opts: {
+  folderId: string
+  nome: string
+  mime: string
+  origem: string // data URL ou https://
+}): Promise<{ id: string; nome: string; tamanho: number }> {
+  const resp = await fetch(opts.origem)
+  if (!resp.ok) throw new Error(`Não consegui baixar a mídia (HTTP ${resp.status}).`)
+  const blob = await resp.blob()
+
+  const base64 = await blobParaBase64(blob)
+  const res = await execute('GOOGLEDRIVE_CREATE_FILE', {
+    name: opts.nome,
+    mimeType: opts.mime,
+    parents: [opts.folderId],
+    content_base64: base64,
+  })
+  const r = extrair(res)
+  return { id: r.id || '', nome: opts.nome, tamanho: blob.size }
+}
+
+function blobParaBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const s = String(reader.result || '')
+      const i = s.indexOf(',')
+      resolve(i >= 0 ? s.slice(i + 1) : s)
+    }
+    reader.onerror = () => reject(new Error('Não consegui ler o arquivo para envio.'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+/** Grava o pacote completo de um criativo: peças, briefing, ficha, leia-me, manifest. */
+export async function entregarCriativo(opts: {
+  raizId?: string
+  cliente: string
+  tipo: string
+  canal: string
+  gancho: string
+  texto: string
+  hashtags: string
+  criativoId: string
+  ordem: number
+  briefing: unknown
+  pecas: ArquivoCriativo[]
+  quando?: Date
+}): Promise<{ caminho: string; folderId: string; arquivos: string[]; manifest: ManifestCriativo }> {
+  const pasta = await prepararPastaCriativo({
+    raizId: opts.raizId,
+    cliente: opts.cliente,
+    quando: opts.quando,
+    tipo: opts.tipo,
+    canal: opts.canal,
+    gancho: opts.gancho,
+  })
+
+  const arquivos: string[] = []
+
+  // 1. Peças finais
+  for (const p of opts.pecas) {
+    await subirArquivoTexto({
+      folderId: pasta.folderId,
+      nome: p.nome,
+      conteudo: p.conteudo,
+      mime: p.mime,
+    })
+    arquivos.push(p.nome)
+  }
+
+  // 2. Briefing (o que foi montado)
+  await subirArquivoTexto({
+    folderId: pasta.folderId,
+    nome: 'briefing.json',
+    conteudo: JSON.stringify(opts.briefing || {}, null, 2),
+    mime: 'application/json',
+  })
+  arquivos.push('briefing.json')
+
+  // 3. Ficha e manifest
+  const manifest: ManifestCriativo = {
+    cliente: opts.cliente,
+    criativo_id: opts.criativoId,
+    canal: opts.canal,
+    tipo: opts.tipo,
+    data_geracao: (opts.quando || new Date()).toISOString(),
+    pasta: pasta.caminho,
+    arquivos: opts.pecas.map((p) => p.nome),
+    texto: opts.texto,
+    hashtags: opts.hashtags,
+    ordem: opts.ordem,
+    publicado: false,
+  }
+
+  const ficha = {
+    ...manifest,
+    gerado_por: 'Radar',
+    versao_spec: 'v1.0',
+  }
+
+  await subirArquivoTexto({
+    folderId: pasta.folderId,
+    nome: 'ficha.json',
+    conteudo: JSON.stringify(ficha, null, 2),
+    mime: 'application/json',
+  })
+  arquivos.push('ficha.json')
+
+  const leiaMe = [
+    'CRIATIVO GERADO PELO RADAR',
+    '',
+    `Cliente: ${opts.cliente}`,
+    `Tipo: ${opts.tipo}`,
+    `Canal: ${opts.canal}`,
+    `Data: ${(opts.quando || new Date()).toLocaleString('pt-BR')}`,
+    '',
+    'GANCHO',
+    opts.gancho || '(sem gancho)',
+    '',
+    'TEXTO APROVADO',
+    opts.texto || '(sem texto)',
+    '',
+    'HASHTAGS',
+    opts.hashtags || '(sem hashtags)',
+    '',
+    'ARQUIVOS',
+    ...arquivos.map((a) => `- ${a}`),
+    '',
+    'Nada aqui foi publicado. O arquivo espera a publicação, que é uma etapa',
+    'separada. O manifest.json é o que a publicação vai ler.',
+  ].join('\n')
+
+  await subirArquivoTexto({
+    folderId: pasta.folderId,
+    nome: 'leia-me.txt',
+    conteudo: leiaMe,
+    mime: 'text/plain',
+  })
+  arquivos.push('leia-me.txt')
+
+  await subirArquivoTexto({
+    folderId: pasta.folderId,
+    nome: 'manifest.json',
+    conteudo: JSON.stringify(manifest, null, 2),
+    mime: 'application/json',
+  })
+  arquivos.push('manifest.json')
+
+  return { caminho: pasta.caminho, folderId: pasta.folderId, arquivos, manifest }
+}
+
+/** Link para abrir a pasta no Drive. */
+export function linkPasta(folderId: string): string {
+  return `https://drive.google.com/drive/folders/${folderId}`
+}

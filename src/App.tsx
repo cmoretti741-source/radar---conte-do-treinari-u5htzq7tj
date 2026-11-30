@@ -12,6 +12,8 @@ import Escolha from './pages/Escolha'
 import Correcao from './pages/Correcao'
 import Config from './pages/Config'
 import Publico from './pages/Publico'
+import Gerar from './pages/Gerar'
+import Motores from './pages/Motores'
 import NotFound from './pages/NotFound'
 import Layout from './components/Layout'
 
@@ -30,6 +32,8 @@ const App = () => (
           <Route path="/painel/noticias" element={<Noticias />} />
           <Route path="/painel/disparar" element={<Disparar />} />
           <Route path="/painel/escolha" element={<Escolha />} />
+          <Route path="/painel/gerar" element={<Gerar />} />
+          <Route path="/painel/motores" element={<Motores />} />
           <Route path="/painel/correcao" element={<Correcao />} />
           <Route path="/painel/config" element={<Config />} />
         </Route>
