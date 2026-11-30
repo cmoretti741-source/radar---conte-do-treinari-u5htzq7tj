@@ -664,6 +664,60 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     return achados
   }
 
+  // ---------------------------------------------------------------------
+  // SANEADOR — conserta em vez de recusar.
+  //
+  // Lição de 30/11: rejeitar e pedir de novo NÃO funcionou. A IA reescrevia o
+  // texto inteiro e voltava com a mesma invenção em outras palavras, ou
+  // encurtava para fugir do filtro (o artigo caiu de 350 para 160 palavras).
+  // Quatro tentativas seguidas falharam assim.
+  //
+  // Agora: o que é mecânico se conserta no lugar, sem consultar a IA.
+  //  - vocabulário proibido → substituição direta
+  //  - frase com experiência pessoal inventada → sai inteira
+  //  - frase que afirma o que os outros sabem → sai inteira
+  // O que sobrar e ainda casar vira rejeição de verdade, com o motivo.
+  // ---------------------------------------------------------------------
+  function sanear(t) {
+    let s = String(t || '')
+    const trocas = [
+      [/ch[ãa]o de f[áa]brica/gi, 'Gemba'],
+      [/linhas? de montagem/gi, 'opera\u00e7\u00f5es'],
+      [/linhas? de produ[çc][ãa]o/gi, 'opera\u00e7\u00f5es'],
+      [/\bplantas?\b/gi, 'opera\u00e7\u00e3o'],
+      [/para quem produz/gi, 'para quem opera'],
+      [/donos? de ind[úu]stria/gi, 'donos de opera\u00e7\u00e3o'],
+      [/na sua ind[úu]stria/gi, 'na sua opera\u00e7\u00e3o'],
+    ]
+    for (let i = 0; i < trocas.length; i++) s = s.replace(trocas[i][0], trocas[i][1])
+
+    // Frases a REMOVER: experiência pessoal inventada e "os outros não sabem".
+    const proibidas = [
+      /\b(eu )?(acompanhei|confesso|errei|aprendi|vivi|presenciei)\b/i,
+      /\bpoucos (sabem|sabia|notou|percebeu)\b/i,
+      /\bmuitos (ignoram|n[ãa]o sabem)\b/i,
+      /\bningu[ée]m (viu|notou|percebeu)\b/i,
+      /\bou[çc]o (a obje[çc][ãa]o|falar)\b/i,
+      /\bobje[çc][ãa]o mais comum\b/i,
+      /\btalvez porque\b/i,
+      /\bpor tr[áa]s disso est[áa]\b/i,
+    ]
+    const frases = s.match(/[^.!?\n]+[.!?]+["')\]]?|[^.!?\n]+$/g) || [s]
+    const ficam = []
+    for (let i = 0; i < frases.length; i++) {
+      const f = frases[i]
+      let ruim = false
+      for (let k = 0; k < proibidas.length; k++) {
+        if (proibidas[k].test(f)) {
+          ruim = true
+          break
+        }
+      }
+      if (!ruim) ficam.push(f.trim())
+    }
+    return ficam.join(' ').replace(/\s+/g, ' ').trim()
+  }
+
   // Tamanho mínimo de texto útil por tipo. Estático é uma frase (a Skill pede
   // até 8 palavras), então 4 é o piso; o resto precisa de corpo de verdade.
   // Um "texto" de 1 palavra é a IA falhando, não um criativo.
@@ -710,8 +764,12 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
         continue
       }
       const j = JSON.parse(m[0])
-      const g = limparTexto(j.gancho || '').split('\n')[0] || ''
-      let t = limparTexto(j.texto || '')
+      const g0 = limparTexto(j.gancho || '').split('\n')[0] || ''
+      let t0 = limparTexto(j.texto || '')
+      // Passa o saneador ANTES de medir e antes de verificar: o que é mecânico
+      // se conserta aqui, e só o que sobrar vira rejeição.
+      const g = sanear(g0)
+      let t = sanear(t0)
       // ESTÁTICO É UMA FRASE SÓ: a peça inteira é a frase. Quando a IA devolve
       // o texto vazio ou só uma palavra, o gancho É o texto — não faz sentido
       // recusar um card cujo conteúdo é, por definição, uma linha.
