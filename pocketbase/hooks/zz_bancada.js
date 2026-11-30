@@ -118,6 +118,49 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Lista o que está na fila, para conferência sem login.
+routerAdd('POST', '/backend/v1/teste/fila', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const vars = $app.findRecordsByFilter('variantes', '', '-created', 200, 0)
+  const lista = []
+  for (let i = 0; i < vars.length; i++) {
+    const r = vars[i]
+    var tipoNome = ''
+    var canalNome = ''
+    try {
+      tipoNome = $app
+        .findRecordById('tipos_criativo', r.getString('tipo_criativo'))
+        .getString('nome')
+    } catch (_) {}
+    try {
+      canalNome = $app.findRecordById('canais', r.getString('canal')).getString('nome')
+    } catch (_) {}
+    const tx = String(r.getString('texto') || '')
+    lista.push({
+      id: r.id,
+      tipo: tipoNome,
+      formato: r.getString('formato'),
+      canal: canalNome,
+      status: r.getString('status'),
+      palavras: tx.split(/\s+/).filter(function (p) {
+        return p.length > 0
+      }).length,
+      tem_briefing: String(r.get('briefing') || '').length > 2,
+      gancho: String(r.getString('gancho') || '').substring(0, 80),
+    })
+  }
+  return e.json(200, { ok: true, total: lista.length, fila: lista })
+})
+
 // Cria UM criativo do tipo pedido, só na conta ce.moretti.
 routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   const corpo = e.requestInfo().body || {}
