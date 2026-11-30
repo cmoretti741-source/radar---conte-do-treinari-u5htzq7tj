@@ -156,6 +156,16 @@ routerAdd('POST', '/backend/v1/teste/fila', (e) => {
       }).length,
       tem_briefing: String(r.get('briefing') || '').length > 2,
       gancho: String(r.getString('gancho') || '').substring(0, 80),
+      texto_inicio: tx.substring(0, 160),
+      saida: (function () {
+        try {
+          return $app
+            .findRecordById('tipos_criativo', r.getString('tipo_criativo'))
+            .getString('saida')
+        } catch (_) {
+          return ''
+        }
+      })(),
     })
   }
   return e.json(200, { ok: true, total: lista.length, fila: lista })
