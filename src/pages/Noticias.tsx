@@ -13,6 +13,13 @@ import { ExternalLink } from 'lucide-react'
 
 type NoticiaComVariantes = Noticia & { variantes: Variante[] }
 
+/** Contagem de palavras para mostrar o tamanho ao lado do tipo de criativo. */
+function contarPalavras(t?: string): number {
+  return String(t || '')
+    .split(/\s+/)
+    .filter((p) => p.length > 0).length
+}
+
 export default function Noticias() {
   const [noticias, setNoticias] = useState<NoticiaComVariantes[]>([])
   const [carregando, setCarregando] = useState(true)
@@ -109,32 +116,57 @@ export default function Noticias() {
               </div>
 
               {n.variantes.length > 0 && (
-                <div className="border-t pt-2 space-y-2">
+                <div className="border-t pt-2 space-y-3">
                   {n.variantes.map((v) => (
-                    <div key={v.id} className="flex items-start gap-2 text-xs">
-                      <Badge variant="outline" className="font-normal shrink-0 text-[10px]">
-                        {v.expand?.canal?.nome || 'canal'}
-                      </Badge>
-                      <Badge variant="outline" className="font-normal shrink-0 text-[10px]">
-                        {FORMATO_LABEL[v.formato] || v.formato}
-                      </Badge>
-                      <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
-                        {ANGULO_LABEL[v.angulo] || v.angulo}
-                      </span>
-                      <span
-                        className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded ${
-                          v.status === 'publicado'
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
-                            : v.status === 'aprovado'
-                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'
-                              : v.status === 'descartado'
-                                ? 'bg-muted text-muted-foreground'
-                                : 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
-                        }`}
-                      >
-                        {STATUS_LABEL[v.status] || v.status}
-                      </span>
-                      <span className="text-muted-foreground line-clamp-1 flex-1">{v.gancho}</span>
+                    <div key={v.id} className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <Badge variant="outline" className="font-normal shrink-0 text-[10px]">
+                          {v.expand?.canal?.nome || 'canal'}
+                        </Badge>
+                        <Badge variant="outline" className="font-normal shrink-0 text-[10px]">
+                          {FORMATO_LABEL[v.formato] || v.formato}
+                        </Badge>
+                        <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                          {ANGULO_LABEL[v.angulo] || v.angulo}
+                        </span>
+                        <span
+                          className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded ${
+                            v.status === 'publicado'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
+                              : v.status === 'aprovado'
+                                ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'
+                                : v.status === 'descartado'
+                                  ? 'bg-muted text-muted-foreground'
+                                  : 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'
+                          }`}
+                        >
+                          {STATUS_LABEL[v.status] || v.status}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">
+                          {contarPalavras(v.texto)} palavras
+                        </span>
+                      </div>
+
+                      {/* O TEXTO GERADO, AQUI. Este é o card da NOTÍCIA: ele
+                          mostra o fato e, logo abaixo, o que nasceu do fato.
+                          Mostrar só o gancho cortado obrigava a abrir outra
+                          tela para julgar o texto — e a pergunta "onde está o
+                          texto que ele vai gerar?" era justa. */}
+                      <p className="text-xs font-medium text-foreground bg-secondary border rounded-md p-2 leading-snug">
+                        {v.gancho}
+                      </p>
+
+                      <details className="text-sm">
+                        <summary className="cursor-pointer text-[11px] text-muted-foreground select-none">
+                          Ver o texto completo
+                        </summary>
+                        <p className="mt-2 whitespace-pre-line text-foreground/90 text-xs leading-relaxed">
+                          {v.texto}
+                        </p>
+                        {v.hashtags && (
+                          <p className="mt-2 text-[11px] text-muted-foreground">{v.hashtags}</p>
+                        )}
+                      </details>
                     </div>
                   ))}
                 </div>
