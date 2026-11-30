@@ -97,6 +97,7 @@ routerAdd('POST', '/backend/v1/ler/once', (e) => {
       tem_wame: sk.indexOf('wa.me') >= 0,
       tem_5511: sk.indexOf('5511939037460') >= 0,
       trecho_cta: (sk.match(/CTA[^\n]{0,160}/) || [''])[0],
+      linhas_com_wame: (sk.match(/[^\n]*wa\.me[^\n]*/g) || []).slice(0, 4),
     }
   } catch (_) {}
 
