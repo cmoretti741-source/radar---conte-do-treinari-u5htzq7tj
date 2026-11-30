@@ -8,12 +8,12 @@
  *
  * Regras que vieram de erro real e não podem voltar:
  *  1. A linha do AUTOR manda. Se ela cabe na largura, entra inteira — só se
- *     não couber é quebrada por palavra. Re-quebrar deformava a frase
- *     ("Quer saber / quanto / a sua operação").
+ *     não couber é quebrada por palavra. Re-quebrar deformava a frase.
  *  2. Entrelinha de 1.4. Com 1.24 as linhas colavam uma na outra.
  *  3. Linha vazia é ALTURA, não lixo: é o respiro entre pergunta e chamada.
- *  4. Tirar o contato não pode deixar lixo: linha que sobra só com pontuação —
- *     "ou (", ")", "-" — some junto.
+ *  4. Tirar o contato não pode deixar lixo. Linha que sobra só com conector e
+ *     pontuação — "ou (", "e -", ")" — some. Cuidado: testar "tem letra" não
+ *     basta, porque "ou" tem letra; é preciso limpar as pontas antes.
  *
  * Regra de ouro: nenhum telefone, link, wa.me ou @ na imagem. O contato vive
  * na legenda, na bio ou no comentário.
@@ -35,6 +35,8 @@ const MARGEM = 88
 
 const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
 
+const CONECTORES = /^(ou|e|em|no|na|pelo|pela|via|veja|acesse|chame|fale)\b[\s:,-]*/i
+
 /** Remove contato que tenha escapado: número, link, wa.me, @. */
 export function limparTexto(t: string): string {
   let s = String(t || '')
@@ -43,17 +45,19 @@ export function limparTexto(t: string): string {
   s = s.replace(/@\w+/g, '')
   s = s.replace(/[ \t]*[:,;]\s*(?=[:\n]|$)/gm, '')
   s = s.replace(/[ \t]{2,}/g, ' ')
-  s = s.replace(/\b(ou|e|em|no|pelo|via)\s*$/gim, '')
   s = s.replace(/[:;,]\s*$/gm, '')
 
   const linhas = s.split('\n').map((l) => l.trim())
 
-  // Depois de tirar o contato, sobra linha só com pontuação: "(", ")", "-",
-  // "ou (". Isso não é texto, é lixo do recorte — some. A linha vazia do meio
-  // fica, porque é o respiro entre blocos.
+  // Depois de tirar o contato sobra linha só com conector e pontuação.
+  // Testar "tem letra" não resolve — "ou" tem letra. Limpa as pontas primeiro
+  // e só então decide.
   const uteis = linhas.filter((l, i) => {
     if (l === '') return i > 0 && i < linhas.length - 1
-    return /[A-Za-zÀ-ÿ0-9]/.test(l)
+    let limpa = l.replace(/^[\s([{-–—:;,./]+/, '').replace(/[\s)\]} -–—:;,./]+$/, '')
+    limpa = limpa.replace(CONECTORES, '')
+    limpa = limpa.replace(/^[\s([{-–—:;,./]+/, '').replace(/[\s)\]} -–—:;,./]+$/, '')
+    return /[A-Za-zÀ-ÿ0-9]/.test(limpa)
   })
   return uteis.join('\n')
 }
