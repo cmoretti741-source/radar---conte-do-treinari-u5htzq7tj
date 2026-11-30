@@ -568,6 +568,63 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     return saida.join('\n').trim()
   }
 
+  // ---------------------------------------------------------------------
+  // VERIFICADOR DE INVENÇÃO — em CÓDIGO, não em instrução.
+  //
+  // Histórico: 30/11, quatro rodadas ajustando a Skill do Artigo e a IA
+  // continuou escapando. Cada correção em prosa fechava uma brecha e a
+  // seguinte aparecia com outras palavras ("poucos sabem" virou "pouco
+  // notou"). Instrução de prompt é boa para tom; não é confiável para
+  // proibição. Aqui a proibição vira teste: se o texto casar, não passa.
+  //
+  // O caso que originou isto: o artigo narrou "a equipe de compras decide
+  // renegociar todos os contratos... o processo de aprovação pode atrasar as
+  // entregas... o custo de oportunidade supera o ganho". Nada disso estava
+  // na matéria nem em caso registrado — era história plausível, sem número,
+  // que passava por todos os filtros anteriores.
+  // ---------------------------------------------------------------------
+  function acharProibidos(t) {
+    const txt = String(t || '').toLowerCase()
+    const achados = []
+
+    function tem(rotulo, padrao) {
+      if (padrao.test(txt)) achados.push(rotulo)
+    }
+
+    // 1. Vocabulário que ele proibiu (pedido de 30/11: usar Gemba)
+    tem('diz "chão de fábrica"', /ch[ãa]o de f[áa]brica/)
+    tem('diz "planta"', /\bplanta\b|\bplantas\b/)
+    tem('diz "linha de montagem/produção"', /linhas? de (montagem|produ[çc][ãa]o)/)
+    tem('diz "para quem produz"', /para quem produz/)
+    tem('fala só de indústria', /\bdonos? de ind[úu]stria\b|\bna sua ind[úu]stria\b/)
+
+    // 2. "Os outros não sabem/notaram" — a mesma alucinação com palavras novas
+    tem(
+      'afirma o que os outros sabem',
+      /(poucos|muitos|ningu[ée]m) (sabem|sabe|sabia|notou|notam|percebeu|percebem|viu|veem|ignora|ignoram)/,
+    )
+
+    // 3. Experiência pessoal inventada
+    tem(
+      'inventa experiência pessoal',
+      /\beu (acompanhei|vi|errei|aprendi|percebi|vivi)\b|\bvejo que\b|\bou[çc]o\b|\bconfesso\b|\bcerta vez\b|\bum cliente me disse\b/,
+    )
+
+    // 4. Motivo atribuído a terceiro
+    tem(
+      'atribui motivo a terceiro',
+      /talvez (porque|pela|por)\b|provavelmente (por|porque)\b|por tr[áa]s disso est[áa]/,
+    )
+
+    // 5. Apresentar comportamento como típico/geral
+    tem(
+      'generaliza comportamento',
+      /(a|uma) obje[çc][ãa]o mais comum\b|a rea[çc][ãa]o t[íi]pica\b|todo mundo (faz|pensa)\b|costuma ser (assim|o)/,
+    )
+
+    return achados
+  }
+
   // Tamanho mínimo de texto útil por tipo. Estático é uma frase (a Skill pede
   // até 8 palavras), então 4 é o piso; o resto precisa de corpo de verdade.
   // Um "texto" de 1 palavra é a IA falhando, não um criativo.
@@ -636,6 +693,15 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
           ' (tentativa ' +
           tentativa +
           ')'
+        continue
+      }
+
+      // O VERIFICADOR MANDA: texto com invenção não passa, mesmo que esteja
+      // bonito e no tamanho certo. Tenta de novo; se as três tentativas
+      // falharem, o card não nasce e a resposta diz exatamente o que casou.
+      const proibidos = acharProibidos(g + '\n' + t)
+      if (proibidos.length > 0) {
+        erroIA = 'invencao detectada: ' + proibidos.join('; ') + ' (tentativa ' + tentativa + ')'
         continue
       }
       gancho = g.substring(0, 400)
