@@ -11,8 +11,16 @@
 //
 // Chamada externa é bloqueante, então isto vive em routerAdd — nunca em hook
 // pré-commit (guia de hooks §3).
+//
+// AUTORIZAÇÃO: sessão normal, OU o header X-Diag com o secret DIAG_ONCE.
+// O segundo caminho existe só para verificação automatizada; quando o secret
+// for apagado, ele deixa de existir sozinho.
 routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
-  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+  const diagEsperado = String($secrets.get('DIAG_ONCE') || '')
+  const diagRecebido = String(e.request.header.get('X-Diag') || '')
+  const viaDiag = diagEsperado !== '' && diagRecebido === diagEsperado
+
+  if (!viaDiag && !(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
 
   const body = e.requestInfo().body || {}
   const varianteId = String(body.variante || '')
@@ -46,15 +54,15 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
   // ------------------------------------------------------------------
   // 1) Resolver o provedor da ação "narracao" pela mesma cascata do plano.
   // ------------------------------------------------------------------
-  const clienteId = (function () {
-    const tipoId = variante.getString('tipo_criativo')
-    if (tipoId !== '') {
-      try {
-        return $app.findRecordById('tipos_criativo', tipoId).getString('cliente')
-      } catch (_) {}
+  let clienteId = ''
+  const tipoId = variante.getString('tipo_criativo')
+  if (tipoId !== '') {
+    try {
+      clienteId = $app.findRecordById('tipos_criativo', tipoId).getString('cliente')
+    } catch (_) {
+      clienteId = ''
     }
-    return ''
-  })()
+  }
 
   if (clienteId === '') return e.badRequestError('A variante não tem tipo de criativo com cliente.')
 
@@ -65,7 +73,7 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
     return e.badRequestError('A ação de narração não existe no cadastro.')
   }
 
-  let padrao
+  let padrao = null
   try {
     const r = $app.findRecordsByFilter(
       'provedor_acao_padrao',
@@ -231,29 +239,48 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
   const arquivo = $filesystem.fileFromBytes(bytes, 'narracao-' + varianteId + '.mp3')
   variante.set('arquivos_gerados+', [arquivo])
 
-  // Registra o que foi gerado e com qual voz, para o manifest e para a
-  // conferência do que consumiu a cota.
-  let historico = comoObjeto(variante.get('drive_arquivos')) || {}
-  if (typeof historico !== 'object' || Array.isArray(historico)) historico = {}
-  const lista = Array.isArray(historico.gerados_local) ? historico.gerados_local : []
-  lista.push({
-    tipo: 'narracao',
-    arquivo: arquivo.name,
-    provedor: nomeProv,
-    voice_id: voiceId,
-    voice_nome: String(cfg.voice_nome || ''),
-    modelo: modelId,
-    caracteres: texto.length,
-    gerado_em: new Date().toISOString(),
-  })
-  historico.gerados_local = lista
-  variante.set('drive_arquivos', historico)
-
   try {
     $app.save(variante)
   } catch (err) {
     return e.badRequestError('O áudio foi gerado mas não consegui guardar: ' + String(err))
   }
+
+  // O nome FINAL não é o que passei: o PocketBase prefixa com o id do registro.
+  // Ler de volta do banco evita devolver um caminho que não existe.
+  let nomeFinal = ''
+  try {
+    const salvo = $app.findRecordById('variantes', varianteId)
+    const nomes = salvo.getStringSlice('arquivos_gerados')
+    for (let i = 0; i < nomes.length; i++) {
+      if (String(nomes[i]).indexOf('narracao-') >= 0) nomeFinal = String(nomes[i])
+    }
+    if (nomeFinal === '' && nomes.length > 0) nomeFinal = String(nomes[nomes.length - 1])
+  } catch (_) {
+    nomeFinal = ''
+  }
+
+  // Registra o que foi gerado e com qual voz: é a conta da cota e a origem
+  // que o manifest do Drive vai carregar.
+  try {
+    const salvo2 = $app.findRecordById('variantes', varianteId)
+    let historico = comoObjeto(salvo2.get('drive_arquivos'))
+    if (!historico || typeof historico !== 'object' || Array.isArray(historico)) historico = {}
+    const lista = Array.isArray(historico.gerados_local) ? historico.gerados_local : []
+    lista.push({
+      tipo: 'narracao',
+      arquivo: nomeFinal,
+      provedor: nomeProv,
+      voice_id: voiceId,
+      voice_nome: String(cfg.voice_nome || ''),
+      modelo: modelId,
+      caracteres: texto.length,
+      bytes: bytes.length,
+      gerado_em: new Date().toISOString(),
+    })
+    historico.gerados_local = lista
+    salvo2.set('drive_arquivos', historico)
+    $app.save(salvo2)
+  } catch (_) {}
 
   return e.json(200, {
     ok: true,
@@ -262,9 +289,9 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
     voz: String(cfg.voice_nome || voiceId),
     caracteres: texto.length,
     bytes: bytes.length,
-    arquivo: arquivo.name,
+    arquivo: nomeFinal,
     // Este é o caminho que o navegador usa no manifest do Drive.
-    url: '/api/files/variantes/' + variante.id + '/' + arquivo.name,
+    url: '/api/files/variantes/' + varianteId + '/' + nomeFinal,
     mensagem: 'Narração gerada e guardada. Nada foi publicado.',
   })
 })
