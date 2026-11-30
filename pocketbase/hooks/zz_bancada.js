@@ -689,6 +689,16 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       [/donos? de ind[úu]stria/gi, 'donos de opera\u00e7\u00e3o'],
       [/na sua ind[úu]stria/gi, 'na sua opera\u00e7\u00e3o'],
     ]
+    // Numeração que sobrou no meio do parágrafo: a IA numerou os blocos e o
+    // texto virou "2. No Gemba... 3. A primeira reação..." dentro do corpo.
+    s = s.replace(/([.!?])\s+\d{1,2}\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/g, '$1 ')
+    s = s.replace(/^\s*\d{1,2}\.\s+/, '')
+
+    // "Gemba – Gemba": a substituição de "chão de fábrica" por Gemba casou com
+    // uma frase que já dizia Gemba e duplicou o termo.
+    s = s.replace(/Gemba\s*[–\-—]\s*Gemba/gi, 'Gemba')
+    s = s.replace(/\bGemba\b[^.!?]{0,40}?\bGemba\b/gi, 'Gemba')
+
     for (let i = 0; i < trocas.length; i++) s = s.replace(trocas[i][0], trocas[i][1])
 
     // Frases a REMOVER: experiência pessoal inventada e "os outros não sabem".
