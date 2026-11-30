@@ -354,6 +354,18 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     erroIA = String(errAi).substring(0, 160)
   }
 
+  // Sem texto a IA falhou: devolve o motivo em vez de tentar gravar um card
+  // vazio (o banco recusa e o erro verdadeiro se perde).
+  if (gancho === '' || texto === '') {
+    return e.json(200, {
+      ok: false,
+      mensagem: 'A IA nao devolveu texto utilizavel.',
+      erro_ia: erroIA,
+      tipo: tipo.getString('nome'),
+      modelo_usado: 'fast',
+    })
+  }
+
   const v = new Record($app.findCollectionByNameOrId('variantes'))
   v.set('noticia', noticia.id)
   v.set('canal', canal.id)
