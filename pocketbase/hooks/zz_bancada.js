@@ -565,7 +565,45 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       if (l === '' || l === ':' || l === '-') continue
       saida.push(l)
     }
+
+    // TEXTO CORRIDO vs PEÇA DE FEED. Na peça cada linha é uma lâmina, e a
+    // quebra é informação. No artigo a quebra é acidente do rascunho: a IA
+    // devolve uma frase por linha e o texto sai picado, com um parágrafo de
+    // 12 palavras. Aqui as frases voltam a formar parágrafo de verdade.
+    if (ehTexto) return agruparEmParagrafos(saida.join(' '))
+
     return saida.join('\n').trim()
+  }
+
+  /**
+   * Agrupa frases em parágrafos de 3 (2 a 4), para o artigo ler como artigo.
+   *
+   * Determinístico de propósito: não reescreve nada, só decide onde respirar.
+   * Quebra por fim de frase e junta de três em três — o resultado é o mesmo
+   * texto, com parágrafos de tamanho de leitura.
+   */
+  function agruparEmParagrafos(t) {
+    const bruto = String(t || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (bruto === '') return ''
+    // Divide em frases sem perder o ponto.
+    const frases = bruto.match(/[^.!?]+[.!?]+["')\]]?|[^.!?]+$/g) || [bruto]
+    const porPar = 3
+    const paragrafos = []
+    for (let i = 0; i < frases.length; i += porPar) {
+      const grupo = frases
+        .slice(i, i + porPar)
+        .map(function (f) {
+          return f.trim()
+        })
+        .filter(function (f) {
+          return f.length > 0
+        })
+        .join(' ')
+      if (grupo !== '') paragrafos.push(grupo)
+    }
+    return paragrafos.join('\n\n')
   }
 
   // ---------------------------------------------------------------------
@@ -631,6 +669,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   var minimoPalavras = 25
   if (formatoVar === 'outdoor') minimoPalavras = 20
   else if (formatoVar === 'estatico') minimoPalavras = 4
+  // Artigo tem piso próprio: a Skill pede 300 a 700 palavras. Um artigo de 160
+  // é uma lista de frases soltas, não um artigo — e foi o que saiu na primeira
+  // vez que o verificador barrou o texto grande e a IA "obedeceu" encurtando.
+  else if (formatoVar === 'artigo') minimoPalavras = 280
 
   var gancho = ''
   var texto = ''
