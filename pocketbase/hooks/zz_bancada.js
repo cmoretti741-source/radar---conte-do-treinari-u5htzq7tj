@@ -341,7 +341,15 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       ],
       model: 'fast',
     })
-    const bruto = String(ai.content || '')
+    // A resposta é formato OpenAI: o texto vive em choices[0].message.content.
+    // Ler "ai.content" devolve undefined e o card nasce vazio — descoberto na
+    // sonda de 30/11, que mostrou as chaves reais da resposta.
+    let bruto = ''
+    if (ai && ai.choices && ai.choices[0] && ai.choices[0].message) {
+      bruto = String(ai.choices[0].message.content || '')
+    } else if (ai && ai.content) {
+      bruto = String(ai.content)
+    }
     const m = bruto.match(/\{[\s\S]*\}/)
     if (m) {
       const j = JSON.parse(m[0])
@@ -350,7 +358,7 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       if (j.hashtags) hashtags = String(j.hashtags)
     }
     if (gancho === '' || texto === '') {
-      erroIA = 'A IA devolveu JSON sem gancho ou sem texto. BRUTO: ' + bruto.substring(0, 500)
+      erroIA = 'A IA devolveu JSON sem gancho ou sem texto. BRUTO: ' + bruto.substring(0, 400)
     }
   } catch (errAi) {
     erroIA = 'EXCECAO: ' + String(errAi).substring(0, 300)
