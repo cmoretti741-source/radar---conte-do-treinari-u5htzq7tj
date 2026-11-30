@@ -36,6 +36,7 @@ import {
   Upload,
   Volume2,
   LayoutTemplate,
+  Package,
   XCircle,
 } from 'lucide-react'
 import {
@@ -48,6 +49,7 @@ import {
 } from '@/lib/drive'
 import { montarLamina, papelDaLamina, dataUrlParaBlob, type PapelDiagrama } from '@/lib/diagramador'
 import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnectors'
+import { montarZip, baixarBlob, blobParaBytes, textoParaBytes } from '@/lib/zip'
 
 type Item = {
   variante: string
@@ -127,6 +129,7 @@ export default function Gerar() {
   const [entregando, setEntregando] = useState<string>('')
   const [narrando, setNarrando] = useState<string>('')
   const [montando, setMontando] = useState<string>('')
+  const [empacotando, setEmpacotando] = useState<string>('')
   // Reconexao do Drive: o consentimento pode ser bloqueado como popup, e aí
   // o link fica disponivel para o usuario abrir com um clique dele.
   const [driveBusy, setDriveBusy] = useState(false)
@@ -441,6 +444,128 @@ export default function Gerar() {
     }
   }
 
+  /**
+   * BAIXA O PACOTE (.zip) do criativo — o caminho que funciona sem conector.
+   *
+   * O Drive dentro do app está bloqueado pela plataforma ("Connectors are not
+   * enabled for this app."). Em vez de travar o trabalho, junta as peças
+   * montadas, o áudio da narração, o briefing e um leia-me num arquivo único
+   * para o usuário baixar e arrastar no Drive.
+   *
+   * Nada aqui publica. O pacote é o mesmo conteúdo que o Drive receberia.
+   */
+  async function baixarPacote(varianteId: string) {
+    setEmpacotando(varianteId)
+    try {
+      const v: any = await pb.collection('variantes').getOne(varianteId, {
+        expand: 'noticia,canal,tipo_criativo',
+      })
+      const briefing = v.briefing || {}
+      const laminas: any[] = briefing.laminas || []
+      const tipoNome = v.expand?.tipo_criativo?.nome || briefing.tipo || v.formato || 'criativo'
+      const canalNome = v.expand?.canal?.nome || 'canal'
+      const gancho = v.gancho || ''
+
+      const arquivos: Array<{ nome: string; dados: Uint8Array }> = []
+
+      // 1. Peças montadas nesta sessão (JPEG)
+      const montadas = pecas[v.id] || []
+      for (const p of montadas) {
+        arquivos.push({ nome: p.nome, dados: await blobParaBytes(p.blob) })
+      }
+
+      // 2. Mídia gerada pelo backend (áudio da narração), baixada do Radar
+      const gerados: string[] = Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []
+      for (const nome of gerados) {
+        try {
+          const url = pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, nome)
+          const resp = await fetch(url)
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+          arquivos.push({ nome, dados: new Uint8Array(await resp.arrayBuffer()) })
+        } catch (_) {
+          // Só avisa depois: um áudio que não desceu não pode matar o pacote.
+          arquivos.push({
+            nome: `FALHOU-${nome}.txt`,
+            dados: textoParaBytes('Este arquivo não pôde ser baixado do Radar.'),
+          })
+        }
+      }
+
+      // 3. Textos por lâmina, briefing e leia-me — o pacote é conferível
+      laminas.forEach((l: any, i: number) => {
+        const n = String(i + 1).padStart(2, '0')
+        const partes = [`PEÇA ${n} — ${l.papel || ''}`, '', String(l.texto || '')]
+        if (l.fala) partes.push('', 'FALA', String(l.fala))
+        if (l.duracao) partes.push('', `DURAÇÃO: ${l.duracao}s`)
+        if (l.instrucao) partes.push('', 'INSTRUÇÃO', String(l.instrucao))
+        arquivos.push({ nome: `peca-${n}.txt`, dados: textoParaBytes(partes.join('\n')) })
+      })
+
+      arquivos.push({
+        nome: 'briefing.json',
+        dados: textoParaBytes(JSON.stringify(briefing, null, 2)),
+      })
+
+      const leiaMe = [
+        'CRIATIVO GERADO PELO RADAR',
+        '',
+        `Tipo: ${tipoNome}`,
+        `Canal: ${canalNome}`,
+        `Gancho: ${gancho}`,
+        `Gerado em: ${new Date().toLocaleString('pt-BR')}`,
+        '',
+        `Peças montadas nesta sessão: ${montadas.length}`,
+        `Mídia gerada no backend: ${gerados.length}`,
+        '',
+        'COMO USAR',
+        '1. Arraste esta pasta para o seu Google Drive.',
+        '2. As peças .jpg estão prontas para publicar (1080x1350).',
+        '3. O .mp3 é a narração, quando o tipo pede voz.',
+        '4. briefing.json e os .txt são o registro do que foi aprovado.',
+        '',
+        'Nada aqui foi publicado. A publicação é outra etapa.',
+      ].join('\n')
+      arquivos.push({ nome: 'leia-me.txt', dados: textoParaBytes(leiaMe) })
+
+      if (arquivos.length === 0) {
+        toast({
+          title: 'Nada para empacotar',
+          description: 'Monte as peças ou gere a narração antes de baixar.',
+        })
+        return
+      }
+
+      // Nome do arquivo: dia_tipo_canal_gancho
+      const d = new Date()
+      const p2 = (n: number) => String(n).padStart(2, '0')
+      const dia = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+      const limpa = (t: string) =>
+        String(t || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40)
+
+      const nome = `${dia}_${limpa(tipoNome)}_${limpa(canalNome)}_${limpa(gancho)}.zip`
+      const zip = montarZip(arquivos)
+      baixarBlob(zip, nome)
+
+      toast({
+        title: 'Pacote baixado',
+        description: `${arquivos.length} arquivo(s) em ${nome}. Arraste para o Drive.`,
+      })
+    } catch (err: any) {
+      toast({
+        title: 'Não consegui montar o pacote',
+        description: err?.message || String(err),
+      })
+    } finally {
+      setEmpacotando('')
+    }
+  }
+
   /** Uma variante tem papel de narração no briefing? */
   function temNarracao(l: VarianteLinha): boolean {
     return l.papeis_narracao === true
@@ -612,8 +737,8 @@ export default function Gerar() {
           <CheckCircle2 className="h-4 w-4" />
           <AlertTitle>Drive conectado</AlertTitle>
           <AlertDescription className="text-sm">
-            Se a gravação falhar por permissão, clique em <strong>Reconectar Drive</strong> e
-            autorize o acesso a arquivos na tela do Google.
+            Se a gravação falhar, use <strong>Baixar pacote</strong>: o .zip traz as peças, a
+            narração e o briefing prontos para arrastar no Drive.
           </AlertDescription>
         </Alert>
       )}
@@ -848,6 +973,22 @@ export default function Gerar() {
                       Entregar
                     </Button>
                     <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => baixarPacote(l.id)}
+                      disabled={
+                        empacotando === l.id || (!l.tem_briefing && l.arquivos_gerados.length === 0)
+                      }
+                      title="Baixa um .zip com as peças, a narração e o briefing para arrastar no Drive"
+                    >
+                      {empacotando === l.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Package className="h-4 w-4" />
+                      )}
+                      Baixar pacote
+                    </Button>
+                    <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => marcarNoticiaInteira(l)}
@@ -1011,8 +1152,8 @@ export default function Gerar() {
 
       {selecionadas.length === 0 && (
         <div className="text-xs text-muted-foreground">
-          Nada foi publicado. Use <strong>Entregar</strong> em cada item para montar e gravar no
-          Drive. A publicação é outra etapa.
+          Nada foi publicado. Use <strong>Entregar</strong> para gravar no Drive ou{' '}
+          <strong>Baixar pacote</strong> para levar o .zip na mão. A publicação é outra etapa.
         </div>
       )}
     </div>
