@@ -171,6 +171,29 @@ routerAdd('POST', '/backend/v1/teste/fila', (e) => {
   return e.json(200, { ok: true, total: lista.length, fila: lista })
 })
 
+// Apaga UMA variante pelo id. Serve para tirar um card ruim da fila sem
+// limpar tudo e gerar de novo.
+routerAdd('POST', '/backend/v1/teste/apagar', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const alvo = String(corpo.id || '').trim()
+  if (alvo === '') return e.badRequestError('Informe o id.')
+  try {
+    $app.delete($app.findRecordById('variantes', alvo))
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
+  }
+  return e.json(200, { ok: true, apagado: alvo })
+})
+
 // Cria UM criativo do tipo pedido, só na conta ce.moretti.
 routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   const corpo = e.requestInfo().body || {}
