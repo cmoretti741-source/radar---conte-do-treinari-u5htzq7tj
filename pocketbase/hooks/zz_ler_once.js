@@ -14,6 +14,38 @@ routerAdd('POST', '/backend/v1/ler/once', (e) => {
     }
   }
 
+  // Modo lista: todas as aprovadas, com quantas peças pedem mídia.
+  if (body.listar) {
+    const todas = $app.findRecordsByFilter('variantes', "status = 'aprovado'", '', 300, 0)
+    const saida = []
+    for (let i = 0; i < todas.length; i++) {
+      const r = todas[i]
+      const b = obj(r.get('briefing')) || {}
+      const ls = b.laminas || []
+      let m = 0
+      for (let j = 0; j < ls.length; j++) {
+        const im = ls[j].imagem
+        if (im && String(im).indexOf('tipografico') < 0 && String(im).length > 20) m++
+      }
+      let tipoNome = ''
+      try {
+        tipoNome = $app
+          .findRecordById('tipos_criativo', r.getString('tipo_criativo'))
+          .getString('nome')
+      } catch (_) {}
+      saida.push({
+        id: r.id,
+        gancho: String(r.getString('gancho')).substring(0, 60),
+        formato: r.getString('formato'),
+        tipo: tipoNome,
+        laminas: ls.length,
+        com_midia: m,
+        tem_briefing: ls.length > 0,
+      })
+    }
+    return e.json(200, { ok: true, total: saida.length, variantes: saida })
+  }
+
   const alvo = String(body.variante || '')
   let v = null
   if (alvo !== '') {
