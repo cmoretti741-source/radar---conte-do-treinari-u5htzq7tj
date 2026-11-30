@@ -349,9 +349,11 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       texto = String(j.texto || '')
       if (j.hashtags) hashtags = String(j.hashtags)
     }
-    if (gancho === '' || texto === '') erroIA = 'A IA devolveu JSON sem gancho ou sem texto.'
+    if (gancho === '' || texto === '') {
+      erroIA = 'A IA devolveu JSON sem gancho ou sem texto. BRUTO: ' + bruto.substring(0, 500)
+    }
   } catch (errAi) {
-    erroIA = String(errAi).substring(0, 160)
+    erroIA = 'EXCECAO: ' + String(errAi).substring(0, 300)
   }
 
   // Sem texto a IA falhou: devolve o motivo em vez de tentar gravar um card
