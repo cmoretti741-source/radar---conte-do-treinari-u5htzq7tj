@@ -409,6 +409,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     s = s.replace(/^\s*\d+\s*[\u20e3\ufe0f]?\s*[.)\-\u2013]?\s*/gm, '')
     s = s.replace(/[\u20e3]/g, '')
 
+    // Sobra de rótulo: "**:", ":" ou "-" no começo da linha (o rótulo saiu mas
+    // a pontuação dele ficou).
+    s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
+
     // Linhas que sobraram vazias ou só com símbolo
     const linhas = s.split('\n')
     const saida = []
