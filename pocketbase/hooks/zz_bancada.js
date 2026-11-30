@@ -430,7 +430,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
 
     // Numeração e emoji de lista no começo da linha: "1.", "1)", "1️⃣"
     s = s.replace(/^\s*\d+\s*[\u20e3\ufe0f]?\s*[.)\-\u2013]?\s*/gm, '')
-    s = s.replace(/[\u20e3]/g, '')
+
+    // EMOJI: símbolo não vai para o post. A IA usa "📉", "✅", "👉" para dar
+    // ênfase no rascunho, e no feed isso é ruído de perfil amador.
+    s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}\u{2190}-\u{21FF}]/gu, '')
 
     // Sobra de rótulo: "**:", ":" ou "-" no começo da linha (o rótulo saiu mas
     // a pontuação dele ficou).
