@@ -27,7 +27,9 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   FolderOpen,
   HardDriveDownload,
   Loader2,
@@ -107,6 +109,9 @@ type VarianteLinha = {
   // artigo e entregava 7 JPEGs de 1080x1350 no lugar de um texto.
   saida: string
   unidade: string
+  // O texto aprovado. Só é usado nos tipos com saída "texto": ali o produto
+  // final é o texto, e ele precisa ser lido e copiado no próprio card.
+  texto: string
 }
 
 const ESTADO_ROTULO: Record<string, string> = {
@@ -145,6 +150,8 @@ export default function Gerar() {
   const [pecas, setPecasMap] = useState<
     Record<string, Array<{ blob: Blob; preview: string; nome: string }>>
   >({})
+  // Id da variante cujo texto acabou de ser copiado: vira "Copiado" por 2 s.
+  const [copiado, setCopiado] = useState('')
 
   // filtros
   const [fCanal, setFCanal] = useState('todos')
@@ -237,6 +244,7 @@ export default function Gerar() {
           drive_pasta: v.drive_pasta || '',
           saida: String(br?.saida || ''),
           unidade: String(br?.unidade || 'laminas'),
+          texto: v.texto || '',
           aprovado_em: v.aprovado_em || '',
           papeis_narracao: temNarracaoNoBriefing,
           arquivos_gerados: arquivos,
@@ -591,6 +599,37 @@ export default function Gerar() {
     return l.papeis_narracao === true
   }
 
+  /** Contagem de palavras, para o artigo mostrar o tamanho do texto. */
+  function contarPalavras(t?: string): number {
+    return String(t || '')
+      .split(/\s+/)
+      .filter((p) => p.length > 0).length
+  }
+
+  /**
+   * Copia o texto do artigo.
+   *
+   * O artigo não tem peça para montar: o produto final é o texto, e o destino
+   * é o LinkedIn. Copiar é a ação que ele realmente faz depois de aprovar —
+   * antes o card só tinha "Montar peças" desabilitado sem dizer o porquê.
+   */
+  async function copiarTexto(l: VarianteLinha) {
+    try {
+      await navigator.clipboard.writeText(l.texto || '')
+      setCopiado(l.id)
+      setTimeout(() => setCopiado(''), 2000)
+      toast({
+        title: 'Texto copiado',
+        description: `${contarPalavras(l.texto)} palavras na área de transferência.`,
+      })
+    } catch {
+      toast({
+        title: 'O navegador bloqueou a cópia',
+        description: 'Abra o texto no card e selecione manualmente.',
+      })
+    }
+  }
+
   /**
    * Entrega o criativo no Drive.
    *
@@ -923,6 +962,21 @@ export default function Gerar() {
                       </div>
                     )}
 
+                    {/* ARTIGO: o produto final é o TEXTO. Antes o card mostrava
+                        "Montar peças" desabilitado, sem explicar por quê, e o
+                        texto aprovado não aparecia em lugar nenhum desta tela.
+                        Agora o card traz o texto, para ler e copiar. */}
+                    {l.saida === 'texto' && (
+                      <details className="mt-2 rounded-md border bg-secondary/40 p-2">
+                        <summary className="cursor-pointer text-xs font-medium text-foreground select-none">
+                          Ver o texto do artigo ({contarPalavras(l.texto)} palavras)
+                        </summary>
+                        <p className="mt-2 whitespace-pre-line text-xs text-foreground/90 leading-relaxed">
+                          {l.texto || '(sem texto)'}
+                        </p>
+                      </details>
+                    )}
+
                     {(pecas[l.id] || []).length > 0 && (
                       <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
                         {(pecas[l.id] || []).map((p, i) => (
@@ -940,26 +994,43 @@ export default function Gerar() {
                     )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">
-                    <Button
-                      variant="default"
-                      size="sm"
-                      onClick={() => montarPecas(l.id)}
-                      disabled={montando === l.id || !l.tem_briefing || l.saida === 'texto'}
-                      title={
-                        l.saida === 'texto'
-                          ? 'Artigo entrega texto, não peça: não há lâmina para montar'
-                          : l.tem_briefing
-                            ? 'Desenhar as peças 1080×1350 a partir do briefing'
+                    {/* ARTIGO: "Montar peças" não existe — a peça é o texto.
+                        No lugar entra "Copiar texto", que é a ação real dele:
+                        levar o texto para o LinkedIn. */}
+                    {l.saida === 'texto' ? (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        onClick={() => copiarTexto(l)}
+                        title="Copiar o texto do artigo para colar no LinkedIn"
+                      >
+                        {copiado === l.id ? (
+                          <Check className="h-4 w-4" />
+                        ) : (
+                          <Copy className="h-4 w-4" />
+                        )}
+                        {copiado === l.id ? 'Copiado' : 'Copiar texto'}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        onClick={() => montarPecas(l.id)}
+                        disabled={montando === l.id || !l.tem_briefing}
+                        title={
+                          l.tem_briefing
+                            ? 'Desenhar as peças a partir do briefing'
                             : 'Gere as instruções de IA antes'
-                      }
-                    >
-                      {montando === l.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <LayoutTemplate className="h-4 w-4" />
-                      )}
-                      Montar peças
-                    </Button>
+                        }
+                      >
+                        {montando === l.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <LayoutTemplate className="h-4 w-4" />
+                        )}
+                        Montar peças
+                      </Button>
+                    )}
                     {temNarracao(l) && (
                       <Button
                         variant="secondary"
