@@ -1034,18 +1034,18 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   }
 
   // ---------------------------------------------------------------------
-  // TÍTULO EM TEXTO SEPARADO PARA O LINKEDIN (achado do pacote, 01/12).
+  // TÍTULO EM LINHA PRÓPRIA PARA O LINKEDIN (achado do pacote, 01/12).
   //
-  // O pacote de 9 arquivos mostrou que o texto gravado começa com o título
+  // O pacote de 9 arquivos mostrou que o texto gravado vinha com o título
   // colado no primeiro parágrafo:
   //   "Juros de crédito empresarial chegam a 24,37% e ampliam risco para o
   //    estoque de fim de ano O aumento dos custos financeiros exige..."
-  // e ainda repete uma frase ("exige revisão de estratégias" / "exige
-  // reavaliação urgente"). O LinkedIn corta o início do texto como manchete:
-  // sem quebra de linha, ele mostra título e parágrafo emendados.
+  // O LinkedIn usa o começo do texto como manchete: colado, ele mostra título
+  // e parágrafo emendados.
   //
-  // Aqui o título é separado por LINHA e a frase repetida é removida.
-  // Faz-se no código porque pedir isso à IA em prosa não funcionou.
+  // Adivinhar onde o título termina, por regex, é chute — e chute erra. Por
+  // isso título e subtítulo passaram a vir em CAMPO PRÓPRIO no pedido à IA, e
+  // aqui só se organiza o que veio.
   // ---------------------------------------------------------------------
   // Formata o artigo para o LinkedIn: TITULO (linha propria), subtitulo,
   // paragrafos e CTA. Nao reescreve nada — so organiza o que a IA devolveu.
@@ -1054,9 +1054,15 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   // vazios, tenta ler do proprio texto; se o texto vier em bloco unico, repara
   // o titulo emendado como ultimo recurso.
   function montarArtigo(t, titulo, subtitulo) {
-    var corpo = String(t || '').replace(/\r/g, '').trim()
-    var tit = String(titulo || '').replace(/\s+/g, ' ').trim()
-    var sub = String(subtitulo || '').replace(/\s+/g, ' ').trim()
+    var corpo = String(t || '')
+      .replace(/\r/g, '')
+      .trim()
+    var tit = String(titulo || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    var sub = String(subtitulo || '')
+      .replace(/\s+/g, ' ')
+      .trim()
     if (corpo === '') return ''
 
     // 1. Corta frase final incompleta (o corte pelo teto deixa texto sem fim).
@@ -1064,7 +1070,7 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       var ultimoFim = Math.max(
         corpo.lastIndexOf('.'),
         corpo.lastIndexOf('!'),
-        corpo.lastIndexOf('?')
+        corpo.lastIndexOf('?'),
       )
       if (ultimoFim > corpo.length * 0.5) corpo = corpo.substring(0, ultimoFim + 1)
     }
@@ -1106,10 +1112,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     if (tit !== '') saida.push(tit)
     if (sub !== '') saida.push(sub)
     saida.push(blocos.join('\n\n'))
-    return saida.join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
-  }    }
-
-    return corpo.replace(/\n{3,}/g, '\n\n').trim()
+    return saida
+      .join('\n\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
   }
 
   // ---------------------------------------------------------------------
