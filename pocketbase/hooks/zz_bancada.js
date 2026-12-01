@@ -119,6 +119,119 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// REPRODUZ o filtro que o motor faz antes de gerar: para cada canal ativo,
+// diz qual tipo ele receberia e se a grade autoriza. Serve para provar a regra
+// sem precisar da CRON_KEY do motor.
+routerAdd('POST', '/backend/v1/teste/simular_grade', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  function semAc(s) {
+    return String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+  }
+  function chaveSimples(s) {
+    return semAc(String(s || ''))
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+  }
+
+  let clienteId = ''
+  try {
+    clienteId = $app.findFirstRecordByFilter('clientes', "tipo = 'proprio'").id
+  } catch (_) {
+    return e.json(200, { ok: false, mensagem: 'sem cliente' })
+  }
+
+  const canais = $app.findRecordsByFilter(
+    'canais',
+    "cliente = '" + clienteId + "' && ativo = true",
+    '',
+    0,
+    0,
+  )
+  const tiposAtivos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', '', 0, 0)
+  const vinculos = $app.findRecordsByFilter(
+    'rede_tipos',
+    "ativo = true && cliente = '" + clienteId + "'",
+    '',
+    0,
+    0,
+  )
+  const pares = {}
+  for (let i = 0; i < vinculos.length; i++) {
+    pares[
+      chaveSimples(vinculos[i].getString('tipo_rede')) +
+        '|' +
+        String(vinculos[i].getString('tipo_criativo'))
+    ] = true
+  }
+
+  // Mesma tabela fixa do motor, para simular o formato preferido de cada rede.
+  const preferido = {
+    instagram: 'carrossel',
+    linkedin: 'artigo',
+    facebook: 'estatico',
+    youtube: 'artigo',
+  }
+
+  function tipoDoNome(nome) {
+    const alvo = chaveSimples(nome)
+    if (alvo === '') return null
+    const alvos = alvo === 'reel' ? ['reel', 'reels'] : [alvo]
+    for (let i = 0; i < tiposAtivos.length; i++) {
+      const n = chaveSimples(tiposAtivos[i].getString('nome'))
+      for (let j = 0; j < alvos.length; j++) {
+        const c = alvos[j]
+        if (n === c || n.indexOf(c) === 0 || c.indexOf(n) === 0) return tiposAtivos[i]
+      }
+    }
+    return null
+  }
+
+  const resultado = []
+  for (let c = 0; c < canais.length; c++) {
+    const rede = String(canais[c].getString('tipo_rede') || 'instagram').toLowerCase()
+    const pref = preferido[rede] || 'carrossel'
+    let escolhido = null
+    const t1 = tipoDoNome(pref)
+    if (t1 && pares[chaveSimples(rede) + '|' + String(t1.id)]) escolhido = t1
+    if (!escolhido) {
+      for (let i = 0; i < tiposAtivos.length; i++) {
+        if (pares[chaveSimples(rede) + '|' + String(tiposAtivos[i].id)]) {
+          escolhido = tiposAtivos[i]
+          break
+        }
+      }
+    }
+    resultado.push({
+      canal: canais[c].getString('nome'),
+      rede: rede,
+      formato_preferido: pref,
+      tipo_que_recebe: escolhido ? escolhido.getString('nome') : null,
+      gera_card: !!escolhido,
+      motivo: escolhido ? 'autorizado pela grade' : 'rede sem tipo ligado na grade',
+    })
+  }
+
+  return e.json(200, {
+    ok: true,
+    canais_ativos: canais.length,
+    geram_card: resultado.filter(function (r) {
+      return r.gera_card
+    }).length,
+    detalhe: resultado,
+  })
+})
+
 // Liga/desliga um canal. Usada para testar o vinculo rede x tipo sem abrir a
 // tela; sempre desligar de volta no fim do teste.
 routerAdd('POST', '/backend/v1/teste/canal_ativo', (e) => {
