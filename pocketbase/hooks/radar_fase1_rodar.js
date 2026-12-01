@@ -569,7 +569,19 @@ routerAdd('POST', '/backend/v1/fase1/rodar', (e) => {
   }
   try {
     const r = rodarCaptura()
-    return e.json(200, { ok: true, resumo: r })
+    // Diagnostico: devolve os ultimos erros gravados, para nao precisar abrir a tela.
+    let ultimos = []
+    try {
+      const es = $app.findRecordsByFilter('extracoes_erros', '', '-created', 5, 0)
+      for (let i = 0; i < es.length; i++) {
+        ultimos.push({
+          etapa: es[i].getString('etapa'),
+          codigo: es[i].getString('codigo_erro'),
+          mensagem: es[i].getString('mensagem'),
+        })
+      }
+    } catch (_) {}
+    return e.json(200, { ok: true, resumo: r, erros: ultimos })
   } catch (err) {
     try {
       registrarErro('', 'extracao', 'fatal', String(err), '')
