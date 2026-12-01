@@ -119,6 +119,44 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Diagnostico da coleta: quais termos estao ativos e por que os itens do RSS
+// nao casaram. Foi criada porque o disparo devolveu "0 casaram" em 316 itens e
+// nao havia como saber se era termo estreito, termo vazio ou fonte errada.
+routerAdd('POST', '/backend/v1/teste/termos', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const ts = $app.findRecordsByFilter('termos', '', 'prioridade', 0, 0)
+  const lista = []
+  for (let i = 0; i < ts.length; i++) {
+    lista.push({
+      id: ts[i].id,
+      nome: ts[i].getString('nome'),
+      ativo: !!ts[i].getBool('ativo'),
+      prioridade: ts[i].getInt('prioridade'),
+      sinonimos: String(ts[i].get('sinonimos') || ''),
+    })
+  }
+  const fs = $app.findRecordsByFilter('fontes', '', 'nome', 0, 0)
+  const fontes = []
+  for (let f = 0; f < fs.length; f++) {
+    fontes.push({
+      nome: fs[f].getString('nome'),
+      ativo: !!fs[f].getBool('ativo'),
+      ultimo_status: fs[f].getString('ultimo_status'),
+      ultima_leitura: fs[f].getString('ultima_leitura'),
+    })
+  }
+  return e.json(200, { ok: true, termos: lista, fontes: fontes })
+})
+
 // Liga/desliga um par (rede, tipo) na grade. Só para teste.
 routerAdd('POST', '/backend/v1/teste/vinculo_ativo', (e) => {
   const corpo = e.requestInfo().body || {}
