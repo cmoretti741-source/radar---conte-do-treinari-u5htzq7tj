@@ -634,6 +634,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // Emoji e símbolo: no feed é ruído de perfil amador.
     s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}\u{2190}-\u{21FF}]/gu, '')
 
+    // Número solto que sobrou do emoji ("3️⃣ 3 O aumento..."): o emoji já saiu,
+    // mas o dígito ficou. Só no COMEÇO da linha, seguido de espaço + maiúscula,
+    // para não comer número no meio de frase ("subiu 3 pontos" é dado).
+    s = s.replace(/^\s*\d{1,2}\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/gm, '')
+
     // Sobra de rótulo virou só pontuação
     s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
 
@@ -660,10 +665,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     sanearMotor.removidas = sanearMotor.removidas || []
 
     // Vocabulário que o Carlos proibiu.
+    // Troca com CONCORDÂNCIA: "na linha de produção" virava "na operações"
+    // (errado). O artigo é capturado junto e reposto no singular.
     const trocas = [
+      [/\b(no|na|nos|nas)\s+linhas?\s+de\s+produ[çc][ãa]o/gi, 'no Gemba'],
+      [/\b(no|na|nos|nas)\s+linhas?\s+de\s+montagem/gi, 'no Gemba'],
       [/ch[ãa]o de f[áa]brica/gi, 'Gemba'],
-      [/linhas? de montagem/gi, 'opera\u00e7\u00f5es'],
-      [/linhas? de produ[çc][ãa]o/gi, 'opera\u00e7\u00f5es'],
+      [/linhas? de montagem/gi, 'opera\u00e7\u00e3o'],
+      [/linhas? de produ[çc][ãa]o/gi, 'opera\u00e7\u00e3o'],
       [/\bplantas?\b/gi, 'opera\u00e7\u00e3o'],
       [/para quem produz/gi, 'para quem opera'],
       [/donos? de ind[úu]stria/gi, 'donos de opera\u00e7\u00e3o'],
@@ -864,89 +873,117 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         let hashtags = tagsPorRede[rede] || ''
         let ok = false
 
-        try {
-          const ai = $ai.chat({
-            messages: [
-              { role: 'system', content: sistema },
-              { role: 'user', content: pedido },
-            ],
-            model: 'fast',
-          })
-          // $ai.chat devolve no formato OpenAI: o texto está em
-          // choices[0].message.content, NÃO em .content. Ler .content dava
-          // string vazia e o motor culpava a IA por "não devolver JSON" —
-          // as 5 tentativas da rodada de 01/12 falharam exatamente aqui.
-          let bruto = ''
-          if (ai && ai.choices && ai.choices[0] && ai.choices[0].message) {
-            bruto = String(ai.choices[0].message.content || '')
-          } else if (ai && ai.content) {
-            bruto = String(ai.content)
-          }
-          chamadas++
-          const m = bruto.match(/\{[\s\S]*\}/)
-          if (!m) {
-            // Guarda o começo da resposta: sem isso o erro diz só "sem JSON" e
-            // não dá para saber se a IA recusou, devolveu markdown ou vazio.
-            erros.push(
-              fonteNome +
-                ' / ' +
-                canal.getString('nome') +
-                ': sem JSON. Inicio da resposta: ' +
-                JSON.stringify(bruto.substring(0, 160)),
-            )
-          }
-          if (m) {
-            const j = JSON.parse(m[0])
-            // ORDEM IMPORTA: limpa a marcação, SANEIA (remove invenção e
-            // vocabulário proibido), e só então mede. Medir antes de sanear
-            // aprova texto que o saneador esvazia.
-            gancho = sanearMotor(limparTextoMotor(String(j.gancho || '')), noticiaAtual)
-              .split('\n')[0]
-              .substring(0, 200)
-            texto = sanearMotor(limparTextoMotor(String(j.texto || '')), noticiaAtual)
-            if (j.hashtags) hashtags = String(j.hashtags)
-
-            // PISO POR TIPO. Estático é UMA frase curta — mas "uma frase" não
-            // é "uma palavra": em 01/12 saiu `@IndustriaEficiente` como texto
-            // inteiro. Piso de 4 palavras pega isso sem exigir parágrafo.
-            const nPalavras = String(texto)
-              .split(/\s+/)
-              .filter(function (p) {
-                return p.length > 0
-              }).length
-            const piso =
-              formatoDoTipo(tipoDoCanal) === 'estatico'
-                ? 4
-                : formatoDoTipo(tipoDoCanal) === 'outdoor'
-                  ? 12
-                  : 20
-            if (nPalavras < piso) {
+        // ATÉ 3 TENTATIVAS POR CARD. Quando o saneador derruba quase tudo, o
+        // defeito é de invenção da IA, e pedir de novo com o aviso funciona
+        // melhor que publicar o resto mutilado. O teto de IA continua valendo:
+        // cada tentativa conta em `chamadas`.
+        let aviso = ''
+        for (let tent = 1; tent <= 3 && !ok; tent++) {
+          if (chamadas >= TETO_IA) break
+          const pedidoTentativa =
+            aviso === ''
+              ? pedido
+              : pedido +
+                '\n\nATENCAO: a tentativa anterior foi descartada porque ' +
+                aviso +
+                '. Escreva de novo SEM esse problema: nao invente experiencia pessoal, ' +
+                'nao use emoji nem numeracao de lamina, e trate o assunto sem citar data ' +
+                'que nao esteja na noticia.'
+          try {
+            const ai = $ai.chat({
+              messages: [
+                { role: 'system', content: sistema },
+                { role: 'user', content: pedidoTentativa },
+              ],
+              model: 'fast',
+            })
+            // $ai.chat devolve no formato OpenAI: o texto está em
+            // choices[0].message.content, NÃO em .content. Ler .content dava
+            // string vazia e o motor culpava a IA por "não devolver JSON" —
+            // as 5 tentativas da rodada de 01/12 falharam exatamente aqui.
+            let bruto = ''
+            if (ai && ai.choices && ai.choices[0] && ai.choices[0].message) {
+              bruto = String(ai.choices[0].message.content || '')
+            } else if (ai && ai.content) {
+              bruto = String(ai.content)
+            }
+            chamadas++
+            const m = bruto.match(/\{[\s\S]*\}/)
+            if (!m) {
+              // Guarda o começo da resposta: sem isso o erro diz só "sem JSON" e
+              // não dá para saber se a IA recusou, devolveu markdown ou vazio.
               erros.push(
                 fonteNome +
                   ' / ' +
                   canal.getString('nome') +
-                  ' (' +
-                  formatoEfetivo +
-                  '): texto curto demais apos saneamento (' +
-                  nPalavras +
-                  ' palavra(s), piso ' +
-                  piso +
-                  ')',
+                  ': sem JSON. Inicio da resposta: ' +
+                  JSON.stringify(bruto.substring(0, 160)),
               )
-              continue
             }
-            ok = gancho !== '' && texto !== ''
+            if (m) {
+              const j = JSON.parse(m[0])
+              // ORDEM IMPORTA: limpa a marcação, SANEIA (remove invenção e
+              // vocabulário proibido), e só então mede. Medir antes de sanear
+              // aprova texto que o saneador esvazia.
+              gancho = sanearMotor(limparTextoMotor(String(j.gancho || '')), noticiaAtual)
+                .split('\n')[0]
+                .substring(0, 200)
+              texto = sanearMotor(limparTextoMotor(String(j.texto || '')), noticiaAtual)
+              if (j.hashtags) hashtags = String(j.hashtags)
+
+              // PISO POR TIPO. Estático é UMA frase curta — mas "uma frase" não
+              // é "uma palavra": em 01/12 saiu `@IndustriaEficiente` como texto
+              // inteiro. Piso de 4 palavras pega isso sem exigir parágrafo.
+              const nPalavras = String(texto)
+                .split(/\s+/)
+                .filter(function (p) {
+                  return p.length > 0
+                }).length
+              const piso =
+                formatoDoTipo(tipoDoCanal) === 'estatico'
+                  ? 4
+                  : formatoDoTipo(tipoDoCanal) === 'outdoor'
+                    ? 12
+                    : 20
+              if (nPalavras < piso) {
+                // Texto que o saneador esvaziou perdeu quase tudo para invenção.
+                // Antes isso virava card mutilado ("Agora foco em eficiência
+                // energética." como outdoor inteiro). Agora a tentativa é
+                // DESCARTADA e o laço pede de novo, dizendo o que houve — uma
+                // segunda tentativa com o aviso costuma vir sem a invenção.
+                aviso =
+                  'sobrou ' +
+                  nPalavras +
+                  ' de ' +
+                  piso +
+                  ' palavras minimas apos remover invencao ou vocabulario proibido'
+                gancho = ''
+                texto = ''
+                continue
+              }
+              ok = gancho !== '' && texto !== ''
+              if (!ok) aviso = 'a resposta veio sem gancho ou sem texto'
+            } else {
+              aviso = 'a resposta nao tinha JSON'
+            }
+          } catch (err) {
+            aviso = 'erro ao chamar a IA: ' + String(err).substring(0, 100)
+            erros.push(
+              fonteNome + ' / ' + canal.getString('nome') + ': ' + String(err).substring(0, 120),
+            )
           }
-        } catch (err) {
-          erros.push(
-            fonteNome + ' / ' + canal.getString('nome') + ': ' + String(err).substring(0, 120),
-          )
-          continue
         }
 
         if (!ok) {
           erros.push(
-            fonteNome + ' / ' + canal.getString('nome') + ': a IA nao devolveu JSON utilizavel.',
+            fonteNome +
+              ' / ' +
+              canal.getString('nome') +
+              ' (' +
+              formatoEfetivo +
+              '): 3 tentativas sem texto utilizavel (' +
+              aviso +
+              ')',
           )
           continue
         }
