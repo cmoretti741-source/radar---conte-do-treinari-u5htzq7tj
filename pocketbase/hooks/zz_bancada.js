@@ -353,10 +353,7 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
     const fonteAtual = fonte || { titulo: '', resumo: '' }
     const removidas = []
     const trocas = [
-      [
-        /\b[ée]\s+demiss(ã|a)o\s*\?\s*(n(ã|a)o[,.]?\s*)?/gi,
-        'A resposta é adequar o headcount ao volume de trabalho. ',
-      ],
+      [/[^.!?\n]*\bdemiss(ã|a)o\s*\?\s*n(ã|a)o\s*[.,!]?\s*/gi, ''],
       [/\bdemiss(õ|o)es?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
       [/\bdemitir\b/gi, 'adequar o headcount'],
       [/\bdemitiu\b/gi, 'adequou o headcount'],

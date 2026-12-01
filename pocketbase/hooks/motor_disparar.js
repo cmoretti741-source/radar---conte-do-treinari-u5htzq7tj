@@ -695,10 +695,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // mesmo com a regra no ar. Aqui é código.
       // "demissão?" como pergunta retórica ("O caminho é demissão? Não.") vira
       // a própria resposta: dizer "a caminhada é demissão?" é falar em demissão.
-      [
-        /\b[ée]\s+demiss(ã|a)o\s*\?\s*(n(ã|a)o[,.]?\s*)?/gi,
-        'A resposta é adequar o headcount ao volume de trabalho. ',
-      ],
+      // A pergunta retórica inteira sai. Substituir por texto deixava resto sem
+      // sujeito ("O caminho A resposta é adequar..."). Como a frase seguinte já
+      // diz o certo ("É adequação do headcount..."), remover basta.
+      [/[^.!?\n]*\bdemiss(ã|a)o\s*\?\s*n(ã|a)o\s*[.,!]?\s*/gi, ''],
       [/\bdemiss(õ|o)es?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
       [/\bdemitir\b/gi, 'adequar o headcount'],
       [/\bdemitiu\b/gi, 'adequou o headcount'],
