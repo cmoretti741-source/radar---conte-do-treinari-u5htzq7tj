@@ -1316,6 +1316,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         variante.set('angulo', escolha.angulo)
         variante.set('publico', escolha.publico)
         variante.set('objecao', objecao)
+        // PASSADA FINAL, imediatamente antes de gravar (01/12). O saneador já
+        // roda na geração, mas medi que "Capa: ..." e "GANCHO: ..." ainda
+        // chegaram ao card: o texto gravado não passava por limpeza de novo.
+        // Aqui não há como escapar — o que vai para o banco é o que sai daqui.
+        texto = sanearMotor(limparTextoMotor(String(texto || '')), noticiaAtual)
+        gancho = sanearMotor(limparTextoMotor(String(gancho || '')), noticiaAtual)
+          .split('\n')[0]
+          .substring(0, 200)
         variante.set('gancho', gancho)
         variante.set('texto', texto)
         variante.set('hashtags', hashtags)
