@@ -298,6 +298,7 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
       if (s === antes) break
     }
     s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}\u{2190}-\u{21FF}]/gu, '')
+    s = s.replace(/^\s*\d{1,2}\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/gm, '')
     s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
     const linhas = s.split('\n')
     const saida = []
@@ -314,9 +315,11 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
     const fonteAtual = fonte || { titulo: '', resumo: '' }
     const removidas = []
     const trocas = [
+      [/\b(no|na|nos|nas)\s+linhas?\s+de\s+produ[çc][ãa]o/gi, 'no Gemba'],
+      [/\b(no|na|nos|nas)\s+linhas?\s+de\s+montagem/gi, 'no Gemba'],
       [/ch[ãa]o de f[áa]brica/gi, 'Gemba'],
-      [/linhas? de montagem/gi, 'opera\u00e7\u00f5es'],
-      [/linhas? de produ[çc][ãa]o/gi, 'opera\u00e7\u00f5es'],
+      [/linhas? de montagem/gi, 'opera\u00e7\u00e3o'],
+      [/linhas? de produ[çc][ãa]o/gi, 'opera\u00e7\u00e3o'],
       [/\bplantas?\b/gi, 'opera\u00e7\u00e3o'],
       [/para quem produz/gi, 'para quem opera'],
       [/donos? de ind[úu]stria/gi, 'donos de opera\u00e7\u00e3o'],
