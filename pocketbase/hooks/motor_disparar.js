@@ -686,6 +686,17 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // para não comer número no meio de frase ("subiu 3 pontos" é dado).
     s = s.replace(/^\s*\d{1,2}\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/gm, '')
 
+    // "1." SOZINHO NA LINHA (medido 01/12 num Reels: o texto começava com "1.").
+    // É o resto da numeração de roteiro: o rótulo saiu, o número ficou na sua
+    // própria linha. Aqui o número com pontuação e NADA mais na linha some.
+    // Cuidado: só remove a linha quando ela é SÓ o número; "2.500 peças" não entra.
+    s = s.replace(new RegExp('^[ \\t]*\\d{1,2}\\s*[.)]\\s*$', 'gm'), '')
+
+    // "1. Reduza o custo" no COMEÇO da linha: numeração de roteiro com o texto
+    // na mesma linha. Sai o número, fica a frase. Exige espaço depois do ponto
+    // e maiúscula, para não comer "2.500 peças por turno".
+    s = s.replace(new RegExp('^[ \\t]*\\d{1,2}[.)]\\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])', 'gm'), '')
+
     // RÓTULO NO MEIO DO TEXTO (medido 02/12): "Slide 2 – O erro que...",
     // "Gancho (0-3s): Se o motor...", "Problema (3-10s): ...". A limpeza acima
     // só olhava o COMEÇO DA LINHA, e o texto vem em bloco único — então o
@@ -746,7 +757,71 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // sujeito ("O caminho A resposta é adequar..."). Como a frase seguinte já
       // diz o certo ("É adequação do headcount..."), remover basta.
       [/[^.!?\n]*\bdemiss(ã|a)o\s*\?\s*n(ã|a)o\s*[.,!]?\s*/gi, ''],
-      [/\bdemiss(õ|o)es?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
+      // SUBSTANTIVO x VERBO (corrigido 01/12).
+      //
+      // Dois defeitos medidos na rodada de 01/12:
+      //
+      // (a) A regra antiga escrevia /\bdemiss(õ|o)es?\b/ — isso casa
+      //     "demissões", nunca "demissão". O singular, que é o caso comum,
+      //     passava A SALVO do filtro. Corrigido: (ã|a)o para singular e
+      //     (õ|o)es para plural.
+      //
+      // (b) Tudo virava "adequação do headcount", que é SUBSTANTIVO. Onde a
+      //     palavra ocupava lugar de VERBO, saía "AJUSTAMOS A ADEQUAÇÃO DO
+      //     HEADCOUNT" — frase sem sentido (foi o que saiu no Reels).
+      //
+      // A ordem importa: o verbo que vem ANTES decide. Não há lookbehind
+      // (o goja não garante ES2018), então o verbo é escrito por extenso.
+      [
+        /\b(fazer|fez|faz|fazem|fazendo|realizar|realizou|realiza|realizando|fui|foi|é|era|eram|ser|pode|podem|podia|poderia|vai|vou|vamos|quer|queria|precisa|precisam|precisava|decidir|decidiu|decide|optar|optou|opta|escolher|escolheu|evitar|evitou|evita|propor|propôs|sugerir|sugeriu|defender|defendeu|aprovar|aprovou|anunciar|anunciou|planejar|planejou|cogitar|cogitou|considerar|considerou|pensar|pensou|falar|falou)\s+(?:em\s+)?(?:a\s+|o\s+|um\s+|uma\s+|as\s+|os\s+)?demiss(ã|a)o\b/gi,
+        function (m0, verbo) {
+          // "pensar em demissão" e "falar em demissão" pedem o infinitivo com "em".
+          if (/^(pensar|pensou|falar|falou)$/i.test(verbo)) {
+            return verbo + ' em adequar o headcount'
+          }
+          return verbo + ' adequar o headcount'
+        },
+      ],
+      [
+        /\b(fizeram|fazem|realizaram|decidiram|optaram|escolheram|cogitaram|consideraram|aprovaram|anunciaram|planejaram|defenderam|sugeriram)\s+(?:a\s+|o\s+|as\s+|os\s+)?demiss(õ|o)es\b/gi,
+        '$1 adequar o headcount',
+      ],
+      // VERBO CONJUGADO + "demissão": a troca precisa manter o TEMPO VERBAL.
+      // "ajustamos a demissão" → "adequamos o headcount" (não "adequar", que
+      // vira infinitivo solto depois da vírgula). Cada forma é escrita por
+      // extenso porque não há conjugador aqui.
+      [
+        /\b(ajustamos|fizemos|realizamos|aplicamos|promovemos|executamos|tomamos|adotamos|optamos\s+por|decidimos\s+por)\s+(?:a\s+|o\s+|uma\s+)?demiss(ã|a)o\b/gi,
+        'adequamos o headcount',
+      ],
+      [
+        /\b(ajustou|fez|realizou|aplicou|promoveu|executou|tomou|adotou|optou\s+por|decidiu\s+por)\s+(?:a\s+|o\s+|uma\s+)?demiss(ã|a)o\b/gi,
+        'adequou o headcount',
+      ],
+      [
+        /\b(ajustar|fazer|realizar|aplicar|promover|executar|tomar|adotar|optar\s+por|decidir\s+por)\s+(?:a\s+|o\s+|uma\s+)?demiss(ã|a)o\b/gi,
+        'adequar o headcount',
+      ],
+      [
+        /\b(ajusta|faz|realiza|aplica|promove|executa|toma|adota|opta\s+por|decide\s+por)\s+(?:a\s+|o\s+|uma\s+)?demiss(ã|a)o\b/gi,
+        'adequa o headcount',
+      ],
+      // "sem demissão" precisa vir ANTES do caso genérico: o certo é o
+      // resultado ("sem reduzir o headcount"), não "sem adequação".
+      [/\bsem\s+demiss(ã|a)o\b/gi, 'sem reduzir o headcount'],
+      [/\bsem\s+demiss(õ|o)es\b/gi, 'sem reduzir o headcount'],
+      // Verbo de existência pede substantivo.
+      [
+        /(\b(?:houve|haverá|havera|havia|terá|tera|tinha|tem|têm)\s+(?:a\s+|o\s+|uma\s+)?)demiss(ã|a)o\b/gi,
+        '$1adequa\u00e7\u00e3o do headcount',
+      ],
+      [
+        /(\b(?:houve|haverá|havera|havia|terá|tera|tinha|tem|têm)\s+(?:a\s+|o\s+|as\s+|os\s+)?)demiss(õ|o)es\b/gi,
+        '$1adequa\u00e7\u00f5es do headcount',
+      ],
+      // Resto: substantivo, com plural correto.
+      [/\bdemiss(õ|o)es\b/gi, 'adequa\u00e7\u00f5es do headcount'],
+      [/\bdemiss(ã|a)o\b/gi, 'adequa\u00e7\u00e3o do headcount'],
       [/\bdemitir\b/gi, 'adequar o headcount'],
       [/\bdemitiu\b/gi, 'adequou o headcount'],
       [/\bdesligamentos?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
@@ -797,6 +872,23 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // o headcount".
     s = s.replace(/\bsem\s+adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi, 'sem reduzir o headcount')
     s = s.replace(/\bsem\s+adequar\s+o\s+headcount\b/gi, 'sem reduzir o headcount')
+
+    // RESÍDUO DA TROCA: "ajustamos a adequação do headcount" — verbo genérico
+    // empilhado com o substantivo que a troca colocou no lugar de um verbo.
+    // O texto original dizia "ajustamos a demissão"; a frase certa é
+    // "adequamos o headcount". Aqui o verbo genérico cede lugar ao certo.
+    s = s.replace(
+      /\b(ajustar|ajustou|ajusta|ajustamos|fazer|fez|faz|fazemos|realizar|realizou|realiza|realizamos|aplicar|aplicou|aplica|aplicamos|promover|promoveu|promove|promovemos|executar|executou|executa|executamos)\s+(?:a\s+|o\s+|uma\s+|um\s+)?adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi,
+      'adequar o headcount',
+    )
+    s = s.replace(
+      /\b(ajustamos|fizemos|realizamos|aplicamos|promovemos|executamos)\s+(?:a\s+|o\s+|uma\s+|um\s+)?adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi,
+      'adequamos o headcount',
+    )
+    s = s.replace(
+      /\b(ajustou|fez|realizou|aplicou|promoveu|executou)\s+(?:a\s+|o\s+|uma\s+|um\s+)?adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi,
+      'adequou o headcount',
+    )
 
     // Numeração que sobrou no meio do parágrafo.
     s = s.replace(/([.!?])\s+\d{1,2}\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/g, '$1 ')
