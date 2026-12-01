@@ -249,7 +249,13 @@ routerAdd('POST', '/backend/v1/fase1/rodar', (e) => {
       }
       var xml = ''
       try {
-        xml = String(resposta.body)
+        if (typeof resposta.body === 'string') {
+          xml = resposta.body
+        } else if (resposta.body && typeof resposta.body.length === 'number') {
+          xml = new TextDecoder('utf-8').decode(resposta.body)
+        } else {
+          xml = String(resposta.body)
+        }
       } catch (e) {
         xml = ''
       }

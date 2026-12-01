@@ -250,7 +250,13 @@ cronAdd('radar_fase1_captura', '0 10,12,14,16,18,20,22 * * *', () => {
       }
       var xml = ''
       try {
-        xml = String(resposta.body)
+        if (typeof resposta.body === 'string') {
+          xml = resposta.body
+        } else if (resposta.body && typeof resposta.body.length === 'number') {
+          xml = new TextDecoder('utf-8').decode(resposta.body)
+        } else {
+          xml = String(resposta.body)
+        }
       } catch (e) {
         xml = ''
       }
