@@ -771,8 +771,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // "um erro que cometi". A primeira pessoa só pode opinar, nunca relatar
       // experiência vivida. A frase inteira sai.
       /\buma vez\s+(eu\s+)?(fiz|tentei|errei|vi|percebi|aprendi)\b/i,
-      /\bo erro que\s+(eu\s+)?cometi\b/i,
+      /\b(um|o)\s+erro\s+que\s+(eu\s+)?cometi\b/i,
       /\b(eu\s+)?cometi\s+(um\s+|o\s+)?erro\b/i,
+      /\bo\s+erro\s+foi\s+(meu|meu\s+erro)\b/i,
       /\bquando\s+eu\s+(fiz|tentei|errei|vi|percebi|mudei|cortei)\b/i,
       /\b(eu\s+)?j[aá]\s+(fiz|tentei|errei|vi|percebi|aprendi|mudei|cortei|reduzi|demiti)\b/i,
       /\bna minha (empresa|opera[cç][aã]o|f[aá]brica|equipe)\b[^.!?]{0,60}?\b(fiz|fizemos|tentei|tentamos|errei|erramos|reduzi|reduzimos)\b/i,
