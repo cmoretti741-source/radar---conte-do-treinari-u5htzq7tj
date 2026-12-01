@@ -1169,11 +1169,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // "Reduzir custos ninguém é possível" — a negação saiu e deixou o sujeito.
     resultado = resultado.replace(/\bningu[eé]m\s+é\s+poss[íi]vel\b/gi, 'é possível')
     // EQUIPE/TIME isolado (medido 01/12: sobrou "equipe" duas vezes num filme).
-    // Antes de trocar, tira o possessivo junto: "sua equipe" -> "a operação".
-    resultado = resultado.replace(
-      /\b(?:a\s+|sua\s+|nossa\s+|minha\s+|toda\s+a\s+)?(?:equipe|time)\s+(?:de\s+\w+\s+)?(?:inteira\s+)?/gi,
-      '',
-    )
+    // TROCAR, não apagar: apagar deixava a frase sem sujeito ("ajustou o
+    // turno." sozinho). "A equipe" vira "a operação", que é o sujeito certo.
+    resultado = resultado.replace(/\bsua\s+(?:equipe|time)\b/gi, 'sua operação')
+    resultado = resultado.replace(/\bnossa\s+(?:equipe|time)\b/gi, 'nossa operação')
+    resultado = resultado.replace(/\bminha\s+(?:equipe|time)\b/gi, 'nossa operação')
+    resultado = resultado.replace(/\b(?:a|as|o|os)\s+(?:equipe|time)s?\b/gi, 'a operação')
+    resultado = resultado.replace(/\b(?:equipe|time)s?\b/gi, 'operação')
     resultado = resultado.replace(/\s{2,}/g, ' ')
     resultado = resultado.replace(/[ \t]+([.,;])/g, '$1')
     resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
