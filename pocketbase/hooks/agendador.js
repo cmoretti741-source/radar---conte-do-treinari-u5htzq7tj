@@ -17,17 +17,7 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
   const body = e.requestInfo().body || {}
   const recebida = String(body.chave || e.request.header.get('X-Radar-Key') || '')
 
-  // TEMPORARIO (02/12): aceita TESTE_KEY para conferir o saneador no motor.
-  // Removido na mesma sessao.
-  let chaveTeste = ''
-  try {
-    chaveTeste = String($secrets.get('TESTE_KEY') || '')
-  } catch (_) {
-    chaveTeste = ''
-  }
-  const autorizado =
-    (chave !== '' && recebida === chave) || (chaveTeste !== '' && recebida === chaveTeste)
-  if (!autorizado) {
+  if (!chave || recebida !== chave) {
     return e.unauthorizedError('Chave invalida.')
   }
 
