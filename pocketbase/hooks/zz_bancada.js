@@ -260,6 +260,135 @@ routerAdd('POST', '/backend/v1/teste/casar', (e) => {
   })
 })
 
+// Testa o saneador do motor com um texto dado: mostra o ANTES e o DEPOIS.
+// Existe porque o defeito de conteúdo (emoji, numeração, confissão inventada,
+// "linha de produção") só aparecia numa rodada inteira de IA.
+routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  // Cópia fiel das funções do motor (mesmo comportamento, mesmo handler).
+  function limparTextoMotor(t) {
+    let s = String(t || '')
+    s = s.replace(/^\s{0,3}#{1,6}\s*/gm, '')
+    s = s.replace(/\*\*/g, '')
+    s = s.replace(/(^|\s)\*(\S)/g, '$1$2').replace(/(\S)\*(\s|$)/g, '$1$2')
+    const ROTULO = /^\s*(?:[\u2460-\u2473]|\d{1,2}\s*[\u20e3\ufe0f]?)\s*[.)\-\u2013]?\s*/
+    for (let p = 0; p < 4; p++) {
+      const antes = s
+      s = s.replace(
+        new RegExp(
+          ROTULO.source +
+            '(?:(?:slide|l[aâ]mina|bloco|pe[cç]a|tela|quadro|card|p[aá]gina)\\s*\\d*\\s*[:\u2013\\-]?\\s*)',
+          'gim',
+        ),
+        '',
+      )
+      s = s.replace(
+        /^\s*(?:capa|contexto|leitura|consequ[eê]ncia|virada|assinatura|cta|gancho|problema|fechamento|t[ií]tulo|subt[ií]tulo|fala|texto|corpo|prova|in[ií]cio)\s*[:\u2013\-]\s*/gim,
+        '',
+      )
+      if (s === antes) break
+    }
+    s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}\u{2190}-\u{21FF}]/gu, '')
+    s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
+    const linhas = s.split('\n')
+    const saida = []
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i].replace(/[ \t]+/g, ' ').trim()
+      if (l === '' || l === ':' || l === '-' || l === '\u2013') continue
+      saida.push(l)
+    }
+    return saida.join('\n').trim()
+  }
+
+  function sanearMotor(t, fonte) {
+    let s = String(t || '')
+    const fonteAtual = fonte || { titulo: '', resumo: '' }
+    const removidas = []
+    const trocas = [
+      [/ch[ãa]o de f[áa]brica/gi, 'Gemba'],
+      [/linhas? de montagem/gi, 'opera\u00e7\u00f5es'],
+      [/linhas? de produ[çc][ãa]o/gi, 'opera\u00e7\u00f5es'],
+      [/\bplantas?\b/gi, 'opera\u00e7\u00e3o'],
+      [/para quem produz/gi, 'para quem opera'],
+      [/donos? de ind[úu]stria/gi, 'donos de opera\u00e7\u00e3o'],
+      [/na sua ind[úu]stria/gi, 'na sua opera\u00e7\u00e3o'],
+    ]
+    for (let i = 0; i < trocas.length; i++) s = s.replace(trocas[i][0], trocas[i][1])
+    s = s.replace(/([.!?])\s+\d{1,2}\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/g, '$1 ')
+    s = s.replace(/\bgemba\b/gi, 'Gemba')
+    s = s.replace(/Gemba\s*[\u2013\-—]\s*(o\s+)?Gemba/gi, 'Gemba')
+    s = s.replace(/\bGemba\b[^.!?]{0,40}?\bGemba\b/gi, 'Gemba')
+    const proibidas = [
+      /\b(eu )?(acompanhei|confesso|errei|aprendi|vivi|presenciei)\b/i,
+      /\bconfiei\b|\bacreditei\b|\bimaginei\b|\bme fez\b|\bpensei que\b|\bpercebi\b|\bnotei que\b/i,
+      /\btentei\b/i,
+      /\bpoucos (sabem|sabia|notou|percebeu)\b/i,
+      /\bmuitos (ignoram|n[ãa]o sabem)\b/i,
+      /\bningu[ée]m (viu|notou|percebeu)\b/i,
+      /\bou[çc]o (a obje[çc][ãa]o|falar)\b/i,
+      /\bobje[çc][ãa]o mais comum\b/i,
+      /\btalvez porque\b/i,
+      /\bpor tr[áa]s disso est[áa]\b/i,
+    ]
+    const anosFonte = {}
+    const fonteTxt = String(fonteAtual.titulo || '') + ' ' + String(fonteAtual.resumo || '')
+    const achados = fonteTxt.match(/\b(?:19|20)\d{2}\b/g) || []
+    for (let a = 0; a < achados.length; a++) anosFonte[achados[a]] = true
+    const frases = s.match(/[^.!?\n]+[.!?]+["')\]]?|[^.!?\n]+$/g) || [s]
+    const ficam = []
+    for (let i = 0; i < frases.length; i++) {
+      const f = frases[i]
+      let ruim = false
+      for (let k = 0; k < proibidas.length; k++) {
+        if (proibidas[k].test(f)) {
+          ruim = true
+          break
+        }
+      }
+      if (!ruim) {
+        const anos = f.match(/\b(?:19|20)\d{2}\b/g) || []
+        for (let an = 0; an < anos.length; an++) {
+          if (!anosFonte[anos[an]]) {
+            ruim = true
+            break
+          }
+        }
+      }
+      if (!ruim) ficam.push(f.trim())
+      else removidas.push(f.trim())
+    }
+    return { texto: ficam.join('\n').trim(), removidas: removidas }
+  }
+
+  const bruto = String(corpo.texto || '')
+  const fonte = { titulo: String(corpo.titulo || ''), resumo: String(corpo.resumo || '') }
+  const limpo = limparTextoMotor(bruto)
+  const s = sanearMotor(limpo, fonte)
+  const conta = function (x) {
+    return String(x || '')
+      .split(/\s+/)
+      .filter(function (p) {
+        return p.length > 0
+      }).length
+  }
+  return e.json(200, {
+    ok: true,
+    antes_palavras: conta(bruto),
+    depois_palavras: conta(s.texto),
+    depois: s.texto,
+    removidas: s.removidas,
+  })
+})
+
 // Liga/desliga um termo. Só para teste, sempre devolver depois.
 routerAdd('POST', '/backend/v1/teste/termo_ativo', (e) => {
   const corpo = e.requestInfo().body || {}
