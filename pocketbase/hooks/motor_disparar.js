@@ -929,11 +929,63 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       return p1 + p2 + p3.toUpperCase()
     })
 
-    // "SEM + ação" virava o oposto: "sem demissões" → "sem adequação do
-    // headcount" diz que NÃO se adequou. O certo é o resultado: "sem reduzir
-    // o headcount".
-    s = s.replace(/\bsem\s+adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi, 'sem reduzir o headcount')
-    s = s.replace(/\bsem\s+adequar\s+o\s+headcount\b/gi, 'sem reduzir o headcount')
+    // ================================================================
+    // ASSUNTO PROIBIDO — "pessoas" não entra no texto (ordem do Carlos, 01/12)
+    //
+    // Erro que isto corrige: eu trocava "demissão" por "adequação do headcount
+    // ao volume de trabalho". Isso ENSINOU a IA que falar de pessoas era
+    // aceitável com outro nome, e ela passou a fabricar o assunto para usar a
+    // expressão. Saiu "5 estratégias para reduzir custos sem reduzir o
+    // headcount ao volume de trabalho" numa notícia que não falava de gente.
+    // Palavra dele: "Não tem nem que tocar no assunto!"
+    //
+    // Regra: nada de pessoas aparece no texto final — nem demissão, nem
+    // headcount, nem a negação. O que sobra vira custo/capacidade.
+    //
+    // Estas substituições rodam DEPOIS do laço `trocas`, em ordem: primeiro a
+    // negação inteira (que precisa sumir com o complemento junto), depois as
+    // construções com "volume", e só então o resto.
+    // ================================================================
+
+    // A NEGAÇÃO é o mesmo assunto. "sem reduzir o headcount ao volume de
+    // trabalho" sai INTEIRA — deixar pedaço pendurado era o que produzia
+    // frase sem sentido.
+    s = s.replace(
+      /\bsem\s+(?:precisar\s+)?(?:reduzir|demitir|cortar|enxugar|diminuir|mexer\s+no)\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:headcount|quadro|equipe|time|pessoal|folha|gente|ningu[eé]m|funcion[aá]rios|colaboradores|trabalhadores)(?:\s+(?:ao|do|de)\s+[^.!?\n]{0,60})?/gi,
+      '',
+    )
+    s = s.replace(/\bsem\s+adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi, '')
+    s = s.replace(/\bsem\s+adequar\s+o\s+headcount\b/gi, '')
+
+    // Construções com "volume de trabalho": custo não tem volume, então a
+    // frase inteira vira CAPACIDADE. Vem antes da troca genérica de headcount.
+    s = s.replace(
+      /\b(adeque|adequar|adequa|adequei|adequou|ajuste|ajustar|ajusta|ajustou|dimensione|dimensionar|reduza|reduzir|reduziu)\s+(?:o\s+|a\s+|as\s+|os\s+)?headcount\s+ao\s+volume\s+(?:de\s+trabalho|real)\b/gi,
+      'ajuste a capacidade ao volume real',
+    )
+    s = s.replace(
+      /\b(adequa(ç|c)(ã|a)o|ajuste|redu(ç|c)(ã|a)o|diminui(ç|c)(ã|a)o)\s+do\s+headcount\s+ao\s+volume\s+(?:de\s+trabalho|real)\b/gi,
+      'ajuste da capacidade ao volume real',
+    )
+    s = s.replace(
+      /\b(adeque|adequar|ajuste|ajustar|dimensione|dimensionar|reduza|reduzir)\s+(?:o\s+|a\s+)?headcount\b/gi,
+      'ajustar a capacidade operacional',
+    )
+    // A palavra não pode existir: sobra genérica vira capacidade.
+    s = s.replace(/\bheadcount\b/gi, 'capacidade operacional')
+    // Concordância quebrada pelas trocas.
+    s = s.replace(
+      /\b(?:n(ã|a)o\s+)?(?:adequa(ç|c)(õ|o)es|ajustes|redu(ç|c)(õ|o)es)\s+d[oa]s?\s+capacidade\s+operacional\b/gi,
+      'não corte de custo',
+    )
+    // "sem ao volume de trabalho" — artigo órfão.
+    s = s.replace(/(\\bsem)\s+(?:ao|do|da|de)\s+volume\b/gi, '$1 impacto no volume')
+
+    // Repetição que a troca pode criar.
+    s = s.replace(
+      /\b(redu(ç|c)(ã|a)o\s+de\s+custo)\s+para\s+(?:reduzir|cortar)\s+(?:o\s+)?custo\b/gi,
+      'redução de custo',
+    )
 
     // RESÍDUO DA TROCA: "ajustamos a adequação do headcount" — verbo genérico
     // empilhado com o substantivo que a troca colocou no lugar de um verbo.
@@ -1055,6 +1107,62 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     resultado = resultado.replace(/[ \t]+/g, ' ')
     resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
     resultado = resultado.replace(/\n{3,}/g, '\n\n')
+
+    // ================================================================
+    // PASSADA FINAL — REDE DE SEGURANÇA (01/12)
+    //
+    // As trocas acima têm ordem e se atropelam: uma regra antiga devolve
+    // "headcount" depois de outra já ter limpado. Em vez de acertar a ordem
+    // de 30 regras (frágil, e cada ajuste quebra o anterior), esta passada
+    // olha o RESULTADO e garante a única coisa que importa: a palavra não
+    // sai daqui.
+    //
+    // É deliberadamente burra e idempotente. Se tudo já estiver limpo, não
+    // faz nada.
+    // ================================================================
+    // A negação inteira: "sem reduzir o headcount ao volume de trabalho".
+    resultado = resultado.replace(
+      /\bsem\s+(?:precisar\s+)?(?:reduzir|demitir|cortar|enxugar|diminuir|mexer\s+no)\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:headcount|quadro|equipe|time|pessoal|folha|gente|ningu[eé]m|funcion[aá]rios|colaboradores|trabalhadores)(?:\s+(?:ao|do|de)\s+[^.!?\n]{0,60})?/gi,
+      '',
+    )
+    // Construções com volume: viram capacidade antes de perder o sujeito.
+    resultado = resultado.replace(
+      /\b(adeque|adequar|adequa|adequei|adequou|adequamos|ajuste|ajustar|ajusta|ajustou|dimensione|dimensionar|reduza|reduzir|reduziu)\s+(?:o\s+|a\s+|as\s+|os\s+)?(?:headcount|custo\s+operacional|capacidade\s+operacional)\s+ao\s+volume\s+(?:de\s+trabalho|real)\b/gi,
+      'ajustar a capacidade ao volume real',
+    )
+    resultado = resultado.replace(
+      /\b(adequa(ç|c)(ã|a)o|redu(ç|c)(ã|a)o|diminui(ç|c)(ã|a)o|ajuste)\s+d[oa]\s+(?:headcount|capacidade\s+operacional)\s+ao\s+volume\s+(?:de\s+trabalho|real)\b/gi,
+      'ajuste da capacidade ao volume real',
+    )
+    // "adequações da capacidade operacional" — concordância quebrada.
+    resultado = resultado.replace(
+      /\b(?:n(ã|a)o\s+)?(?:adequa(ç|c)(õ|o)es|ajustes|redu(ç|c)(õ|o)es)\s+d[oa]s?\s+(?:capacidade\s+operacional|headcount)\b/gi,
+      'corte de custo',
+    )
+    // O substantivo e o verbo, um por um.
+    resultado = resultado.replace(/\bheadcount\b/gi, 'custo operacional')
+    resultado = resultado.replace(/\bdemiss(õ|o)es\b/gi, 'reduções de custo')
+    resultado = resultado.replace(/\bdemiss(ã|a)o\b/gi, 'redução de custo')
+    resultado = resultado.replace(/\bdesligamentos?\b/gi, 'redução de custo')
+    resultado = resultado.replace(
+      /\b(?:reduzir|reduziu|reduzindo|cortar|cortou|cortando|diminuir|diminuiu|enxugar|enxugou)\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:pessoal|gente|equipe|time|quadro|folha\s+de\s+pagamento)\b/gi,
+      'reduzir o custo operacional',
+    )
+    resultado = resultado.replace(
+      /\b(?:o|a|os|as)\s+(?:quadro|folha\s+de\s+pagamento)\b/gi,
+      'o custo fixo',
+    )
+    // Repetição e artigo órfão que as trocas deixam.
+    resultado = resultado.replace(
+      /\b(redu(ç|c)(ã|a)o\s+de\s+custo)\s+para\s+(?:reduzir|cortar)\s+(?:o\s+)?custo\b/gi,
+      'redução de custo',
+    )
+    resultado = resultado.replace(/(\\bsem)\s+(?:ao|do|da|de)\s+volume\b/gi, '$1 impacto no volume')
+    resultado = resultado.replace(/\s{2,}/g, ' ')
+    resultado = resultado.replace(/[ \t]+([.,;])/g, '$1')
+    resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
+    resultado = resultado.replace(/\n{3,}/g, '\n\n')
+
     return resultado.trim()
   }
 
@@ -1174,6 +1282,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           (montagemDoTipo(formatoEfetivo)
             ? 'Montagem: ' + montagemDoTipo(formatoEfetivo) + '\n'
             : '') +
+          // REGRA NO PROMPT, ANTES DO JSON (correção do Carlos, 01/12).
+          // A regra de pessoas estava só na skill e no saneador. No prompt do
+          // modelo não havia nada — por isso ele escrevia "sem reduzir o
+          // headcount" à vontade. Curta e imperativa porque prompt longo dilui.
+          '\nNUNCA fale de pessoas, emprego, demissao, quadro, equipe, time ou ' +
+          'headcount. Nem para negar ("sem reduzir o headcount" tambem e falar ' +
+          'do assunto). Se a noticia nao trata disso, nao trate.' +
           '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
 
         const pedido =
@@ -1211,7 +1326,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
                 '\n\nATENCAO: a tentativa anterior foi descartada porque ' +
                 aviso +
                 '. Escreva de novo SEM esse problema: nao invente experiencia pessoal, ' +
-                'nao use emoji nem numeracao de lamina, e trate o assunto sem citar data ' +
+                'nao use emoji nem numeracao de lamina, nao fale de pessoas, emprego, ' +
+                'demissao, quadro ou equipe (nem para negar: nao escreva "sem reduzir o ' +
+                'headcount"), nao mencione "headcount", e trate o assunto sem citar data ' +
                 'que nao esteja na noticia.'
           try {
             const ai = $ai.chat({
