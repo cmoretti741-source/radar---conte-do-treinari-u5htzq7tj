@@ -444,6 +444,7 @@ export default function Gerar() {
       const geradas: Array<{ nome: string; blob: Blob }> = []
       let indiceCena = 0
       let laminasComFoto = 0
+      let laminasComMarcador = 0
 
       for (let i = 0; i < laminas.length; i++) {
         const l = laminas[i]
@@ -453,13 +454,19 @@ export default function Gerar() {
           imagemUrl = urlDaImagem(imagensGeradas[indiceCena])
           indiceCena++
         }
-        const papel: PapelDiagrama = papelDaLamina(
+        // MARCADOR DE CENA (ordem do Carlos, 01/12): a lâmina que PEDE imagem e
+        // não tem foto recebe o lugar marcado — nada de tipográfico, que
+        // esconderia a falta. Não gasta crédito: é desenho no canvas.
+        const pediuCena = pedeCena(l)
+        let papel: PapelDiagrama = papelDaLamina(
           l.papel || l.nome || '',
           i,
           laminas.length,
           !!imagemUrl,
         )
+        if (pediuCena && !imagemUrl && papel !== 'cta') papel = 'capa_sem_foto'
         if (papel === 'capa') laminasComFoto++
+        if (papel === 'capa_sem_foto') laminasComMarcador++
         const { dataUrl } = await montarLamina({
           texto: String(l.texto || ''),
           papel,
@@ -489,19 +496,15 @@ export default function Gerar() {
       // tudo certo. Agora, quando o briefing pede cena e não há cena gerada,
       // a tela DIZ isso — montar tipográfico é o comportamento certo, o
       // silêncio é que era o defeito.
-      if (laminasComCena > 0 && laminasComFoto === 0) {
+      // O marcador "aqui vai uma imagem" é o comportamento pedido nesta fase
+      // (sem gastar crédito). O toast só informa quantas lâminas o levaram —
+      // não é erro, é estado conhecido.
+      if (laminasComMarcador > 0) {
         toast({
-          title: 'Montado sem imagem',
+          title: `Montado com ${laminasComMarcador} marcador(es) de imagem`,
           description:
-            `O briefing pede cena em ${laminasComCena} lâmina(s), mas nenhuma imagem foi gerada. ` +
-            'Estas saíram tipográficas. Gere a mídia antes de montar para a peça ter foto.',
-        })
-      } else if (laminasComCena > laminasComFoto) {
-        toast({
-          title: 'Montado com imagem incompleta',
-          description:
-            `${laminasComFoto} de ${laminasComCena} lâminas com cena receberam foto. ` +
-            'O resto saiu tipográfico: faltou imagem gerada.',
+            `${geradas.length} lâmina(s) prontas. ${laminasComMarcador} trazem "aqui vai uma imagem" ` +
+            'no lugar da foto. Nenhum crédito gasto.',
         })
       } else {
         toast({
@@ -1081,10 +1084,13 @@ export default function Gerar() {
                         ))}
                         <span className="text-xs text-muted-foreground">
                           {(pecas[l.id] || []).length} peça(s) montada(s) — {l.saida || '1080×1350'}
-                          {/* Sem imagem gerada, a peça sai tipográfica. Dizer
-                              só "montada" esconde isso (caso de 01/12). */}
+                          {/* Sem imagem gerada, a lâmina que pede cena leva o
+                              marcador "aqui vai uma imagem". O selo avisa antes
+                              de montar (caso de 01/12). */}
                           {l.arquivos_gerados.filter((n) => /\.(png|jpe?g|webp)$/i.test(n))
-                            .length === 0 && <span className="text-amber-600"> — sem imagem</span>}
+                            .length === 0 && (
+                            <span className="text-amber-600"> — marcador de imagem</span>
+                          )}
                         </span>
                       </div>
                     )}

@@ -212,7 +212,21 @@ function desenharCobrindo(ctx: CanvasRenderingContext2D, img: HTMLImageElement) 
   ctx.drawImage(img, (LARGURA - w) / 2, (ALTURA - h) / 2, w, h)
 }
 
-export type PapelDiagrama = 'capa' | 'tipografica' | 'cta'
+export type PapelDiagrama = 'capa' | 'tipografica' | 'cta' | 'capa_sem_foto'
+
+/**
+ * MARCADOR DE CENA — "aqui vai uma imagem" (ordem do Carlos, 01/12).
+ *
+ * "Provisoriamente, coloque o texto 'aqui vai uma imagem'. Não vale gastar
+ * créditos ou dinheiro nessa fase."
+ *
+ * Quando a lâmina PEDE cena e não há imagem gerada, ela não vira tipográfica
+ * (que esconde a falta e faz o layout parecer final). Ela mantém o LUGAR da
+ * foto, marcado: fundo neutro, moldura tracejada e o aviso no centro. Assim o
+ * Carlos vê exatamente onde a imagem entra, sem gastar crédito nenhum —
+ * é desenho no canvas, não chamada a provedor.
+ */
+const AVISO_CENA = 'aqui vai uma imagem'
 
 /**
  * Papel de lâmina COM cena (`sobre_foto`): a foto ocupa a lâmina inteira e o
@@ -262,6 +276,59 @@ export async function montarLamina(opts: {
       ctx.fillText(opts.assinatura.toUpperCase(), MARGEM, ALTURA - 72)
     }
     return { dataUrl: canvas.toDataURL('image/jpeg', 0.95), papel }
+  }
+
+  // MARCADOR: a lâmina pede cena e não há foto. Desenha o LUGAR da imagem.
+  if (papel === 'capa_sem_foto') {
+    // Área da foto: mesma proporção da capa com foto (faixa de baixo), para o
+    // layout ficar idêntico ao definitivo e o texto não mudar de posição.
+    ctx.fillStyle = rgb(ESCURO)
+    ctx.fillRect(0, 0, LARGURA, ALTURA)
+
+    // A moldura tracejada marca a área da cena.
+    const topoFoto = 0
+    const alturaFoto = Math.round(ALTURA * 0.62)
+    ctx.save()
+    ctx.strokeStyle = rgb(LARANJA, 0.9)
+    ctx.lineWidth = 4
+    ctx.setLineDash([22, 16])
+    ctx.strokeRect(MARGEM / 2, topoFoto + MARGEM / 2, LARGURA - MARGEM, alturaFoto - MARGEM)
+    ctx.restore()
+
+    // O aviso, centralizado na área da foto.
+    ctx.fillStyle = rgb(CINZA_ASSIN)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const tamAviso = 44
+    ctx.font = `700 ${tamAviso}px ${FAMILIA}`
+    ctx.fillText(AVISO_CENA.toUpperCase(), LARGURA / 2, alturaFoto / 2)
+    ctx.font = `400 26px ${FAMILIA}`
+    ctx.fillText('(cena descrita no briefing)', LARGURA / 2, alturaFoto / 2 + 50)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+
+    // Faixa de texto embaixo, igual à capa com foto: o espaço do texto é o
+    // mesmo, então trocar o marcador pela foto não mexe em nada.
+    const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 82, 30)
+    const alt = Math.round(tam * 1.4)
+    const alturaTexto = linhas.filter((l) => l !== '').length * alt
+    const alturaFaixa = Math.max(
+      Math.round(ALTURA * 0.28),
+      Math.min(Math.round(ALTURA * 0.46), alturaTexto + 150),
+    )
+    const topo = ALTURA - alturaFaixa
+    ctx.fillStyle = rgb(PRETO)
+    ctx.fillRect(0, topo, LARGURA, alturaFaixa)
+    ctx.fillStyle = rgb(LARANJA)
+    ctx.fillRect(MARGEM, topo + 34, 62, 6)
+    desenharBloco(ctx, linhas, tam, topo + 48, BRANCO)
+
+    if (opts.assinatura) {
+      ctx.font = `400 26px ${FAMILIA}`
+      ctx.fillStyle = rgb(CINZA_ASSIN)
+      ctx.fillText(opts.assinatura.toUpperCase(), MARGEM, ALTURA - 52)
+    }
+    return { dataUrl: canvas.toDataURL('image/jpeg', 0.94), papel }
   }
 
   if (papel === 'capa' && opts.imagemUrl) {
