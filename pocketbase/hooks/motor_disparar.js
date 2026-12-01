@@ -689,6 +689,37 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // Troca com CONCORDÂNCIA: "na linha de produção" virava "na operações"
     // (errado). O artigo é capturado junto e reposto no singular.
     const trocas = [
+      // PESSOAS: "demissão/corte de pessoal" vira "adequação do headcount ao
+      // volume de trabalho" (regra do Carlos, 02/12). A skill já pede isso, mas
+      // instrução em prosa vaza — em 02/12 o texto saiu com "cortar pessoal"
+      // mesmo com a regra no ar. Aqui é código.
+      [/\bdemiss(õ|o)es?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
+      [/\bdemitir\b/gi, 'adequar o headcount'],
+      [/\bdemitiu\b/gi, 'adequou o headcount'],
+      [/\bdesligamentos?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
+      [/\bcortes?\s+de\s+pessoal\b/gi, 'adequa\u00e7\u00e3o do headcount ao volume de trabalho'],
+      [/\bcortar\s+pessoal\b/gi, 'adequar o headcount ao volume de trabalho'],
+      [/\bcortando\s+pessoal\b/gi, 'adequando o headcount ao volume de trabalho'],
+      [/\bcortes?\s+de\s+equipe\b/gi, 'adequa\u00e7\u00e3o do headcount ao volume de trabalho'],
+      [/\bcortar\s+(a\s+)?equipe\b/gi, 'adequar o headcount ao volume de trabalho'],
+      [/\bcortei\s+(a\s+)?equipe\b/gi, 'adequei o headcount ao volume de trabalho'],
+      [/\bcortar\s+gente\b/gi, 'adequar o headcount ao volume de trabalho'],
+      [/\bcortando\s+gente\b/gi, 'adequando o headcount ao volume de trabalho'],
+      [
+        /\bredu(ç|c)(ã|a)o\s+de\s+(pessoal|equipe|time|quadro)\b/gi,
+        'adequa\u00e7\u00e3o do headcount ao volume de trabalho',
+      ],
+      [
+        /\breduzir\s+(a\s+)?(folha|equipe|time|quadro)\b/gi,
+        'adequar o headcount ao volume de trabalho',
+      ],
+      [
+        /\benxug(ar|amento)\s+(de\s+)?(quadro|equipe|time|pessoal)\b/gi,
+        'adequa\u00e7\u00e3o do headcount',
+      ],
+      [/\bsem\s+demitir\b/gi, 'sem reduzir o headcount'],
+      [/\bsem\s+cortar\s+(gente|pessoal|equipe)\b/gi, 'sem reduzir o headcount'],
+      [/\bmandar\s+gente\s+embora\b/gi, 'ajustar o headcount'],
       [/\b(no|na|nos|nas)\s+linhas?\s+de\s+produ[çc][ãa]o/gi, 'no Gemba'],
       [/\b(no|na|nos|nas)\s+linhas?\s+de\s+montagem/gi, 'no Gemba'],
       [/ch[ãa]o de f[áa]brica/gi, 'Gemba'],
