@@ -1430,11 +1430,17 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       // acontecer ANTES do saneador, porque o saneador corta frase por frase e
       // perderia a linha do titulo.
       let t0 = limparTexto(j.texto || '')
-      if (formatoVar === 'artigo' && j.titulo) {
-        t0 = String(j.titulo).trim() + '\n\n' + t0
-        if (j.subtitulo) {
+      if (formatoVar === 'artigo') {
+        // Título: se a IA não devolveu o campo, usa o GANCHO. O gancho já é a
+        // afirmação de abertura e é fato — melhor reaproveitar do que publicar
+        // artigo sem manchete, que foi o que saiu quando o campo voltou vazio.
+        var tituloFinal = String(j.titulo || '').trim()
+        if (tituloFinal === '') tituloFinal = String(j.gancho || '').trim()
+        if (tituloFinal !== '') t0 = tituloFinal + '\n\n' + t0
+        var subFinal = String(j.subtitulo || '').trim()
+        if (subFinal !== '') {
           const linhas0 = t0.split('\n\n')
-          linhas0.splice(1, 0, String(j.subtitulo).trim())
+          linhas0.splice(1, 0, subFinal)
           t0 = linhas0.join('\n\n')
         }
       }
