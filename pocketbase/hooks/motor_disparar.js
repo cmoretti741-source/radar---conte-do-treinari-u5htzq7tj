@@ -590,6 +590,140 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return 'carrossel'
   }
 
+  // =====================================================================
+  // LIMPEZA E SANEADOR — portados da bancada para o MOTOR (pedido do Carlos,
+  // 02/12). Até aqui eles viviam só no hook de teste, e por isso o texto que
+  // saía na rodada real tinha emoji, numeração de lâmina e confissão
+  // inventada — coisas que a bancada já corrigia.
+  //
+  // Todo auxiliar vive DENTRO do handler: o JSVM do Skip executa o callback
+  // em outro pool e não enxerga função de topo.
+  // =====================================================================
+
+  // Tira marcação e rótulo de estrutura que a IA escreve para si mesma.
+  function limparTextoMotor(t) {
+    let s = String(t || '')
+
+    // Cabeçalho markdown e negrito
+    s = s.replace(/^\s{0,3}#{1,6}\s*/gm, '')
+    s = s.replace(/\*\*/g, '')
+    s = s.replace(/(^|\s)\*(\S)/g, '$1$2').replace(/(\S)\*(\s|$)/g, '$1$2')
+
+    // Rótulo de bloco no começo da linha: "Capa:", "Slide 3:", "Lâmina 2:",
+    // "1️⃣ Capa:", "Bloco 1 –". EM PASSES: um rótulo pode vir depois do outro.
+    const ROTULO = /^\s*(?:[\u2460-\u2473]|\d{1,2}\s*[\u20e3\ufe0f]?)\s*[.)\-\u2013]?\s*/
+    for (let p = 0; p < 4; p++) {
+      const antes = s
+      s = s.replace(
+        new RegExp(
+          ROTULO.source +
+            '(?:' +
+            '(?:slide|l[aâ]mina|bloco|pe[cç]a|tela|quadro|card|p[aá]gina)' +
+            '\\s*\\d*\\s*[:\u2013\\-]?\\s*)',
+          'gim',
+        ),
+        '',
+      )
+      s = s.replace(
+        /^\s*(?:capa|contexto|leitura|consequ[eê]ncia|virada|assinatura|cta|gancho|problema|fechamento|t[ií]tulo|subt[ií]tulo|fala|texto|corpo|prova|in[ií]cio)\s*[:\u2013\-]\s*/gim,
+        '',
+      )
+      if (s === antes) break
+    }
+
+    // Emoji e símbolo: no feed é ruído de perfil amador.
+    s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}\u{2190}-\u{21FF}]/gu, '')
+
+    // Sobra de rótulo virou só pontuação
+    s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
+
+    // Linhas vazias somem, mas a quebra entre blocos é preservada.
+    const linhas = s.split('\n')
+    const saida = []
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i].replace(/[ \t]+/g, ' ').trim()
+      if (l === '' || l === ':' || l === '-' || l === '\u2013') continue
+      saida.push(l)
+    }
+    return saida.join('\n').trim()
+  }
+
+  // SANEADOR — conserta em vez de recusar (lição de 30/11: rejeitar faz a IA
+  // devolver a mesma invenção com outras palavras, ou encurtar o texto para
+  // fugir do filtro).
+  function sanearMotor(t) {
+    let s = String(t || '')
+    sanearMotor.removidas = sanearMotor.removidas || []
+
+    // Vocabulário que o Carlos proibiu.
+    const trocas = [
+      [/ch[ãa]o de f[áa]brica/gi, 'Gemba'],
+      [/linhas? de montagem/gi, 'opera\u00e7\u00f5es'],
+      [/linhas? de produ[çc][ãa]o/gi, 'opera\u00e7\u00f5es'],
+      [/\bplantas?\b/gi, 'opera\u00e7\u00e3o'],
+      [/para quem produz/gi, 'para quem opera'],
+      [/donos? de ind[úu]stria/gi, 'donos de opera\u00e7\u00e3o'],
+      [/na sua ind[úu]stria/gi, 'na sua opera\u00e7\u00e3o'],
+    ]
+    for (let i = 0; i < trocas.length; i++) s = s.replace(trocas[i][0], trocas[i][1])
+
+    // Numeração que sobrou no meio do parágrafo.
+    s = s.replace(/([.!?])\s+\d{1,2}\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/g, '$1 ')
+
+    // Gemba duplicado pela própria troca.
+    s = s.replace(/\bgemba\b/gi, 'Gemba')
+    s = s.replace(/Gemba\s*[\u2013\-—]\s*(o\s+)?Gemba/gi, 'Gemba')
+    s = s.replace(/\bGemba\b[^.!?]{0,40}?\bGemba\b/gi, 'Gemba')
+
+    // Frases a REMOVER: experiência pessoal inventada e "os outros não sabem".
+    const proibidas = [
+      /\b(eu )?(acompanhei|confesso|errei|aprendi|vivi|presenciei)\b/i,
+      /\bconfiei\b|\bacreditei\b|\bimaginei\b|\bme fez\b|\bpensei que\b|\bpercebi\b|\bnotei que\b/i,
+      /\btentei\b/i,
+      /\bpoucos (sabem|sabia|notou|percebeu)\b/i,
+      /\bmuitos (ignoram|n[ãa]o sabem)\b/i,
+      /\bningu[ée]m (viu|notou|percebeu)\b/i,
+      /\bou[çc]o (a obje[çc][ãa]o|falar)\b/i,
+      /\bobje[çc][ãa]o mais comum\b/i,
+      /\btalvez porque\b/i,
+      /\bpor tr[áa]s disso est[áa]\b/i,
+    ]
+
+    // Ano que não está na fonte é invenção: a frase inteira sai.
+    const anosFonte = {}
+    const fonteTxt =
+      String(noticiaAtual ? noticiaAtual.titulo || '' : '') +
+      ' ' +
+      String(noticiaAtual ? noticiaAtual.resumo || '' : '')
+    const achados = fonteTxt.match(/\b(?:19|20)\d{2}\b/g) || []
+    for (let a = 0; a < achados.length; a++) anosFonte[achados[a]] = true
+
+    const frases = s.match(/[^.!?\n]+[.!?]+["')\]]?|[^.!?\n]+$/g) || [s]
+    const ficam = []
+    for (let i = 0; i < frases.length; i++) {
+      const f = frases[i]
+      let ruim = false
+      for (let k = 0; k < proibidas.length; k++) {
+        if (proibidas[k].test(f)) {
+          ruim = true
+          break
+        }
+      }
+      if (!ruim) {
+        const anos = f.match(/\b(?:19|20)\d{2}\b/g) || []
+        for (let an = 0; an < anos.length; an++) {
+          if (!anosFonte[anos[an]]) {
+            ruim = true
+            break
+          }
+        }
+      }
+      if (!ruim) ficam.push(f.trim())
+      else sanearMotor.removidas.push(f.trim())
+    }
+    return ficam.join('\n').trim()
+  }
+
   const cardsPorNoticia = paresDaRodada.length
   if (cardsPorNoticia === 0) {
     const d0 = new Record($app.findCollectionByNameOrId('disparos'))
@@ -667,6 +801,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         break
       }
       const noticia = doDia[i]
+      // O saneador confere ano contra a fonte: precisa do título e do resumo
+      // desta notícia, não da coleção inteira.
+      const noticiaAtual = noticia
       const titulo = noticia.titulo
       const resumo = noticia.resumo
       const fonteNome = noticia.fonte
@@ -759,9 +896,44 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           }
           if (m) {
             const j = JSON.parse(m[0])
-            gancho = String(j.gancho || '').substring(0, 200)
-            texto = String(j.texto || '')
+            // ORDEM IMPORTA: limpa a marcação, SANEIA (remove invenção e
+            // vocabulário proibido), e só então mede. Medir antes de sanear
+            // aprova texto que o saneador esvazia.
+            gancho = sanearMotor(limparTextoMotor(String(j.gancho || '')))
+              .split('\n')[0]
+              .substring(0, 200)
+            texto = sanearMotor(limparTextoMotor(String(j.texto || '')))
             if (j.hashtags) hashtags = String(j.hashtags)
+
+            // PISO POR TIPO. Estático é UMA frase curta — mas "uma frase" não
+            // é "uma palavra": em 01/12 saiu `@IndustriaEficiente` como texto
+            // inteiro. Piso de 4 palavras pega isso sem exigir parágrafo.
+            const nPalavras = String(texto)
+              .split(/\s+/)
+              .filter(function (p) {
+                return p.length > 0
+              }).length
+            const piso =
+              formatoDoTipo(tipoDoCanal) === 'estatico'
+                ? 4
+                : formatoDoTipo(tipoDoCanal) === 'outdoor'
+                  ? 12
+                  : 20
+            if (nPalavras < piso) {
+              erros.push(
+                fonteNome +
+                  ' / ' +
+                  canal.getString('nome') +
+                  ' (' +
+                  formatoEfetivo +
+                  '): texto curto demais apos saneamento (' +
+                  nPalavras +
+                  ' palavra(s), piso ' +
+                  piso +
+                  ')',
+              )
+              continue
+            }
             ok = gancho !== '' && texto !== ''
           }
         } catch (err) {
