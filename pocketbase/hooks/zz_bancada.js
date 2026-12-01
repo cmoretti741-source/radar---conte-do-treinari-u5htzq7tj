@@ -669,6 +669,48 @@ routerAdd('POST', '/backend/v1/teste/regras_semear', (e) => {
   return e.json(200, { ok: erros.length === 0, criadas: criadas, erros: erros })
 })
 
+// Cria uma regra de texto. É o que a TELA faz, mas por rota: serve para eu
+// provar que uma regra nova passa a valer sem publicar código.
+routerAdd('POST', '/backend/v1/teste/regra_criar', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  if (String(corpo.termo || '').trim() === '') return e.badRequestError('Informe o termo.')
+
+  let clienteId = ''
+  try {
+    clienteId = $app.findFirstRecordByFilter('clientes', "tipo = 'proprio'").id
+  } catch (_) {
+    return e.json(200, { ok: false, mensagem: 'Sem cliente proprio.' })
+  }
+
+  try {
+    const rec = new Record($app.findCollectionByNameOrId('regras_texto'))
+    rec.set('cliente', clienteId)
+    rec.set('tipo', String(corpo.tipo || 'proibida'))
+    rec.set('alvo', String(corpo.alvo || 'palavra'))
+    rec.set('termo', String(corpo.termo))
+    if (corpo.instrucao) rec.set('instrucao', String(corpo.instrucao))
+    if (corpo.o_que_fazer) rec.set('o_que_fazer', String(corpo.o_que_fazer))
+    if (corpo.substituir_por !== undefined) rec.set('substituir_por', String(corpo.substituir_por))
+    if (corpo.tipos) rec.set('tipos', String(corpo.tipos))
+    if (corpo.contexto) rec.set('contexto', String(corpo.contexto))
+    rec.set('ativo', corpo.ativo === undefined ? true : !!corpo.ativo)
+    rec.set('ordem', corpo.ordem === undefined ? 10 : Number(corpo.ordem))
+    $app.save(rec)
+    return e.json(200, { ok: true, id: rec.id, termo: String(corpo.termo) })
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 300) })
+  }
+})
+
 // Lista as regras de texto cadastradas na tela (Configuração > Regras de texto).
 // Serve para eu conferir o que a IA está recebendo sem abrir a tela.
 routerAdd('POST', '/backend/v1/teste/regras_texto', (e) => {
