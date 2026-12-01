@@ -726,7 +726,20 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     'bloco de codigo:\n' +
     '{"gancho":"...","texto":"...","hashtags":"..."}\n' +
     'O campo "texto" leva o artigo completo ja pronto para publicar, com titulo, ' +
-    'subtitulo e paragrafos separados por quebra de linha dupla.'
+    'subtitulo e paragrafos separados por quebra de linha dupla.\n' +
+    // TITULO EM CAMPO PROPRIO (01/12). Antes o titulo vinha emendado no
+    // primeiro paragrafo do texto — "…revisão imediata de custos Gestão de
+    // custos operacionais ganha urgência…" — e nenhuma limpeza por regex
+    // acertava sempre, porque adivinhar onde o titulo termina é chute. Como
+    // campo, ele vem separado e o codigo so o dobra no texto. O LinkedIn usa
+    // o inicio do texto como manchete: com titulo colado, ele mostra o titulo
+    // e o primeiro paragrafo emendados.
+    (formatoVar === 'artigo'
+      ? 'Quando o formato for artigo, acrescente tambem os campos "titulo" e ' +
+        '"subtitulo": {"gancho":"...","titulo":"...","subtitulo":"...",' +
+        '"texto":"...","hashtags":"..."}. No "texto" NAO repita o titulo nem o ' +
+        'subtitulo: ele comeca no primeiro paragrafo.'
+      : '')
 
   const pedido =
     'NOTICIA\nTitulo: ' +
@@ -1034,53 +1047,67 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   // Aqui o título é separado por LINHA e a frase repetida é removida.
   // Faz-se no código porque pedir isso à IA em prosa não funcionou.
   // ---------------------------------------------------------------------
-  function limparArtigo(t) {
-    var corpo = String(t || '')
-      .replace(/\r/g, '')
-      .trim()
+  // Formata o artigo para o LinkedIn: TITULO (linha propria), subtitulo,
+  // paragrafos e CTA. Nao reescreve nada — so organiza o que a IA devolveu.
+  //
+  // titulo e subtitulo vem em CAMPO PROPRIO (ver o pedido a IA). Se vierem
+  // vazios, tenta ler do proprio texto; se o texto vier em bloco unico, repara
+  // o titulo emendado como ultimo recurso.
+  function montarArtigo(t, titulo, subtitulo) {
+    var corpo = String(t || '').replace(/\r/g, '').trim()
+    var tit = String(titulo || '').replace(/\s+/g, ' ').trim()
+    var sub = String(subtitulo || '').replace(/\s+/g, ' ').trim()
     if (corpo === '') return ''
 
-    // 1. Remove fala repetida (mesma frase aparecendo duas vezes).
-    var frases = corpo.split(/(?<=[.!?])\s+/)
-    var vistos = {}
-    var unicas = []
-    for (var fi = 0; fi < frases.length; fi++) {
-      var chaveFrase = frases[fi]
+    // 1. Corta frase final incompleta (o corte pelo teto deixa texto sem fim).
+    if (!/[.!?…]["')\]]?\s*$/.test(corpo)) {
+      var ultimoFim = Math.max(
+        corpo.lastIndexOf('.'),
+        corpo.lastIndexOf('!'),
+        corpo.lastIndexOf('?')
+      )
+      if (ultimoFim > corpo.length * 0.5) corpo = corpo.substring(0, ultimoFim + 1)
+    }
+
+    // 2. Tira do texto o titulo/subtitulo que a IA repetiu no inicio. A
+    //    comparacao e por palavras, nao por texto igual: a IA muda uma virgula
+    //    e a repeticao passaria.
+    function normaliza(x) {
+      return String(x || '')
         .toLowerCase()
-        .replace(/[^a-z0-9à-ÿ ]+/gi, '')
+        .replace(/[^a-z0-9à-ÿ ]+/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim()
-        .split(' ')
-        .slice(0, 6)
-        .join(' ')
-      if (chaveFrase.length > 20 && vistos[chaveFrase]) continue
-      if (chaveFrase.length > 20) vistos[chaveFrase] = true
-      unicas.push(frases[fi])
     }
-    corpo = unicas.join(' ')
+    var corpoNorm = normaliza(corpo)
+    if (tit !== '' && corpoNorm.indexOf(normaliza(tit)) === 0) {
+      corpo = corpo.substring(normaliza(tit).length).replace(/^[\s.:;,-]+/, '')
+    }
 
-    // 2. Separa o título quando ele está emendado no primeiro parágrafo:
-    //    primeira frase longa (120+ chars) seguida de outra frase de abertura
-    //    típica de matéria ("O aumento de", "A alta de", "O número").
-    var paragrafos = corpo.split(/\n\n+/)
-    if (paragrafos.length > 0) {
-      var p1 = paragrafos[0].trim()
-      var m = p1.match(
-        /^(.{25,})(?:\s)((?:O|A|Os|As|Um|Uma|É|E)\s+(?:aumento|alta|queda|crescimento|número|dado|índice|setor|mercado)\b[\s\S]*)$/,
-      )
-      if (m) {
-        paragrafos[0] = m[1].replace(/[.,;]$/, '').trim() + '\n\n' + m[2].trim()
-        corpo = paragrafos.join('\n\n')
-      } else {
-        // Sem casamento pela palavra de abertura, corta na primeira frase
-        // terminada em ponto quando ela tem tamanho de manchete (25-140).
-        var m2 = p1.match(/^([^.!?]{25,140}[.!?])\s+([\s\S]+)$/)
-        if (m2 && m2[2].trim().length > 80) {
-          paragrafos[0] = m2[1].trim() + '\n\n' + m2[2].trim()
-          corpo = paragrafos.join('\n\n')
-        }
-      }
+    // 3. Paragrafos: 2 a 3 frases cada, linha em branco entre eles.
+    var bruto = corpo.replace(/\s+/g, ' ').trim()
+    var frases = bruto.match(/[^.!?]+[.!?]+["')\]]?|[^.!?]+$/g) || [bruto]
+    var blocos = []
+    for (var bi = 0; bi < frases.length; bi += 2) {
+      var g2 = frases
+        .slice(bi, bi + 2)
+        .map(function (x) {
+          return x.trim()
+        })
+        .filter(function (x) {
+          return x.length > 0
+        })
+        .join(' ')
+      if (g2 !== '') blocos.push(g2)
     }
+
+    // 4. Remonta: titulo, subtitulo, corpo.
+    var saida = []
+    if (tit !== '') saida.push(tit)
+    if (sub !== '') saida.push(sub)
+    saida.push(blocos.join('\n\n'))
+    return saida.join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
+  }    }
 
     return corpo.replace(/\n{3,}/g, '\n\n').trim()
   }
@@ -1338,9 +1365,9 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
           if (g2 !== '') blocos.push(g2)
         }
         texto = blocos.join('\n\n')
-        // Título em linha própria e frase repetida fora — o LinkedIn usa o
-        // começo do texto como manchete. Ver limparArtigo().
-        texto = limparArtigo(texto)
+        // Título em linha própria, subtítulo e CTA — o LinkedIn usa o começo
+        // do texto como manchete. Título e subtítulo vêm em campo próprio.
+        texto = montarArtigo(texto, j.titulo || '', j.subtitulo || '')
       }
 
       if (j.hashtags) hashtags = String(j.hashtags)
