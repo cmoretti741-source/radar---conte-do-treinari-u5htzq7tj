@@ -119,6 +119,123 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Lista os canais cadastrados: rede, voz e conta.
+routerAdd('POST', '/backend/v1/teste/canais', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const cs = $app.findRecordsByFilter('canais', '', 'nome', 0, 0)
+  const lista = []
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i]
+    lista.push({
+      id: c.id,
+      nome: c.getString('nome'),
+      tipo_rede: c.getString('tipo_rede'),
+      voz: c.getString('voz'),
+      ativo: !!c.getBool('ativo'),
+      perfil_ref: c.getString('perfil_ref'),
+    })
+  }
+  return e.json(200, { ok: true, total: lista.length, canais: lista })
+})
+
+// Baixa o CORPO da matéria a partir da URL e diz quanto texto conseguiu.
+//
+// MOTIVO: a coleta guarda só titulo+description do RSS (52 a 208 palavras).
+// A Skill do Artigo pede 600 a 900. Sem baixar a matéria, a IA inventa a
+// diferença. Esta rota mede o que é possível por portal, antes de decidir.
+routerAdd('POST', '/backend/v1/teste/baixar', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const url = String(corpo.url || '').trim()
+  if (url === '') return e.badRequestError('Informe a url.')
+
+  var status = 0
+  var html = ''
+  var erro = ''
+  try {
+    const res = $http.send({
+      url: url,
+      method: 'GET',
+      timeout: 25,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'pt-BR,pt;q=0.9',
+      },
+    })
+    status = res.statusCode
+    if (res.body && res.body.length) {
+      html = String(new TextDecoder().decode(new Uint8Array(res.body)))
+    }
+  } catch (err) {
+    erro = String(err).substring(0, 200)
+  }
+
+  function extrair(h) {
+    var s = String(h || '')
+    s = s.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    s = s.replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    s = s.replace(/<!--[\s\S]*?-->/g, ' ')
+    var ps = s.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) || []
+    var out = []
+    for (var i = 0; i < ps.length; i++) {
+      var t = ps[i].replace(/<[^>]+>/g, ' ')
+      t = t
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/\s+/g, ' ')
+        .trim()
+      if (t.length >= 60) out.push(t)
+    }
+    return out
+  }
+
+  const paragrafos = extrair(html)
+  const texto = paragrafos.join('\n\n')
+  const palavras = texto.split(/\s+/).filter(function (p) {
+    return p.length > 0
+  }).length
+  const resumo = String(corpo.resumo || '')
+  const palavrasResumo = resumo.split(/\s+/).filter(function (p) {
+    return p.length > 0
+  }).length
+
+  return e.json(200, {
+    ok: status === 200 && palavras > 50,
+    url: url,
+    status: status,
+    erro: erro,
+    html_bytes: html.length,
+    paragrafos: paragrafos.length,
+    palavras_corpo: palavras,
+    palavras_resumo: palavrasResumo,
+    ganho: palavras - palavrasResumo,
+    inicio: texto.substring(0, 400),
+  })
+})
+
 // Lista as notícias coletadas com o tamanho do resumo.
 //
 // Serve para escolher fonte com substância: a coleta traz só titulo+description
