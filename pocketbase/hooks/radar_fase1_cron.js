@@ -248,12 +248,17 @@ cronAdd('radar_fase1_captura', '0 10,12,14,16,18,20,22 * * *', () => {
         resumo.erros++
         continue
       }
+      // O corpo chega como ARRAY de bytes (goja []uint8). TextDecoder exige
+      // TypedArray: sem o Uint8Array ele lanca TypeError e o XML some.
       var xml = ''
       try {
         if (typeof resposta.body === 'string') {
           xml = resposta.body
         } else if (resposta.body && typeof resposta.body.length === 'number') {
-          xml = new TextDecoder('utf-8').decode(resposta.body)
+          var n = resposta.body.length
+          var u8 = new Uint8Array(n)
+          for (var k = 0; k < n; k++) u8[k] = resposta.body[k] & 255
+          xml = new TextDecoder('utf-8').decode(u8)
         } else {
           xml = String(resposta.body)
         }
