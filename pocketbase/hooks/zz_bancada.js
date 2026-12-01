@@ -543,7 +543,17 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     '\n' +
     (skill ? 'Skill do formato:\n' + skill + '\n' : '') +
     (montagem ? 'Montagem: ' + montagem + '\n' : '') +
-    '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
+    // A Skill manda montar tabela de extração e passar por um gate de dez
+    // itens. Isso é PROCESSO INTERNO: se ela devolver a tabela, o gate ou o
+    // raciocínio, não sobra JSON e o card não nasce (foi o que aconteceu na
+    // primeira tentativa com a skill nova, em 30/11 — "sem JSON na resposta").
+    '\n\nIMPORTANTE: execute as ETAPAS da Skill internamente. NAO escreva a tabela ' +
+    'de extracao, NAO mostre o gate, NAO explique o raciocinio, NAO comente. ' +
+    'Sua resposta inteira e um unico objeto JSON, sem texto antes ou depois, sem ' +
+    'bloco de codigo:\n' +
+    '{"gancho":"...","texto":"...","hashtags":"..."}\n' +
+    'O campo "texto" leva o artigo completo ja pronto para publicar, com titulo, ' +
+    'subtitulo e paragrafos separados por quebra de linha dupla.'
 
   const pedido =
     'NOTICIA\nTitulo: ' +
