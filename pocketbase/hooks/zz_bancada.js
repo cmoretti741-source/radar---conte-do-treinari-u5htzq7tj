@@ -78,6 +78,7 @@ routerAdd('POST', '/backend/v1/teste/fila', (e) => {
       formato: v.getString('formato'),
       status: v.getString('status'),
       canal: canalNome,
+      gancho: v.getString('gancho'),
       palavras: String(v.getString('texto') || '')
         .split(/\s+/)
         .filter(function (p) {
@@ -271,7 +272,7 @@ routerAdd('POST', '/backend/v1/teste/termo_ativo', (e) => {
   }
 })
 
-// Canais, com rede e estado.
+// Canais, com rede e se estão ativos.
 routerAdd('POST', '/backend/v1/teste/canais', (e) => {
   const corpo = e.requestInfo().body || {}
   let esperada = ''
@@ -286,20 +287,18 @@ routerAdd('POST', '/backend/v1/teste/canais', (e) => {
   const cs = $app.findRecordsByFilter('canais', '', 'nome', 0, 0)
   const lista = []
   for (let i = 0; i < cs.length; i++) {
-    const c = cs[i]
     lista.push({
-      id: c.id,
-      nome: c.getString('nome'),
-      tipo_rede: c.getString('tipo_rede'),
-      voz: c.getString('voz'),
-      ativo: !!c.getBool('ativo'),
-      perfil_ref: c.getString('perfil_ref'),
+      id: cs[i].id,
+      nome: cs[i].getString('nome'),
+      rede: cs[i].getString('tipo_rede'),
+      voz: cs[i].getString('voz'),
+      ativo: !!cs[i].getBool('ativo'),
     })
   }
   return e.json(200, { ok: true, total: lista.length, canais: lista })
 })
 
-// O vínculo rede × tipo como está no banco.
+// Grade: quais tipos cada rede aceita.
 routerAdd('POST', '/backend/v1/teste/vinculos', (e) => {
   const corpo = e.requestInfo().body || {}
   let esperada = ''
@@ -311,29 +310,24 @@ routerAdd('POST', '/backend/v1/teste/vinculos', (e) => {
   const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
   if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
 
-  const rs = $app.findRecordsByFilter('rede_tipos', '', 'tipo_rede', 0, 0)
+  const ps = $app.findRecordsByFilter('rede_tipos', '', '', 0, 0)
   const lista = []
-  for (let i = 0; i < rs.length; i++) {
-    const r = rs[i]
-    let nomeTipo = ''
+  for (let i = 0; i < ps.length; i++) {
+    let tn = ''
     try {
-      nomeTipo = $app
-        .findRecordById('tipos_criativo', r.getString('tipo_criativo'))
-        .getString('nome')
-    } catch (_) {
-      nomeTipo = '(tipo apagado)'
-    }
+      tn = $app.findRecordById('tipos_criativo', ps[i].getString('tipo_criativo')).getString('nome')
+    } catch (_) {}
     lista.push({
-      id: r.id,
-      rede: r.getString('tipo_rede'),
-      tipo: nomeTipo,
-      ativo: !!r.getBool('ativo'),
+      id: ps[i].id,
+      rede: ps[i].getString('rede'),
+      tipo: tn,
+      ativo: !!ps[i].getBool('ativo'),
     })
   }
   return e.json(200, { ok: true, total: lista.length, vinculos: lista })
 })
 
-// Liga/desliga um par da grade. Sempre devolver ao estado original.
+// Liga/desliga um par rede x tipo.
 routerAdd('POST', '/backend/v1/teste/vinculo_ativo', (e) => {
   const corpo = e.requestInfo().body || {}
   let esperada = ''
@@ -349,18 +343,13 @@ routerAdd('POST', '/backend/v1/teste/vinculo_ativo', (e) => {
     const r = $app.findRecordById('rede_tipos', String(corpo.id || ''))
     r.set('ativo', !!corpo.ativo)
     $app.save(r)
-    return e.json(200, {
-      ok: true,
-      id: r.id,
-      rede: r.getString('tipo_rede'),
-      ativo: !!r.getBool('ativo'),
-    })
+    return e.json(200, { ok: true, id: r.id, ativo: !!r.getBool('ativo') })
   } catch (err) {
     return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
   }
 })
 
-// A conta que a grade autoriza hoje: canais ligados × criativos por canal.
+// Quantos cards a rodada produz, sem gerar nada.
 routerAdd('POST', '/backend/v1/teste/simular_grade', (e) => {
   const corpo = e.requestInfo().body || {}
   let esperada = ''
@@ -374,46 +363,24 @@ routerAdd('POST', '/backend/v1/teste/simular_grade', (e) => {
 
   function chaveSimples(s) {
     return String(s || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '')
   }
 
-  let clienteId = ''
-  try {
-    clienteId = $app.findFirstRecordByFilter('clientes', "tipo = 'proprio'").id
-  } catch (_) {
-    return e.json(200, { ok: false, mensagem: 'sem cliente' })
-  }
-
-  const canais = $app.findRecordsByFilter(
-    'canais',
-    "cliente = '" + clienteId + "' && ativo = true",
-    '',
-    0,
-    0,
-  )
-  const tiposAtivos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', '', 0, 0)
-  const vinculos = $app.findRecordsByFilter(
-    'rede_tipos',
-    "ativo = true && cliente = '" + clienteId + "'",
-    '',
-    0,
-    0,
-  )
+  const canais = $app.findRecordsByFilter('canais', 'ativo = true', 'nome', 0, 0)
+  const tiposAtivos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', 'nome', 0, 0)
   const pares = {}
-  for (let i = 0; i < vinculos.length; i++) {
-    pares[
-      chaveSimples(vinculos[i].getString('tipo_rede')) +
-        '|' +
-        String(vinculos[i].getString('tipo_criativo'))
-    ] = true
-  }
+  try {
+    const ps = $app.findRecordsByFilter('rede_tipos', 'ativo = true', '', 0, 0)
+    for (let i = 0; i < ps.length; i++) {
+      pares[
+        chaveSimples(ps[i].getString('rede')) + '|' + String(ps[i].getString('tipo_criativo'))
+      ] = true
+    }
+  } catch (_) {}
 
-  // Cards = canais ligados × criativos ligados por canal (regra do Carlos).
-  const resultado = []
   let total = 0
+  const resultado = []
   for (let c = 0; c < canais.length; c++) {
     const rede = String(canais[c].getString('tipo_rede') || 'instagram').toLowerCase()
     const rk = chaveSimples(rede)
@@ -459,6 +426,10 @@ routerAdd('POST', '/backend/v1/teste/noticias', (e) => {
   if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
 
   const ns = $app.findRecordsByFilter('noticias', '', '-created', 300, 0)
+  let novas = 0
+  for (let i = 0; i < ns.length; i++) {
+    if (!ns[i].getBool('virou_conteudo')) novas++
+  }
   const lista = []
   for (let i = 0; i < ns.length; i++) {
     const n = ns[i]
@@ -476,7 +447,7 @@ routerAdd('POST', '/backend/v1/teste/noticias', (e) => {
         }).length,
     })
   }
-  return e.json(200, { ok: true, total: lista.length, noticias: lista })
+  return e.json(200, { ok: true, total: lista.length, nao_usadas: novas, noticias: lista })
 })
 
 // Apaga uma notícia pelo id.
@@ -504,4 +475,205 @@ routerAdd('POST', '/backend/v1/teste/apagar_noticia', (e) => {
   } catch (err) {
     return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
   }
+})
+
+// ---------------------------------------------------------------------------
+// INVENTÁRIO E LIMPEZA DO MATERIAL DE TESTE
+//
+// Em Aprovar a tela lista `status = "rascunho"`; em Gerar lista
+// `status = "aprovado"`. Conferido no código das duas páginas — não é
+// suposição.
+//
+// As mídias (JPEG da peça, MP3 da narração) são campo FILE da variante
+// (`arquivos_gerados`), não caminho solto. Apagar o registro leva os arquivos
+// junto; por isso não existe arquivo órfão e não há passo extra de limpeza.
+//
+// NUNCA toca em `publicado` (histórico real) nem em `descartado` (o registro
+// do que foi rejeitado). Não toca em notícia, cadastro, skill, calendário nem
+// grade: zerar isso obrigaria a recadastrar tudo.
+// ---------------------------------------------------------------------------
+
+// Diz o que existe. Não apaga nada.
+routerAdd('POST', '/backend/v1/teste/inventario', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const conta = function (colecao) {
+    try {
+      return $app.findRecordsByFilter(colecao, '', '', 0, 0).length
+    } catch (_) {
+      return -1
+    }
+  }
+
+  const porStatus = {}
+  let total = 0
+  let arquivos = 0
+  let comGeracao = 0
+  let comDrive = 0
+  try {
+    const vs = $app.findRecordsByFilter('variantes', '', '', 0, 0)
+    total = vs.length
+    for (let i = 0; i < vs.length; i++) {
+      const st = String(vs[i].getString('status') || '(vazio)')
+      porStatus[st] = (porStatus[st] || 0) + 1
+      const ag = vs[i].get('arquivos_gerados')
+      if (ag) {
+        try {
+          const arr = JSON.parse(String(ag))
+          if (arr && arr.length) arquivos += arr.length
+        } catch (_) {}
+      }
+      if (String(vs[i].getString('geracao') || '') !== '') comGeracao++
+      if (String(vs[i].getString('drive_pasta') || '') !== '') comDrive++
+    }
+  } catch (_) {}
+
+  return e.json(200, {
+    ok: true,
+    variantes: {
+      total: total,
+      por_status: porStatus,
+      arquivos_gerados: arquivos,
+      com_geracao: comGeracao,
+      com_drive: comDrive,
+    },
+    noticias: conta('noticias'),
+    disparos: conta('disparos'),
+    geracoes: conta('geracoes'),
+    publicacoes: conta('publicacoes'),
+  })
+})
+
+// Apaga o material de teste: rascunho (Aprovar) e/ou aprovado (Gerar).
+//
+// `simular` padrão é TRUE. Só apaga com `simular: false`.
+// Devolve um id e o nome de um arquivo de amostra, para eu conferir do lado de
+// fora se o binário sumiu junto com o registro.
+routerAdd('POST', '/backend/v1/teste/limpar_material', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const escopo = String(corpo.escopo || 'ambos')
+  const simular = corpo.simular === undefined ? true : !!corpo.simular
+
+  const alvos = []
+  if (escopo === 'aprovacao' || escopo === 'ambos') alvos.push('rascunho')
+  if (escopo === 'gerar' || escopo === 'ambos') alvos.push('aprovado')
+  if (alvos.length === 0) return e.badRequestError('Escopo invalido.')
+
+  const filtro = alvos
+    .map(function (s) {
+      return 'status = "' + s + '"'
+    })
+    .join(' || ')
+
+  let lista = []
+  try {
+    lista = $app.findRecordsByFilter('variantes', filtro, '', 0, 0)
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 200) })
+  }
+
+  const porStatus = {}
+  let arquivos = 0
+  let amostraId = ''
+  let amostraArquivo = ''
+  for (let i = 0; i < lista.length; i++) {
+    const st = String(lista[i].getString('status'))
+    porStatus[st] = (porStatus[st] || 0) + 1
+    const ag = lista[i].get('arquivos_gerados')
+    if (ag) {
+      try {
+        const arr = JSON.parse(String(ag))
+        if (arr && arr.length) {
+          arquivos += arr.length
+          if (amostraId === '') {
+            amostraId = lista[i].id
+            amostraArquivo = String(arr[0])
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  if (simular) {
+    return e.json(200, {
+      ok: true,
+      simulado: true,
+      escopo: escopo,
+      apagaria: lista.length,
+      por_status: porStatus,
+      arquivos: arquivos,
+      amostra: amostraId ? { variante: amostraId, arquivo: amostraArquivo } : null,
+      mensagem: 'Nada foi apagado. Envie simular: false para apagar.',
+    })
+  }
+
+  let apagados = 0
+  const falhas = []
+  for (let i = 0; i < lista.length; i++) {
+    try {
+      $app.delete(lista[i])
+      apagados++
+    } catch (err) {
+      if (falhas.length < 10) {
+        falhas.push({ id: lista[i].id, erro: String(err).substring(0, 120) })
+      }
+    }
+  }
+
+  // Lotes de geração dos testes ficavam apontando para variantes que não
+  // existem mais. Apago os que não têm nenhum item vivo.
+  let lotesApagados = 0
+  try {
+    const lotes = $app.findRecordsByFilter('geracoes', '', '', 0, 0)
+    for (let i = 0; i < lotes.length; i++) {
+      let itens = []
+      try {
+        itens = JSON.parse(String(lotes[i].get('itens'))) || []
+      } catch (_) {
+        itens = []
+      }
+      let vivos = 0
+      for (let j = 0; j < itens.length; j++) {
+        try {
+          $app.findRecordById('variantes', String(itens[j].variante))
+          vivos++
+        } catch (_) {}
+      }
+      if (vivos === 0) {
+        try {
+          $app.delete(lotes[i])
+          lotesApagados++
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+
+  return e.json(200, {
+    ok: true,
+    simulado: false,
+    escopo: escopo,
+    apagados: apagados,
+    por_status: porStatus,
+    arquivos: arquivos,
+    amostra: amostraId ? { variante: amostraId, arquivo: amostraArquivo } : null,
+    lotes_apagados: lotesApagados,
+    falhas: falhas,
+  })
 })
