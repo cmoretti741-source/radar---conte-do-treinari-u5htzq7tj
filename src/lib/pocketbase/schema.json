@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T15:54:39.664Z",
+  "generatedAt": "2026-12-01T17:15:36.806Z",
   "collections": [
     {
       "name": "users",
@@ -1886,6 +1886,101 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_rede_tipos_par ON rede_tipos (cliente, tipo_rede, tipo_criativo)"
       ]
+    },
+    {
+      "name": "regras_texto",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "cliente",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "clientes"
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "proibida",
+            "permitida"
+          ]
+        },
+        {
+          "name": "alvo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "palavra",
+            "frase",
+            "situacao"
+          ]
+        },
+        {
+          "name": "termo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "instrucao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "o_que_fazer",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "remover",
+            "trocar",
+            "avisar"
+          ]
+        },
+        {
+          "name": "substituir_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipos",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contexto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ordem",
+          "type": "number",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
     }
   ]
 }

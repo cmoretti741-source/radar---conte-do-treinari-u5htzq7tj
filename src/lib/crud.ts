@@ -329,6 +329,88 @@ export const COLECOES: ColecaoDef[] = [
     ],
   },
   {
+    // PEDIDO DO CARLOS (01/12): treinar a IA pela tela, sem mexer em código.
+    //
+    // Cada linha é uma regra. "palavra" e "frase" são aplicadas no texto pelo
+    // motor; "situacao" vai no prompt como instrução. É a coleção que substitui
+    // ele me chamar para cada ajuste de vocabulário.
+    chave: 'regras_texto',
+    rotulo: 'Regras de texto',
+    singular: 'regra de texto',
+    descricao:
+      'O que a IA pode e não pode escrever. Palavra e frase são caçadas no texto pronto; situação vai como instrução para a IA. Vale na próxima rodada, sem publicar código.',
+    campoExibicao: 'termo',
+    campoExibicaoSec: 'tipo',
+    campoAtivo: 'ativo',
+    temCliente: true,
+    campos: [
+      {
+        nome: 'tipo',
+        rotulo: 'Permitida ou proibida',
+        tipo: 'select',
+        opcoes: ['proibida', 'permitida'],
+        obrigatorio: true,
+        padrao: 'proibida',
+        largura: 'metade',
+      },
+      {
+        nome: 'alvo',
+        rotulo: 'O que a regra pega',
+        tipo: 'select',
+        opcoes: ['palavra', 'frase', 'situacao'],
+        obrigatorio: true,
+        padrao: 'palavra',
+        largura: 'metade',
+        ajuda: '"palavra" e "frase" são removidas do texto. "situacao" é instrução.',
+      },
+      {
+        nome: 'termo',
+        rotulo: 'Palavra ou frase',
+        tipo: 'text',
+        ajuda: 'Para palavra e frase. Para situação, use um nome curto (ex.: PESSOAS).',
+      },
+      {
+        nome: 'o_que_fazer',
+        rotulo: 'Quando encontrar',
+        tipo: 'select',
+        opcoes: ['remover', 'trocar', 'avisar'],
+        padrao: 'remover',
+        largura: 'metade',
+        ajuda: '"remover" apaga o trecho; "trocar" põe o substituto; "avisar" só instrui a IA.',
+      },
+      {
+        nome: 'substituir_por',
+        rotulo: 'Substituir por',
+        tipo: 'text',
+        largura: 'metade',
+        ajuda: 'Só para "trocar". Deixe vazio para apagar.',
+      },
+      {
+        nome: 'instrucao',
+        rotulo: 'Instrução para a IA',
+        tipo: 'textarea',
+        linhas: 4,
+        classeTextarea: 'resize-y',
+        ajuda: 'Como a IA deve agir. É este texto que entra no pedido dela.',
+      },
+      {
+        nome: 'contexto',
+        rotulo: 'Por quê / quando vale',
+        tipo: 'textarea',
+        linhas: 2,
+        classeTextarea: 'resize-y',
+        ajuda: 'Explicação que também vai para a IA. Opcional.',
+      },
+      {
+        nome: 'tipos',
+        rotulo: 'Só nestes tipos',
+        tipo: 'text',
+        ajuda: 'Vazio = todos. Nomes separados por vírgula (ex.: carrossel, Reels).',
+      },
+      { nome: 'ordem', rotulo: 'Ordem', tipo: 'number', largura: 'metade', padrao: 10 },
+    ],
+  },
+  {
     chave: 'motivos_descarte',
     rotulo: 'Motivos de descarte',
     singular: 'motivo de descarte',
