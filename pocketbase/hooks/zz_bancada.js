@@ -793,15 +793,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   var minimoPalavras = 25
   if (formatoVar === 'outdoor') minimoPalavras = 20
   else if (formatoVar === 'estatico') minimoPalavras = 4
-  // Artigo tem piso próprio: a Skill pede 300 a 700 palavras. Um artigo de 160
-  // é uma lista de frases soltas, não um artigo — e foi o que saiu na primeira
-  // vez que o verificador barrou o texto grande e a IA "obedeceu" encurtando.
-  // Artigo: piso BAIXO de propósito. A Skill dele (30/11) manda "matéria curta,
-  // texto curto" e proíbe preencher lacuna. A fonte aqui é um resumo de ~60
-  // palavras — exigir 280 forçava a IA a inventar ou a falhar nas 3 tentativas.
-  // O tamanho não é mais o juiz: o conteúdo é. O verificador abaixo barra
-  // invenção, e o GATE da Skill cuida da substância.
-  else if (formatoVar === 'artigo') minimoPalavras = 120
+  // Artigo: piso acompanha a Skill, que ele mudou para "600 a 900 palavras"
+  // em 01/12. O piso fica um pouco abaixo do mínimo dela para tolerar variação
+  // natural, mas alto o bastante para barrar texto de 160 palavras.
+  else if (formatoVar === 'artigo') minimoPalavras = 520
 
   var gancho = ''
   var texto = ''
@@ -810,9 +805,11 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   var tentativa = 0
   var tentativas = 0
 
-  // Até 3 tentativas: a IA às vezes devolve JSON quebrado ou texto curto
-  // demais. Repetir custa uma chamada e evita um card inútil na fila.
-  while (tentativa < 3) {
+  // Até 4 tentativas: a IA às vezes devolve JSON quebrado ou texto curto
+  // demais. Com a Skill pedindo 600 a 900 palavras, o texto curto ficou mais
+  // frequente — e cada tentativa custa uma chamada, mas um card vazio custa
+  // mais caro.
+  while (tentativa < 4) {
     tentativa++
     tentativas = tentativa
     try {
