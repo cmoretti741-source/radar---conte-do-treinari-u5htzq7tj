@@ -142,7 +142,7 @@ routerAdd('POST', '/backend/v1/teste/termo_ativo', (e) => {
     })
   }
   try {
-    const t = app.findFirstRecordByFilter('termos', 'nome = {:n}', { n: alvo })
+    const t = $app.findFirstRecordByFilter('termos', 'nome = {:n}', { n: alvo })
     t.set('ativo', !!corpo.ativo)
     $app.save(t)
     return e.json(200, { ok: true, nome: t.getString('nome'), ativo: !!t.getBool('ativo') })
