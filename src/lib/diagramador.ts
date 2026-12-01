@@ -439,6 +439,17 @@ export function papelDaLamina(
   temImagem: boolean,
 ): PapelDiagrama {
   const p = String(papel || '').toLowerCase()
+  // NARRAÇÃO e FALA são ÁUDIO, não peça de chamada. No outdoor ("frase,
+  // narracao") a última lâmina é a narração, e a regra de "última = CTA"
+  // pintava a locução de laranja como se fosse convite ao leitor.
+  if (
+    p.includes('narracao') ||
+    p.includes('narração') ||
+    p.includes('fala') ||
+    p.includes('audio')
+  ) {
+    return 'tipografica'
+  }
   if (p.includes('cta') || p.includes('fecho') || p.includes('chamada')) return 'cta'
   if (indice === total - 1 && total > 1) return 'cta'
   // QUALQUER lâmina com cena vira 'capa' (foto + faixa de texto), não só a
