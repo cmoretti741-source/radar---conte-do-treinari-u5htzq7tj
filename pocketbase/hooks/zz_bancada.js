@@ -226,37 +226,40 @@ routerAdd('POST', '/backend/v1/teste/simular_grade', (e) => {
     return null
   }
 
+  // REGRA DO CARLOS: cards = canais ligados x criativos ligados por canal.
+  // Cada PAR (canal, tipo) é um card — não um card por canal.
   const resultado = []
+  let total = 0
   for (let c = 0; c < canais.length; c++) {
     const rede = String(canais[c].getString('tipo_rede') || 'instagram').toLowerCase()
-    const pref = preferido[rede] || 'carrossel'
-    let escolhido = null
-    const t1 = tipoDoNome(pref)
-    if (t1 && pares[chaveSimples(rede) + '|' + String(t1.id)]) escolhido = t1
-    if (!escolhido) {
-      for (let i = 0; i < tiposAtivos.length; i++) {
-        if (pares[chaveSimples(rede) + '|' + String(tiposAtivos[i].id)]) {
-          escolhido = tiposAtivos[i]
-          break
-        }
+    const rk = chaveSimples(rede)
+    const tiposDeste = []
+    for (let i = 0; i < tiposAtivos.length; i++) {
+      if (pares[rk + '|' + String(tiposAtivos[i].id)]) {
+        tiposDeste.push(tiposAtivos[i].getString('nome'))
       }
     }
+    total += tiposDeste.length
     resultado.push({
       canal: canais[c].getString('nome'),
       rede: rede,
-      formato_preferido: pref,
-      tipo_que_recebe: escolhido ? escolhido.getString('nome') : null,
-      gera_card: !!escolhido,
-      motivo: escolhido ? 'autorizado pela grade' : 'rede sem tipo ligado na grade',
+      criativos_ligados: tiposDeste,
+      qtd: tiposDeste.length,
     })
   }
+
+  // Quantas notícias cabem: teto de IA / cards por notícia.
+  const TETO = Math.max(8, canais.length * 3)
+  const porNoticia = total > 0 ? total : 1
+  const noticiasQueCabem = total > 0 ? Math.floor(TETO / porNoticia) : 0
 
   return e.json(200, {
     ok: true,
     canais_ativos: canais.length,
-    geram_card: resultado.filter(function (r) {
-      return r.gera_card
-    }).length,
+    cards_por_noticia: total,
+    total_cards_rodada: total * noticiasQueCabem,
+    noticias_que_cabem: noticiasQueCabem,
+    teto_ia: TETO,
     detalhe: resultado,
   })
 })
