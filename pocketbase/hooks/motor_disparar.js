@@ -570,6 +570,26 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     }
   }
 
+  // ---------------------------------------------------------------------
+  // O CAMPO `formato` É UM SELECT FECHADO (reel, carrossel, estatico, artigo,
+  // filme, outdoor). Usar o NOME do tipo ("Reels", "filme 3s + carrossel",
+  // "outdoor com voz") fazia o insert falhar com "Invalid value" — medido em
+  // 01/12: 3 dos 5 cards nem chegaram a ser gravados.
+  //
+  // Quem identifica o criativo é `tipo_criativo` (relação). `formato` é só o
+  // rótulo curto, então ele é DERIVADO do tipo, nunca o nome dele.
+  // ---------------------------------------------------------------------
+  function formatoDoTipo(tipo) {
+    const n = chaveSimples(String(tipo.getString('nome') || ''))
+    if (n.indexOf('reel') === 0) return 'reel'
+    if (n.indexOf('estatico') === 0) return 'estatico'
+    if (n.indexOf('artigo') === 0) return 'artigo'
+    if (n.indexOf('filme') === 0) return 'filme'
+    if (n.indexOf('outdoor') === 0) return 'outdoor'
+    if (n.indexOf('carrossel') >= 0) return 'carrossel'
+    return 'carrossel'
+  }
+
   const cardsPorNoticia = paresDaRodada.length
   if (cardsPorNoticia === 0) {
     const d0 = new Record($app.findCollectionByNameOrId('disparos'))
@@ -768,7 +788,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         variante.set('gancho', gancho)
         variante.set('texto', texto)
         variante.set('hashtags', hashtags)
-        variante.set('formato', formatoEfetivo)
+        variante.set('formato', formatoDoTipo(tipoDoCanal))
         variante.set('status', 'rascunho')
         variante.set('texto_gerado_original', texto)
         variante.set('disparo_id', disparo.id)
