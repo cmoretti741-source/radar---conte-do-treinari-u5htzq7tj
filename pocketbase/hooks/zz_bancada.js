@@ -119,6 +119,44 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Lista as notícias coletadas com o tamanho do resumo.
+//
+// Serve para escolher fonte com substância: a coleta traz só titulo+description
+// do RSS, então o resumo é TUDO que a IA tem. Notícia de 52 palavras só
+// sustenta texto curto — medido em 01/12.
+routerAdd('POST', '/backend/v1/teste/noticias', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const ns = $app.findRecordsByFilter('noticias', '', '-created', 100, 0)
+  const lista = []
+  for (let i = 0; i < ns.length; i++) {
+    const n = ns[i]
+    const res = String(n.getString('resumo') || '')
+    lista.push({
+      id: n.id,
+      titulo: n.getString('titulo'),
+      fonte: n.getString('fonte'),
+      url: n.getString('url'),
+      palavras_resumo: res.split(/\s+/).filter(function (p) {
+        return p.length > 0
+      }).length,
+      resumo: res,
+    })
+  }
+  lista.sort(function (a, b) {
+    return b.palavras_resumo - a.palavras_resumo
+  })
+  return e.json(200, { ok: true, total: lista.length, noticias: lista })
+})
+
 // Lista o que está na fila, para conferência sem login.
 routerAdd('POST', '/backend/v1/teste/fila', (e) => {
   const corpo = e.requestInfo().body || {}
@@ -440,10 +478,28 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     return e.json(200, { ok: false, mensagem: 'O tipo "' + alvoNome + '" nao tem montagem.' })
   }
 
-  // Notícia mais recente do cliente: o teste é da MONTAGEM, não da coleta.
+  // Notícia: a pedida no corpo, senão a mais recente.
+  // Poder escolher importa — a coleta traz resumo curto e a notícia grande
+  // sustenta texto maior (medido em 01/12).
   var noticia = null
-  const ns = $app.findRecordsByFilter('noticias', "cliente = '" + clienteId + "'", '-created', 1, 0)
-  if (ns.length > 0) noticia = ns[0]
+  const pedida = String(corpo.noticia || '').trim()
+  if (pedida !== '') {
+    try {
+      noticia = $app.findRecordById('noticias', pedida)
+    } catch (_) {
+      noticia = null
+    }
+  }
+  if (!noticia) {
+    const ns = $app.findRecordsByFilter(
+      'noticias',
+      "cliente = '" + clienteId + "'",
+      '-created',
+      1,
+      0,
+    )
+    if (ns.length > 0) noticia = ns[0]
+  }
   if (!noticia) {
     return e.json(200, { ok: false, mensagem: 'Nenhuma noticia cadastrada.' })
   }
@@ -949,6 +1005,12 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     erro_ia: erroIA,
     tentativas: tentativas,
     noticia: noticia.getString('titulo'),
+    noticia_id: noticia.id,
+    noticia_resumo_palavras: String(noticia.getString('resumo') || '')
+      .split(/\s+/)
+      .filter(function (p) {
+        return p.length > 0
+      }).length,
     texto_final: textoFinal.substring(0, 400),
   })
 })
