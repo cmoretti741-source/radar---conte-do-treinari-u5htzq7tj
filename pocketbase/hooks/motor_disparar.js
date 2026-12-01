@@ -227,6 +227,134 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return null
   }
 
+  // ---------------------------------------------------------------------
+  // REGRAS DE TEXTO DA TELA (pedido do Carlos, 01/12)
+  //
+  // Ele quer treinar a IA sem me chamar: cadastra palavra, frase ou situação
+  // em Configuração > Regras de texto e a próxima rodada já obedece.
+  //
+  // Aqui elas são lidas UMA vez por rodada. As de palavra/frase são aplicadas
+  // no texto final; as de situação entram no prompt.
+  //
+  // Leitura tolerante: se a coleção não existir (ambiente antigo) ou a consulta
+  // falhar, a rodada segue com zero regras — treinar a IA não pode derrubar a
+  // geração.
+  // ---------------------------------------------------------------------
+  let regrasTexto = []
+  try {
+    regrasTexto = $app.findRecordsByFilter(
+      'regras_texto',
+      "cliente = '" + clienteId + "' && ativo = true",
+      'ordem',
+      0,
+      0,
+    )
+  } catch (_) {
+    regrasTexto = []
+  }
+
+  // Separa por natureza: o que se aplica no texto e o que se manda no prompt.
+  function regrasParaTipo(tipoNome) {
+    const alvoTipo = semAcento(String(tipoNome || '')).toLowerCase()
+    const doTexto = []
+    const doPrompt = []
+    for (let i = 0; i < regrasTexto.length; i++) {
+      const r = regrasTexto[i]
+      const escopo = String(r.getString('tipos') || '').trim()
+      if (escopo !== '') {
+        // "carrossel, Reels" — casa por nome normalizado, aceitando prefixo
+        // ("Reels" acha "reels"; "filme" acha "filme 3s + carrossel").
+        const partes = escopo.split(',')
+        let serve = false
+        for (let p = 0; p < partes.length; p++) {
+          const alvo = semAcento(partes[p].trim())
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '')
+          if (alvo === '') continue
+          const chaveT = alvoTipo.replace(/[^a-z0-9]/g, '')
+          if (chaveT.indexOf(alvo) >= 0) serve = true
+        }
+        if (!serve) continue
+      }
+      const alvo = String(r.getString('alvo') || '')
+      if (alvo === 'situacao') {
+        doPrompt.push({
+          tipo: String(r.getString('tipo') || ''),
+          termo: r.getString('termo'),
+          instrucao: r.getString('instrucao'),
+          contexto: r.getString('contexto'),
+        })
+      } else {
+        const termo = String(r.getString('termo') || '').trim()
+        if (termo === '') continue
+        doTexto.push({
+          tipo: String(r.getString('tipo') || ''),
+          termo: termo,
+          oQueFazer: String(r.getString('o_que_fazer') || 'remover'),
+          substituirPor: String(r.getString('substituir_por') || ''),
+        })
+      }
+    }
+    return { doTexto: doTexto, doPrompt: doPrompt }
+  }
+
+  // Aplica as regras no texto gerado. É a segunda camada: o prompt pede, aqui
+  // é garantido. Evita que uma palavra nova do Carlos dependa da IA obedecer.
+  function aplicarRegrasTexto(t, tipoNome) {
+    let s = String(t || '')
+    const lista = regrasParaTipo(tipoNome).doTexto
+    for (let i = 0; i < lista.length; i++) {
+      const r = lista[i]
+      const alvo = r.termo
+      const solto = alvo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      // Palavra: fronteira de palavra (não come pedaço de outra). Frase: busca
+      // literal, com espaço tolerante.
+      const expr =
+        alvo.indexOf(' ') >= 0
+          ? new RegExp(solto.replace(/\\?\s+/g, '\\s+'), 'gi')
+          : new RegExp('\\b' + solto + '\\b', 'gi')
+      if (r.tipo === 'permitida') {
+        // "Permitida" não reescreve nada: quem proíbe é a IA. Aqui só não
+        // atrapalha.
+        continue
+      }
+      if (r.oQueFazer === 'trocar') {
+        s = s.replace(expr, r.substituirPor)
+      } else if (r.oQueFazer === 'remover') {
+        // Remove a FRASE que contém o termo, não só a palavra: apagar só a
+        // palavra deixaria "O é medido" sem sentido.
+        const frases = s.split(/(?<=[.!?])\s+/)
+        const ficam = []
+        for (let f = 0; f < frases.length; f++) {
+          expr.lastIndex = 0
+          if (expr.test(frases[f])) continue
+          ficam.push(frases[f])
+        }
+        s = ficam.join(' ')
+      }
+      // "avisar": nada no texto; já foi no prompt.
+    }
+    return s
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([.,;])/g, '$1')
+      .trim()
+  }
+
+  // Monta o bloco das regras de SITUAÇÃO para o prompt da IA.
+  // Curto de propósito: prompt longo dilui, e ele já carrega a skill inteira.
+  function regrasDoPrompt(tipoNome) {
+    const lista = regrasParaTipo(tipoNome).doPrompt
+    if (lista.length === 0) return ''
+    let bloco = '\nREGRAS DO CARLOS (obrigatorias):'
+    for (let i = 0; i < lista.length; i++) {
+      const r = lista[i]
+      const marca = r.tipo === 'permitida' ? '[USE]' : '[PROIBIDO]'
+      bloco += '\n' + marca + ' ' + String(r.instrucao || r.termo)
+      if (String(r.contexto || '') !== '') bloco += ' (' + r.contexto + ')'
+    }
+    return bloco
+  }
+
   // ---------------------------------------------------------------- marca
   let marca = null
   try {
@@ -1354,9 +1482,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           'ebook, material gratis, diagnostico gratuito, planilha ou link na ' +
           'bio. Nada de convite para conversar ou chamar no WhatsApp. O texto ' +
           'entrega o conteudo e termina. Se a fonte nao traz uma oferta, nao ' +
-          'invente uma.' +
+          'invete uma.' +
+          regrasDoPrompt(formatoEfetivo) +
           '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
-
         const pedido =
           'NOTICIA\nTitulo: ' +
           titulo +
@@ -1432,10 +1560,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
               // ORDEM IMPORTA: limpa a marcação, SANEIA (remove invenção e
               // vocabulário proibido), e só então mede. Medir antes de sanear
               // aprova texto que o saneador esvazia.
-              gancho = sanearMotor(limparTextoMotor(String(j.gancho || '')), noticiaAtual)
+              // ORDEM: limpa marcação -> saneia (invenção e vocabulário do
+              // sistema) -> aplica as REGRAS DA TELA do Carlos. Por último,
+              // porque é a palavra dele que manda: se ele proibiu "sinergia",
+              // nada depois pode reintroduzir.
+              gancho = aplicarRegrasTexto(
+                sanearMotor(limparTextoMotor(String(j.gancho || '')), noticiaAtual),
+                formatoEfetivo,
+              )
                 .split('\n')[0]
                 .substring(0, 200)
-              texto = sanearMotor(limparTextoMotor(String(j.texto || '')), noticiaAtual)
+              texto = aplicarRegrasTexto(
+                sanearMotor(limparTextoMotor(String(j.texto || '')), noticiaAtual),
+                formatoEfetivo,
+              )
               if (j.hashtags) hashtags = String(j.hashtags)
 
               // PISO POR TIPO. Estático é UMA frase curta — mas "uma frase" não
@@ -1506,8 +1644,14 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         // roda na geração, mas medi que "Capa: ..." e "GANCHO: ..." ainda
         // chegaram ao card: o texto gravado não passava por limpeza de novo.
         // Aqui não há como escapar — o que vai para o banco é o que sai daqui.
-        texto = sanearMotor(limparTextoMotor(String(texto || '')), noticiaAtual)
-        gancho = sanearMotor(limparTextoMotor(String(gancho || '')), noticiaAtual)
+        texto = aplicarRegrasTexto(
+          sanearMotor(limparTextoMotor(String(texto || '')), noticiaAtual),
+          formatoEfetivo,
+        )
+        gancho = aplicarRegrasTexto(
+          sanearMotor(limparTextoMotor(String(gancho || '')), noticiaAtual),
+          formatoEfetivo,
+        )
           .split('\n')[0]
           .substring(0, 200)
         variante.set('gancho', gancho)

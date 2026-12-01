@@ -553,6 +553,45 @@ routerAdd('POST', '/backend/v1/teste/calendario_ativo', (e) => {
   }
 })
 
+// Lista as regras de texto cadastradas na tela (Configuração > Regras de texto).
+// Serve para eu conferir o que a IA está recebendo sem abrir a tela.
+routerAdd('POST', '/backend/v1/teste/regras_texto', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  let lista = []
+  try {
+    lista = $app.findRecordsByFilter('regras_texto', '', 'ordem', 0, 0)
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 200) })
+  }
+
+  const saida = []
+  for (let i = 0; i < lista.length; i++) {
+    const r = lista[i]
+    saida.push({
+      id: r.id,
+      tipo: r.getString('tipo'),
+      alvo: r.getString('alvo'),
+      termo: r.getString('termo'),
+      o_que_fazer: r.getString('o_que_fazer'),
+      substituir_por: r.getString('substituir_por'),
+      instrucao: String(r.getString('instrucao') || '').substring(0, 80),
+      tipos: r.getString('tipos'),
+      ativo: !!r.getBool('ativo'),
+      ordem: r.getInt('ordem'),
+    })
+  }
+  return e.json(200, { ok: true, total: saida.length, regras: saida })
+})
+
 // Diz o que existe. Não apaga nada.
 routerAdd('POST', '/backend/v1/teste/inventario', (e) => {
   const corpo = e.requestInfo().body || {}
