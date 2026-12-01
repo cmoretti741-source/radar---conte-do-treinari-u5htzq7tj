@@ -1307,6 +1307,15 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           '\nNUNCA fale de pessoas, emprego, demissao, quadro, equipe, time ou ' +
           'headcount. Nem para negar ("sem reduzir o headcount" tambem e falar ' +
           'do assunto). Se a noticia nao trata disso, nao trate.' +
+          // REGRA DE OFERTA (ordem do Carlos, 01/12). A skill empurrava CTA em
+          // todo tipo, e a IA inventava oferta que ninguem pediu: "Comente
+          // EFICIENCIA e receba gratis nosso guia". Isso promete material que
+          // pode nao existir e gasta a atencao de quem le sem retorno.
+          '\nNAO OFERECA NADA. Nada de "comente tal palavra", nada de guia, ' +
+          'ebook, material gratis, diagnostico gratuito, planilha ou link na ' +
+          'bio. Nada de convite para conversar ou chamar no WhatsApp. O texto ' +
+          'entrega o conteudo e termina. Se a fonte nao traz uma oferta, nao ' +
+          'invente uma.' +
           '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
 
         const pedido =
