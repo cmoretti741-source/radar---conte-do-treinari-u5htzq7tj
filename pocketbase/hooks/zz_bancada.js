@@ -493,6 +493,66 @@ routerAdd('POST', '/backend/v1/teste/apagar_noticia', (e) => {
 // grade: zerar isso obrigaria a recadastrar tudo.
 // ---------------------------------------------------------------------------
 
+// Calendário de publicação: o que está ligado em cada dia.
+// Existe porque desligar um horário era só pela tela, e a tela não me diz o
+// que está lá. Foi o que aconteceu em 01/12: o Carlos pediu para desligar a
+// segunda rodada de terça e eu precisei ver as linhas antes de mexer.
+routerAdd('POST', '/backend/v1/teste/calendario', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const rs = $app.findRecordsByFilter('calendario_publicacao', '', 'dia_semana,horario', 0, 0)
+  const lista = []
+  for (let i = 0; i < rs.length; i++) {
+    lista.push({
+      id: rs[i].id,
+      dia: rs[i].getString('dia_semana'),
+      horario: rs[i].getString('horario'),
+      formato: rs[i].getString('formato'),
+      pilar: rs[i].getString('pilar'),
+      ativo: !!rs[i].getBool('ativo'),
+    })
+  }
+  return e.json(200, { ok: true, total: lista.length, linhas: lista })
+})
+
+// Liga/desliga UMA linha do calendário pelo id.
+routerAdd('POST', '/backend/v1/teste/calendario_ativo', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  try {
+    const r = $app.findRecordById('calendario_publicacao', String(corpo.id || ''))
+    r.set('ativo', !!corpo.ativo)
+    $app.save(r)
+    return e.json(200, {
+      ok: true,
+      id: r.id,
+      dia: r.getString('dia_semana'),
+      horario: r.getString('horario'),
+      formato: r.getString('formato'),
+      pilar: r.getString('pilar'),
+      ativo: !!r.getBool('ativo'),
+    })
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 200) })
+  }
+})
+
 // Diz o que existe. Não apaga nada.
 routerAdd('POST', '/backend/v1/teste/inventario', (e) => {
   const corpo = e.requestInfo().body || {}

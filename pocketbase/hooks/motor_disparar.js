@@ -1046,6 +1046,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       if (ficam.length > 0) montado.push(ficam.join(' '))
     }
     let resultado = montado.join('')
+    // Milhar partido pela divisão de frase: "2.500 peças" virava "2. 500".
+    // O ponto aqui NÃO termina frase — termina o milhar. Junta de volta.
+    resultado = resultado.replace(/(\d)\.\s+(\d{3}\b)/g, '$1.$2')
     resultado = resultado.replace(/[ \t]+/g, ' ')
     resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
     resultado = resultado.replace(/\n{3,}/g, '\n\n')
