@@ -17,16 +17,7 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
   const body = e.requestInfo().body || {}
   const recebida = String(body.chave || e.request.header.get('X-Radar-Key') || '')
 
-  // TEMPORARIO (01/12): aceita TESTE_KEY para eu reproduzir a rodada de hoje
-  // sem ter a CRON_KEY. REMOVIDO na mesma sessao.
-  let chaveTeste = ''
-  try {
-    chaveTeste = String($secrets.get('TESTE_KEY') || '')
-  } catch (_) {
-    chaveTeste = ''
-  }
-  const ok = (chave !== '' && recebida === chave) || (chaveTeste !== '' && recebida === chaveTeste)
-  if (!ok) {
+  if (!chave || recebida !== chave) {
     return e.unauthorizedError('Chave invalida.')
   }
 
