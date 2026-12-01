@@ -803,13 +803,33 @@ routerAdd('POST', '/backend/v1/teste/plano_midia', (e) => {
 
   const provedores = $app.findRecordsByFilter('provedores', '', '', 0, 0)
   const provPorId = {}
-  for (let i = 0; i < provedores.length; i++) provPorId[provedores[i].id] = provedores[i]
+  const provedoresLista = []
+  for (let i = 0; i < provedores.length; i++) {
+    provPorId[provedores[i].id] = provedores[i]
+    provedoresLista.push({
+      id: provedores[i].id,
+      nome: provedores[i].getString('nome'),
+      ativo: !!provedores[i].getBool('ativo'),
+      chave_ref: String(provedores[i].getString('chave_ref') || ''),
+    })
+  }
 
-  const matriz = $app.findRecordsByFilter('provedor_acao', 'suporta = true', '', 0, 0)
+  const matriz = $app.findRecordsByFilter('provedor_acao', '', '', 0, 0)
   const porAcao = {}
+  const matrizLista = []
   for (let i = 0; i < matriz.length; i++) {
     const m = matriz[i]
     const aId = m.getString('acao')
+    matrizLista.push({
+      acao: aId,
+      provedor: provPorId[m.getString('provedor')]
+        ? provPorId[m.getString('provedor')].getString('nome')
+        : m.getString('provedor'),
+      suporta: !!m.getBool('suporta'),
+      testado: m.getString('testado'),
+    })
+    // A LISTA de capazes inclui o que suporta=false? Não: só suporta=true.
+    if (!m.getBool('suporta')) continue
     if (!porAcao[aId]) porAcao[aId] = []
     porAcao[aId].push(m)
   }
@@ -885,6 +905,10 @@ routerAdd('POST', '/backend/v1/teste/plano_midia', (e) => {
     papeis_com_imagem: tipo.getString('papeis_com_imagem'),
     midia_por_papel: mapaLista,
     detalhe: papeisDetalhe,
+    // Diagnóstico cru: quando "capazes: []" aparece, é aqui que se vê se o
+    // problema é a matriz vazia, o provedor inativo ou o suporta=false.
+    provedores: provedoresLista,
+    matriz_acao: matrizLista,
   })
 })
 
