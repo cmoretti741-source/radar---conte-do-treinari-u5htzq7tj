@@ -413,19 +413,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // teto continua em cima de `canais`, e os pulados são contados à parte.
   const puladosGrade = []
 
-  // O TETO SAI DA GRADE, NÃO DE UM NÚMERO FIXO (correção do Carlos, 01/12).
-  //
-  // Antes: teto = max(8, canais*3). Com 2 canais e 8 pares ligados, o teto
-  // era 8 e cabia UMA notícia por rodada — a grade mandava gerar 8 cards, mas
-  // o teto só deixava 8 chamadas. A regra dele é o que vale; o teto tem que
-  // caber a regra.
-  //
-  // Agora o teto é calculado depois de saber quantos pares existem, em
-  // TETO_POR_NOTICIA x cards por notícia — mínimo de uma notícia inteira,
-  // sempre. Ainda existe teto (crédito não é infinito), mas ele nunca mais
-  // impede a grade de produzir o que o Carlos ligou.
-  const TETO_POR_NOTICIA = 3
-  let TETO_IA = 8 // recalculado abaixo, quando os pares da grade são conhecidos
+  // Teto de chamadas de IA por rodada. Mantido em max(8, canais*3) por decisão
+  // do Carlos (01/12: "não mantenha assim" = não mexer; ele está testando os
+  // cards, e o teto é assunto de operação, não deste teste).
+  const TETO_IA = Math.max(8, canais.length * 3)
   let chamadas = 0
   let geradas = 0
   const erros = []
@@ -527,12 +518,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   }
 
   const cardsPorNoticia = paresDaRodada.length
-
-  // Teto refeito com o tamanho real da grade: cobre TETO_POR_NOTICIA notícias
-  // inteiras, nunca menos que uma. Sem essa linha, 8 pares ligados com teto 8
-  // davam 1 notícia: a grade pedia 8 cards e o teto deixava 8 chamadas.
-  TETO_IA = Math.max(cardsPorNoticia, cardsPorNoticia * TETO_POR_NOTICIA)
-
   if (cardsPorNoticia === 0) {
     const d0 = new Record($app.findCollectionByNameOrId('disparos'))
     d0.set('cliente', clienteId)
