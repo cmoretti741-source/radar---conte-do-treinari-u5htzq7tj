@@ -156,12 +156,6 @@ export default function Config() {
   }, [aba])
 
   async function carregar() {
-    // A aba Rede × Tipos carrega a própria grade: não existe coleção com esse
-    // nome, e consultar derrubaria a tela com 404.
-    if (def.chave === 'rede_tipos') {
-      setCarregando(false)
-      return
-    }
     setCarregando(true)
     setErroCarga('')
     try {
@@ -385,29 +379,9 @@ export default function Config() {
             {c.rotulo}
           </button>
         ))}
-        {/* Aba própria: o vínculo é grade de marcar, não lista de registros.
-            Numa lista, "LinkedIn recusa Reels" não existe como linha e a
-            ausência não se vê — foi assim que a regra ficou só em texto. */}
-        <button
-          onClick={() => {
-            setAba('rede_tipos')
-            setBusca('')
-          }}
-          className={`px-3 py-2 text-sm border-b-2 whitespace-nowrap ${
-            aba === 'rede_tipos'
-              ? 'border-brand text-primary font-semibold'
-              : 'border-transparent text-slate-500 hover:text-primary'
-          }`}
-        >
-          Rede × Tipos
-        </button>
       </div>
 
-      {/* Grade de vínculo: tem tela própria, sem busca e sem "Novo" — não é
-          cadastro de registro, é marcação de par. */}
-      {aba === 'rede_tipos' ? <GradeRedeTipos /> : null}
-
-      {aba !== 'rede_tipos' && (
+      {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <p className="text-sm text-slate-600 max-w-2xl">{def.descricao}</p>
           <div className="flex gap-2 shrink-0">
@@ -426,7 +400,7 @@ export default function Config() {
             </Button>
           </div>
         </div>
-      )}
+      }
 
       {def.campoAtivo && !carregando && !erroCarga && (
         <ControleAtivoEmLote
@@ -439,7 +413,7 @@ export default function Config() {
 
       {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
 
-      {aba !== 'rede_tipos' && !carregando && erroCarga && (
+      {!carregando && erroCarga && (
         <Card className="border-red-200 bg-red-50">
           <CardContent className="py-6 space-y-2">
             <p className="text-sm font-medium text-red-900">Não consegui carregar esta lista</p>
@@ -454,7 +428,7 @@ export default function Config() {
         </Card>
       )}
 
-      {aba !== 'rede_tipos' && !carregando && !erroCarga && filtrados.length === 0 && (
+      {!carregando && !erroCarga && filtrados.length === 0 && (
         <Card>
           <CardContent className="py-10 text-center space-y-2">
             <p className="text-sm text-slate-700 font-medium">
@@ -469,64 +443,76 @@ export default function Config() {
         </Card>
       )}
 
-      {aba !== 'rede_tipos' && (
-        <div className="space-y-2">
-          {filtrados.map((r) => (
-            <Card key={r.id}>
-              <CardContent className="p-3 flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-sm capitalize">
-                      {String(r[def.campoExibicao] ?? '—')}
-                    </span>
-                    {def.campos
-                      .filter((c) => c.tipo === 'select' && r[c.nome])
-                      .slice(0, 3)
-                      .map((c) => (
-                        <Badge
-                          key={c.nome}
-                          variant="outline"
-                          className="font-normal text-[10px] capitalize"
-                        >
-                          {rotuloOpcao(String(r[c.nome]))}
-                        </Badge>
-                      ))}
-                  </div>
-                  {def.campoExibicaoSec && (
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
-                      {String(r[def.campoExibicaoSec] ?? '')}
-                    </p>
-                  )}
+      <div className="space-y-2">
+        {filtrados.map((r) => (
+          <Card key={r.id}>
+            <CardContent className="p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-medium text-sm capitalize">
+                    {String(r[def.campoExibicao] ?? '—')}
+                  </span>
+                  {def.campos
+                    .filter((c) => c.tipo === 'select' && r[c.nome])
+                    .slice(0, 3)
+                    .map((c) => (
+                      <Badge
+                        key={c.nome}
+                        variant="outline"
+                        className="font-normal text-[10px] capitalize"
+                      >
+                        {rotuloOpcao(String(r[c.nome]))}
+                      </Badge>
+                    ))}
                 </div>
+                {def.campoExibicaoSec && (
+                  <p className="text-xs text-slate-500 truncate mt-0.5">
+                    {String(r[def.campoExibicaoSec] ?? '')}
+                  </p>
+                )}
+              </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  {def.campoAtivo && (
-                    <div className="flex items-center gap-1.5 mr-1">
-                      <span className="text-[11px] text-slate-500 hidden sm:inline">
-                        {r[def.campoAtivo] ? 'ativo' : 'parado'}
-                      </span>
-                      <Switch
-                        checked={!!r[def.campoAtivo]}
-                        onCheckedChange={(v) => alternarAtivo(r, v)}
-                      />
-                    </div>
-                  )}
-                  <Button variant="ghost" size="sm" onClick={() => abrirEdicao(r)} title="Editar">
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => prepararExclusao(r)}
-                    title="Apagar"
-                    className="text-slate-500 hover:text-red-700"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+              <div className="flex items-center gap-1 shrink-0">
+                {def.campoAtivo && (
+                  <div className="flex items-center gap-1.5 mr-1">
+                    <span className="text-[11px] text-slate-500 hidden sm:inline">
+                      {r[def.campoAtivo] ? 'ativo' : 'parado'}
+                    </span>
+                    <Switch
+                      checked={!!r[def.campoAtivo]}
+                      onCheckedChange={(v) => alternarAtivo(r, v)}
+                    />
+                  </div>
+                )}
+                <Button variant="ghost" size="sm" onClick={() => abrirEdicao(r)} title="Editar">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => prepararExclusao(r)}
+                  title="Apagar"
+                  className="text-slate-500 hover:text-red-700"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* A grade de vínculo mora AQUI, dentro do cadastro de rede: ele abre
+          "Canais" e vê o que cada rede aceita, sem procurar em outro menu. */}
+      {aba === 'canais' && (
+        <div className="pt-4 border-t space-y-3">
+          <div>
+            <h3 className="font-medium text-sm">O que cada rede aceita publicar</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Marque o tipo de criativo que pode ser gerado para cada rede.
+            </p>
+          </div>
+          <GradeRedeTipos />
         </div>
       )}
 
