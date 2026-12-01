@@ -1224,53 +1224,77 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   // Aqui o canal é trocado pelo canal de rede `linkedin` da mesma conta. Se a
   // conta não tiver LinkedIn, o tipo é recusado em vez de sair no canal errado.
   // ---------------------------------------------------------------------
-  if (formatoVar === 'artigo') {
-    var canalLi = null
-    for (var ci = 0; ci < daConta.length; ci++) {
-      if (chave(daConta[ci].getString('tipo_rede')) === 'linkedin') {
-        canalLi = daConta[ci]
-        break
-      }
-    }
-    if (!canalLi) {
-      // Mensagem util: diz se o canal existe desativado (ai ele so precisa
-      // ligar) ou se nem existe (ai precisa cadastrar). Antes dizia so "nao
-      // tem canal de LinkedIn ativo", o que confunde os dois casos.
-      const todos = $app.findRecordsByFilter(
-        'canais',
-        "cliente = '" + clienteId + "'",
-        'nome',
-        0,
-        0,
-      )
-      const existeDesativado = []
-      for (let cd = 0; cd < todos.length; cd++) {
-        const nm = String(todos[cd].getString('nome') || '')
-        const ct = nm.indexOf(' - ')
-        const conta = (ct > 0 ? nm.substring(0, ct) : nm).trim()
-        if (
-          chave(conta) === chave(contaAlvo) &&
-          chave(todos[cd].getString('tipo_rede')) === 'linkedin' &&
-          !todos[cd].getBool('ativo')
-        ) {
-          existeDesativado.push(nm)
-        }
-      }
-      return e.json(200, {
-        ok: false,
-        mensagem:
-          existeDesativado.length > 0
-            ? 'O canal "' +
-              existeDesativado[0] +
-              '" esta DESATIVADO. Artigo vai so para o LinkedIn: ative esse canal em Configuracao > Canais para gerar o artigo.'
-            : 'A conta "' +
-              contaAlvo +
-              '" nao tem canal de LinkedIn cadastrado. Artigo vai so para o LinkedIn: cadastre o canal em Configuracao > Canais.',
-        canal_desativado: existeDesativado,
-      })
-    }
-    canal = canalLi
+  // ---------------------------------------------------------------------
+  // QUEM DECIDE O CANAL É O VÍNCULO REDE × TIPO, não uma regra no código.
+  //
+  // Antes daqui existia "se artigo então LinkedIn", escrito na mão, porque o
+  // vínculo real estava num campo de texto que ninguém lia. O Carlos apontou
+  // o certo em 01/12: é ele quem decide o que publica em cada rede, então
+  // essa decisão tem que ser TABELA e o gerador tem que CONSULTAR.
+  //
+  // Agora: lê `rede_tipos` ativo para este tipo e só considera os canais da
+  // conta cuja rede está na lista. Nada de chute — e se o tipo não estiver
+  // ligado a nenhuma rede desta conta, o card não nasce e a mensagem diz
+  // exatamente o que ligar.
+  // ---------------------------------------------------------------------
+  const vinculos = $app.findRecordsByFilter(
+    'rede_tipos',
+    "cliente = '" + clienteId + "' && tipo_criativo = '" + tipo.id + "' && ativo = true",
+    '',
+    0,
+    0,
+  )
+  const redesPermitidas = []
+  for (let vi = 0; vi < vinculos.length; vi++) {
+    const rd = chave(vinculos[vi].getString('tipo_rede'))
+    if (rd !== '' && redesPermitidas.indexOf(rd) < 0) redesPermitidas.push(rd)
   }
+
+  if (redesPermitidas.length === 0) {
+    // Nenhum vínculo: o tipo existe mas não está ligado a rede nenhuma. Dizer
+    // isso é mais útil que dizer "sem canal": o conserto é na aba Rede x Tipos.
+    return e.json(200, {
+      ok: false,
+      mensagem:
+        'O tipo "' +
+        tipo.getString('nome') +
+        '" nao esta ligado a nenhuma rede. Ligue em Configuracao > Rede x Tipos (ex.: Artigo -> LinkedIn).',
+      sem_vinculo: true,
+    })
+  }
+
+  const daContaPermitidos = []
+  for (let cp = 0; cp < daConta.length; cp++) {
+    if (redesPermitidas.indexOf(chave(daConta[cp].getString('tipo_rede'))) >= 0) {
+      daContaPermitidos.push(daConta[cp])
+    }
+  }
+
+  if (daContaPermitidos.length === 0) {
+    return e.json(200, {
+      ok: false,
+      mensagem:
+        'A conta "' +
+        contaAlvo +
+        '" nao tem canal ativo em nenhuma das redes que aceitam "' +
+        tipo.getString('nome') +
+        '" (' +
+        redesPermitidas.join(', ') +
+        '). Ative o canal em Configuracao > Canais.',
+      redes_que_aceitam: redesPermitidas,
+    })
+  }
+
+  // Preferência de canal: o formato do tipo casa com o nome da rede
+  // (artigo->linkedin, reel->instagram) e, entre iguais, o primeiro ativo.
+  var canalOk = daContaPermitidos[0]
+  for (let ck = 0; ck < daContaPermitidos.length; ck++) {
+    if (chave(daContaPermitidos[ck].getString('tipo_rede')) === formaChave) {
+      canalOk = daContaPermitidos[ck]
+      break
+    }
+  }
+  canal = canalOk
 
   // ---------------------------------------------------------------------
   // ARTIGO USA O CORPO DA MATÉRIA (decisão do Carlos, 01/12).
