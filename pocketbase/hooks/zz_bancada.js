@@ -260,6 +260,31 @@ routerAdd('POST', '/backend/v1/teste/casar', (e) => {
   })
 })
 
+// Apaga UMA noticia pelo id. Tive que criar porque o motor so gera para
+// noticia NOVA, e para provar o laco de nova tentativa preciso que a mesma
+// noticia entre de novo na rodada.
+routerAdd('POST', '/backend/v1/teste/apagar_noticia', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+  const alvo = String(corpo.id || '')
+  if (alvo === '') return e.badRequestError('Informe o id.')
+  try {
+    const r = $app.findRecordById('noticias', alvo)
+    const t = r.getString('titulo')
+    $app.delete(r)
+    return e.json(200, { ok: true, apagado: t })
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
+  }
+})
+
 // Testa o saneador do motor com um texto dado: mostra o ANTES e o DEPOIS.
 // Existe porque o defeito de conteúdo (emoji, numeração, confissão inventada,
 // "linha de produção") só aparecia numa rodada inteira de IA.
