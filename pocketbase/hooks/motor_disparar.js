@@ -716,8 +716,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         ),
         '',
       )
+      // "Resultado:" e "O desafio:" escaparam em 01/12 — a lista não os tinha e
+      // o artigo antes do rótulo ("O desafio:", "A solução:") também barrava.
+      // Rótulo é marcação de estrutura da IA, nunca parte do texto.
       s = s.replace(
-        /^\s*(?:capa|contexto|leitura|consequ[eê]ncia|virada|assinatura|cta|gancho|problema|fechamento|t[ií]tulo|subt[ií]tulo|fala|texto|corpo|prova|in[ií]cio)\s*[:\u2013\-]\s*/gim,
+        /^\s*(?:o\s+|a\s+|os\s+|as\s+)?(?:capa|contexto|leitura|consequ[eê]ncia|virada|assinatura|cta|gancho|problema|fechamento|t[ií]tulo|subt[ií]tulo|fala|texto|corpo|prova|in[ií]cio|resultado|desafio|solu[cç][aã]o|impacto|dado|n[uú]mero|frase|legenda|narra[cç][aã]o|abertura|conclus[aã]o|resumo)\s*(?:\([^)]{1,12}\))?\s*[:\u2013\-]\s*/gim,
         '',
       )
       if (s === antes) break
