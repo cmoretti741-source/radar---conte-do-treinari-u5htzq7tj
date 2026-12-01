@@ -77,6 +77,26 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
   )
   if (canais.length === 0) return e.badRequestError('Nenhum canal ativo.')
 
+  // ---------------------------------------------------------------------
+  // A GRADE REDE × TIPO MANDA AQUI TAMBÉM (falha apontada pelo Carlos, 01/12).
+  //
+  // Esta rota gerava tipo × conta sem consultar a grade, e criou um card de
+  // ARTIGO no ce.moretti - Instagram — combinação que o Carlos desligou. Ele
+  // viu na tela e cobrou: "a chave para Artigo de Instagram está desligada,
+  // não podia ter gerado".
+  //
+  // Rota de teste não é licença para furar regra: se a grade proíbe, o card
+  // não nasce. O teste existe para ver o que É PERMITIDO, não para contrariar
+  // a configuração dele.
+  // ---------------------------------------------------------------------
+  const vinculosAtivos = $app.findRecordsByFilter(
+    'rede_tipos',
+    "ativo = true && cliente = '" + clienteId + "'",
+    '',
+    0,
+    0,
+  )
+
   // Qual canal representa cada tipo: o primeiro cujo formato casa com o tipo.
   function semAcento(s) {
     const mapa = {
@@ -248,22 +268,50 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       continue
     }
 
+    // Redes que a GRADE autoriza para este tipo. Se o tipo não estiver ligado
+    // em nenhuma rede, nenhum card dele nasce — em conta nenhuma.
+    const redesDoTipo = {}
+    for (let vg = 0; vg < vinculosAtivos.length; vg++) {
+      if (String(vinculosAtivos[vg].getString('tipo_criativo')) === tipo.id) {
+        redesDoTipo[chave(vinculosAtivos[vg].getString('tipo_rede'))] = true
+      }
+    }
+    if (Object.keys(redesDoTipo).length === 0) {
+      erros.push(nomeTipo + ': nenhuma rede autorizada na grade')
+      continue
+    }
+
     // Um criativo por conta ativa.
     for (let k = 0; k < contas.length; k++) {
       const conta = contas[k]
       const canaisDaConta = canalPorConta[conta] || []
       if (canaisDaConta.length === 0) continue
 
-      // Canal representativo DENTRO da conta: o primeiro cuja rede casa com o
-      // tipo; senao o primeiro da conta. A rede decide o angulo e o publico.
-      let canal = canaisDaConta[0]
+      // Canal representativo DENTRO da conta, ENTRE OS QUE A GRADE PERMITE:
+      // primeiro o que casa com a rede do tipo; se nenhum casar, o primeiro
+      // cuja rede esteja autorizada. Sem essa checagem saía Artigo no
+      // Instagram, que o Carlos desligou na tela.
+      let canal = null
       for (let c = 0; c < canaisDaConta.length; c++) {
-        if (chave(canaisDaConta[c].getString('tipo_rede')) === formaChave) {
+        const r = chave(canaisDaConta[c].getString('tipo_rede'))
+        if (r === formaChave && redesDoTipo[r]) {
           canal = canaisDaConta[c]
           break
         }
       }
+      if (!canal) {
+        for (let c = 0; c < canaisDaConta.length; c++) {
+          const r = chave(canaisDaConta[c].getString('tipo_rede'))
+          if (redesDoTipo[r]) {
+            canal = canaisDaConta[c]
+            break
+          }
+        }
+      }
+      if (!canal) continue
+
       const rede = canal.getString('tipo_rede')
+      if (!redesDoTipo[chave(rede)]) continue
       const escolha = porRede[rede] || porRede.instagram
       // A voz vem do canal (e a marca da conta), nao do texto reaproveitado.
       const vozCanal = String(canal.getString('voz') || '').trim()
