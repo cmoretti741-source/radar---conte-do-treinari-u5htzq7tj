@@ -693,6 +693,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // volume de trabalho" (regra do Carlos, 02/12). A skill já pede isso, mas
       // instrução em prosa vaza — em 02/12 o texto saiu com "cortar pessoal"
       // mesmo com a regra no ar. Aqui é código.
+      // "demissão?" como pergunta retórica ("O caminho é demissão? Não.") vira
+      // a própria resposta: dizer "a caminhada é demissão?" é falar em demissão.
+      [
+        /\b[ée]\s+demiss(ã|a)o\s*\?\s*(n(ã|a)o[,.]?\s*)?/gi,
+        'A resposta é adequar o headcount ao volume de trabalho. ',
+      ],
       [/\bdemiss(õ|o)es?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
       [/\bdemitir\b/gi, 'adequar o headcount'],
       [/\bdemitiu\b/gi, 'adequou o headcount'],
@@ -732,6 +738,19 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     ]
     for (let i = 0; i < trocas.length; i++) s = s.replace(trocas[i][0], trocas[i][1])
 
+    // MAIÚSCULA depois da troca: "cortar pessoal" no começo da frase virava
+    // "adequar o headcount", com minúscula. Sobe a primeira letra de cada
+    // frase e de cada linha.
+    s = s.replace(/(^|[.!?]\s+|\n)(\s*)([a-zà-ÿ])/g, function (m0, p1, p2, p3) {
+      return p1 + p2 + p3.toUpperCase()
+    })
+
+    // "SEM + ação" virava o oposto: "sem demissões" → "sem adequação do
+    // headcount" diz que NÃO se adequou. O certo é o resultado: "sem reduzir
+    // o headcount".
+    s = s.replace(/\bsem\s+adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi, 'sem reduzir o headcount')
+    s = s.replace(/\bsem\s+adequar\s+o\s+headcount\b/gi, 'sem reduzir o headcount')
+
     // Numeração que sobrou no meio do parágrafo.
     s = s.replace(/([.!?])\s+\d{1,2}\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/g, '$1 ')
 
@@ -745,6 +764,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       /\b(eu )?(acompanhei|confesso|errei|aprendi|vivi|presenciei)\b/i,
       /\bconfiei\b|\bacreditei\b|\bimaginei\b|\bme fez\b|\bpensei que\b|\bpercebi\b|\bnotei que\b/i,
       /\btentei\b/i,
+      // "cortei equipe/time/pessoal/gente" é confissão inventada em primeira
+      // pessoa — o caso que escapou em 02/12. A ação também entra na regra de
+      // pessoas, então a frase sai inteira.
+      /\b(eu\s+)?cortei\s+(a\s+)?(equipe|time|pessoal|gente|quadro|folha)\b/i,
+      /\b(eu\s+)?demiti\b/i,
+      /\b(eu\s+)?reduzi\s+(a\s+)?(equipe|time|pessoal|quadro)\b/i,
       /\bpoucos (sabem|sabia|notou|percebeu)\b/i,
       /\bmuitos (ignoram|n[ãa]o sabem)\b/i,
       /\bningu[ée]m (viu|notou|percebeu)\b/i,
