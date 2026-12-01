@@ -829,6 +829,11 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     // Frases a REMOVER: experiência pessoal inventada e "os outros não sabem".
     const proibidas = [
       /\b(eu )?(acompanhei|confesso|errei|aprendi|vivi|presenciei)\b/i,
+      // "Confiei que a taxa estivesse estável, mas o salto me fez rever" —
+      // confissão inventada em primeira pessoa que passou pelo filtro de
+      // 01/12 porque o verbo não estava na lista. Formas no passado/futuro do
+      // próprio autor também são experiência inventada.
+      /\bconfiei\b|\bacreditei\b|\bimaginei\b|\bme fez\b|\bpensei que\b|\bpercebi\b|\bnotei que\b/i,
       /\bpoucos (sabem|sabia|notou|percebeu)\b/i,
       /\bmuitos (ignoram|n[ãa]o sabem)\b/i,
       /\bningu[ée]m (viu|notou|percebeu)\b/i,
