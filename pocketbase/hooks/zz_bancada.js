@@ -905,14 +905,31 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       // ESTÁTICO É UMA FRASE SÓ: a peça inteira é a frase. Quando a IA devolve
       // o texto vazio ou só uma palavra, o gancho É o texto — não faz sentido
       // recusar um card cujo conteúdo é, por definição, uma linha.
-      if (
-        formatoVar === 'estatico' &&
-        t.split(/\s+/).filter(function (p) {
-          return p.length > 0
-        }).length < 4 &&
-        g !== ''
-      ) {
-        t = g
+      // ESTÁTICO É UMA FRASE, NÃO UM ARTIGO. A Skill dele pede até 8 palavras
+      // e uma frase que funcione sozinha no feed. Sem TETO, a IA devolvia 187
+      // palavras — o formato virou texto corrido (visto em 01/12).
+      if (formatoVar === 'estatico') {
+        const conta = function (x) {
+          return String(x || '')
+            .split(/\s+/)
+            .filter(function (p) {
+              return p.length > 0
+            }).length
+        }
+        // Texto longo demais: a frase é o GANCHO. Gancho também longo: corta
+        // na primeira frase e, se ainda passar, corta por palavra.
+        if (conta(t) > 12) t = conta(g) > 0 ? g : t
+        if (conta(t) > 12) {
+          const primeira = (t.match(/[^.!?]+[.!?]?/) || [t])[0].trim()
+          t = conta(primeira) > 0 && conta(primeira) <= 12 ? primeira : t
+        }
+        if (conta(t) > 12) {
+          t = t
+            .split(/\s+/)
+            .slice(0, 10)
+            .join(' ')
+            .replace(/[,;:]$/, '')
+        }
       }
       const palavras = t.split(/\s+/).filter(function (p) {
         return p.length > 0
