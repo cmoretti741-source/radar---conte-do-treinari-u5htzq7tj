@@ -408,7 +408,7 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
       /\b(eu )?(acompanhei|confesso|errei|aprendi|vivi|presenciei)\b/i,
       /\bconfiei\b|\bacreditei\b|\bimaginei\b|\bme fez\b|\bpensei que\b|\bpercebi\b|\bnotei que\b/i,
       /\btentei\b/i,
-      /\b(eu\s+)?cortei\s+(a\s+)?(equipe|time|pessoal|gente|quadro|folha)\b/i,
+      /\b(eu\s+)?cortei\s+(a\s+|as\s+|o\s+|os\s+)?(equipes?|times?|pessoal|gente|quadro|folha)\b/i,
       /\b(eu\s+)?demiti\b/i,
       /\b(eu\s+)?reduzi\s+(a\s+)?(equipe|time|pessoal|quadro)\b/i,
       /\bpoucos (sabem|sabia|notou|percebeu)\b/i,

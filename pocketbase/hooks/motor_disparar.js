@@ -767,7 +767,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // "cortei equipe/time/pessoal/gente" é confissão inventada em primeira
       // pessoa — o caso que escapou em 02/12. A ação também entra na regra de
       // pessoas, então a frase sai inteira.
-      /\b(eu\s+)?cortei\s+(a\s+)?(equipe|time|pessoal|gente|quadro|folha)\b/i,
+      /\b(eu\s+)?cortei\s+(a\s+|as\s+|o\s+|os\s+)?(equipes?|times?|pessoal|gente|quadro|folha)\b/i,
       /\b(eu\s+)?demiti\b/i,
       /\b(eu\s+)?reduzi\s+(a\s+)?(equipe|time|pessoal|quadro)\b/i,
       /\bpoucos (sabem|sabia|notou|percebeu)\b/i,
