@@ -119,6 +119,126 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Testa o casamento de termo contra o RSS, item por item, e mostra o que
+// falhou. Isola se o problema e o termo (nao aparece) ou o codigo (nao casa).
+routerAdd('POST', '/backend/v1/teste/casar', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  function semAc(s) {
+    const mapa = {
+      á: 'a',
+      à: 'a',
+      ã: 'a',
+      â: 'a',
+      ä: 'a',
+      é: 'e',
+      è: 'e',
+      ê: 'e',
+      ë: 'e',
+      í: 'i',
+      ì: 'i',
+      î: 'i',
+      ï: 'i',
+      ó: 'o',
+      ò: 'o',
+      õ: 'o',
+      ô: 'o',
+      ö: 'o',
+      ú: 'u',
+      ù: 'u',
+      û: 'u',
+      ü: 'u',
+      ç: 'c',
+      ñ: 'n',
+    }
+    let out = ''
+    const b = String(s).toLowerCase()
+    for (let i = 0; i < b.length; i++) {
+      const c = b.charAt(i)
+      out += mapa[c] !== undefined ? mapa[c] : c
+    }
+    return out
+  }
+
+  const ts = $app.findRecordsByFilter('termos', 'ativo = true', '', 0, 0)
+  const termos = []
+  for (let i = 0; i < ts.length; i++) termos.push(ts[i].getString('nome'))
+
+  const url = String(corpo.url || '')
+  const fs = url !== '' ? [url] : []
+  if (fs.length === 0) {
+    const fonte = $app.findRecordsByFilter('fontes', 'ativo = true', '', 1, 0)
+    if (fonte.length > 0) fs.push(fonte[0].getString('url'))
+  }
+  if (fs.length === 0) return e.json(200, { ok: false, mensagem: 'sem fonte' })
+
+  let xml = ''
+  let status = 0
+  try {
+    const res = $http.send({
+      url: fs[0],
+      method: 'GET',
+      timeout: 40,
+      headers: { 'User-Agent': 'Radar/1.0 (+treinari)' },
+    })
+    status = res.statusCode
+    xml = String(new TextDecoder().decode(new Uint8Array(res.body)))
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: 'fetch: ' + String(err).substring(0, 120) })
+  }
+
+  const amostra = []
+  const contagem = {}
+  for (let i = 0; i < termos.length; i++) contagem[termos[i]] = 0
+
+  const blocos = xml.split(/<item[\s>]/i)
+  let total = 0
+  for (let b = 1; b < blocos.length && total < 30; b++) {
+    const bloco = blocos[b]
+    function pega(tag) {
+      const m = bloco.match(new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)</' + tag + '>', 'i'))
+      if (!m) return ''
+      return String(m[1])
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+        .replace(/<[^>]+>/g, ' ')
+        .trim()
+    }
+    const titulo = pega('title')
+    if (titulo === '') continue
+    total++
+    const alvo = semAc(titulo + ' ' + pega('description'))
+    const casouCom = []
+    for (let t = 0; t < termos.length; t++) {
+      const raiz = semAc(termos[t])
+      if (raiz.length < 3) continue
+      const re = new RegExp('\\b' + raiz.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      if (re.test(alvo)) {
+        casouCom.push(termos[t])
+        contagem[termos[t]]++
+      }
+    }
+    if (amostra.length < 6) amostra.push({ titulo: titulo.substring(0, 80), casou: casouCom })
+  }
+
+  return e.json(200, {
+    ok: true,
+    fonte: fs[0],
+    status: status,
+    itens_lidos: total,
+    termos_ativos: termos,
+    contagem: contagem,
+    amostra: amostra,
+  })
+})
+
 // Liga/desliga um termo. Só para teste, sempre devolver depois.
 routerAdd('POST', '/backend/v1/teste/termo_ativo', (e) => {
   const corpo = e.requestInfo().body || {}
