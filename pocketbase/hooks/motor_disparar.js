@@ -714,9 +714,29 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
             ],
             model: 'fast',
           })
-          const bruto = String(ai.content || '')
+          // $ai.chat devolve no formato OpenAI: o texto está em
+          // choices[0].message.content, NÃO em .content. Ler .content dava
+          // string vazia e o motor culpava a IA por "não devolver JSON" —
+          // as 5 tentativas da rodada de 01/12 falharam exatamente aqui.
+          let bruto = ''
+          if (ai && ai.choices && ai.choices[0] && ai.choices[0].message) {
+            bruto = String(ai.choices[0].message.content || '')
+          } else if (ai && ai.content) {
+            bruto = String(ai.content)
+          }
           chamadas++
           const m = bruto.match(/\{[\s\S]*\}/)
+          if (!m) {
+            // Guarda o começo da resposta: sem isso o erro diz só "sem JSON" e
+            // não dá para saber se a IA recusou, devolveu markdown ou vazio.
+            erros.push(
+              fonteNome +
+                ' / ' +
+                canal.getString('nome') +
+                ': sem JSON. Inicio da resposta: ' +
+                JSON.stringify(bruto.substring(0, 160)),
+            )
+          }
           if (m) {
             const j = JSON.parse(m[0])
             gancho = String(j.gancho || '').substring(0, 200)
