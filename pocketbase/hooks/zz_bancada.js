@@ -119,6 +119,40 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Lista o vinculo rede x tipo de criativo como ele esta no banco.
+routerAdd('POST', '/backend/v1/teste/vinculos', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const rs = $app.findRecordsByFilter('rede_tipos', '', 'tipo_rede', 0, 0)
+  const lista = []
+  for (let i = 0; i < rs.length; i++) {
+    const r = rs[i]
+    let nomeTipo = ''
+    try {
+      nomeTipo = $app
+        .findRecordById('tipos_criativo', r.getString('tipo_criativo'))
+        .getString('nome')
+    } catch (_) {
+      nomeTipo = '(tipo apagado)'
+    }
+    lista.push({
+      id: r.id,
+      rede: r.getString('tipo_rede'),
+      tipo: nomeTipo,
+      ativo: !!r.getBool('ativo'),
+    })
+  }
+  return e.json(200, { ok: true, total: lista.length, vinculos: lista })
+})
+
 // Mostra o que cada rede aceita hoje, para conferir o vinculo rede x tipo.
 routerAdd('POST', '/backend/v1/teste/regras', (e) => {
   const corpo = e.requestInfo().body || {}
