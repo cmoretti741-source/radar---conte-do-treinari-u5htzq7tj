@@ -1181,6 +1181,45 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
     resultado = resultado.replace(/\n{3,}/g, '\n\n')
 
+    // ================================================================
+    // OFERTA INVENTADA (ordem do Carlos, 01/12)
+    //
+    // "A menos que eu peça, não colocar textos do tipo 'Comente EFICIÊNCIA e
+    // receba grátis nosso guia prático de redução de custos'."
+    //
+    // A skill empurrava CTA em todo tipo, e a IA inventava oferta que ninguém
+    // pediu — prometendo material que pode não existir. Aqui a frase é
+    // REMOVIDA inteira, não reescrita: sobra nenhuma chamada.
+    //
+    // Remover a frase, e não a linha toda, porque a frase de oferta costuma
+    // vir colada na conclusão ("...e pare de perder margem. Comente
+    // EFICIÊNCIA e receba o guia"). O que interessa fica.
+    // ================================================================
+    const OFERTA = [
+      // "Comente PALAVRA", "comente 'EFICIÊNCIA'", "escreva X nos comentários".
+      /\b(?:comente|comenta|escreva|digite|responda|deixe)\s+(?:nos\s+)?(?:coment[aá]rios\s+)?["'“”«]?[A-ZÀ-Ú][A-ZÀ-Ú\s]{2,20}["'“”«]?\s+(?:e\s+|que\s+)?(?:receba|recebe|ganhe|ganha|leva|levar|te\s+envio|envio|mando)[^.!?\n]{0,120}[.!?]?/gi,
+      // "Comente e receba o guia", sem palavra-chave.
+      /\b(?:comente|comenta|escreva|digite)\s+(?:nos\s+)?coment[aá]rios?\s+(?:e\s+|que\s+)?(?:receba|recebe|ganhe|ganha|te\s+envio)[^.!?\n]{0,120}[.!?]?/gi,
+      // Oferta de material propriamente dita, em qualquer posição.
+      /\b(?:receba|recebes|ganhe|baixe|baixa|acesse|solicite|peça|peca|adquira)\s+(?:gr[áa]tis\s+|gratuitamente\s+|o\s+|a\s+|nosso\s+|nossa\s+|um\s+|uma\s+)?(?:guia|e-?book|ebook|planilha|checklist|lista|material|manual|apostila|diagn[óo]stico|mentoria|consultoria\s+gratuita|aula|curso)[^.!?\n]{0,100}[.!?]?/gi,
+      // "guia prático/gratuito de X" como isca solta no fim da frase.
+      /[,;]?\s*(?:baixe|acesse|solicite|pe[çc]a)?\s*(?:o\s+|nosso\s+)?guia\s+(?:pr[áa]tico\s+|completo\s+|gratuito\s+|gr[áa]tis\s+)?(?:de|para|sobre)\s+[^.!?\n]{0,80}[.!?]?/gi,
+      // Chamada para conversar/WhatsApp/link na bio.
+      /\b(?:chame|chama|fale|fala|converse|conversa|me\s+chame|me\s+chama)\s+(?:comigo\s+)?(?:no|pelo|via|por)\s+(?:whats\s?app|whats|direct|inbox|telefone)[^.!?\n]{0,80}[.!?]?/gi,
+      /\b(?:clique|clica|toque|acesse)\s+(?:no\s+)?(?:link|aqui)\b[^.!?\n]{0,80}[.!?]?/gi,
+      /\blink\s+na\s+bio\b[^.!?\n]{0,80}[.!?]?/gi,
+      // "salve este post/carrossel", "compartilhe com outros donos".
+      /\b(?:salve|salva|guarde|guarda)\s+(?:este|esse)\s+(?:post|carrossel|conte[úu]do|v[íi]deo)[^.!?\n]{0,100}[.!?]?/gi,
+      /\b(?:compartilhe|compartilha|envie|envia)\s+(?:com|para)\s+(?:outros|quem|seu|sua|os|as)\s+[^.!?\n]{0,80}[.!?]?/gi,
+    ]
+    for (let o = 0; o < OFERTA.length; o++) resultado = resultado.replace(OFERTA[o], '')
+    // Sobra de pontuação e espaço onde a frase saiu.
+    resultado = resultado.replace(/[ \t]{2,}/g, ' ')
+    resultado = resultado.replace(/[ \t]+([.,;:!?])/g, '$1')
+    resultado = resultado.replace(/([.,;:])\s*([.,;:])/g, '$1')
+    resultado = resultado.replace(/[ \t]+$/gm, '')
+    resultado = resultado.replace(/\n{3,}/g, '\n\n')
+
     return resultado.trim()
   }
 
