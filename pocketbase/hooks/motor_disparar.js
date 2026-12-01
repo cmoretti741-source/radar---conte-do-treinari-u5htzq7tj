@@ -21,6 +21,38 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return e.unauthorizedError('Chave invalida.')
   }
 
+  // ---------------------------------------------------------------------
+  // MODO "sanear" — o motor expõe o PRÓPRIO saneador para conferência.
+  //
+  // MOTIVO (02/12): o saneador existia em dois lugares — aqui e na rota
+  // /teste/sanear. São arquivos de hook diferentes, e o Skip não deixa um
+  // importar o outro (`require('./local')` não funciona). Resultado: eu
+  // corrigia o motor, testava pela rota, e a rota mostrava a versão velha —
+  // o teste mentia e eu quase relatei "corrigido" sobre código não corrigido.
+  //
+  // Agora existe UMA implementação só: a daqui. O /teste/sanear só chama este
+  // modo e devolve a resposta. Não há como as duas divergirem.
+  //
+  // Este modo NÃO gera card, NÃO chama IA e NÃO grava nada: recebe texto e
+  // devolve o texto limpo. Por isso aceita TESTE_KEY — o risco de abrir essa
+  // chave aqui é nulo comparado a liberá-la para gerar conteúdo.
+  // ---------------------------------------------------------------------
+  if (String(cab.modo || '') === 'sanear') {
+    let chaveT = ''
+    try {
+      chaveT = String($secrets.get('TESTE_KEY') || '')
+    } catch (_) {
+      chaveT = ''
+    }
+    if (chaveT === '' || recebida !== chaveT) {
+      return e.unauthorizedError('Chave invalida.')
+    }
+    // As funções limparTextoMotor/sanearMotor estão declaradas mais abaixo,
+    // dentro deste mesmo handler — por isso o modo precisa vir DEPOIS delas.
+    // Aqui só sinalizamos; a execução acontece no bloco marcado adiante.
+    cab.__modoSanear = true
+  }
+
   let clienteId = String(cab.cliente || '')
   if (clienteId === '') {
     try {
@@ -821,6 +853,29 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       else sanearMotor.removidas.push(f.trim())
     }
     return ficam.join('\n').trim()
+  }
+
+  // MODO sanear: executa com as funções REAIS deste arquivo e devolve.
+  if (cab.__modoSanear) {
+    const bruto = String(cab.texto || '')
+    const fonte = { titulo: String(cab.titulo || ''), resumo: String(cab.resumo || '') }
+    const limpo = limparTextoMotor(bruto)
+    const s = sanearMotor(limpo, fonte)
+    const conta = function (x) {
+      return String(x || '')
+        .split(/\s+/)
+        .filter(function (p) {
+          return p.length > 0
+        }).length
+    }
+    return e.json(200, {
+      ok: true,
+      fonte_da_verdade: 'motor_disparar.js',
+      antes_palavras: conta(bruto),
+      depois_palavras: conta(s.texto),
+      depois: s.texto,
+      removidas: sanearMotor.removidas || [],
+    })
   }
 
   const cardsPorNoticia = paresDaRodada.length
