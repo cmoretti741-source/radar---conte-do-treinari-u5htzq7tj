@@ -119,6 +119,35 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Liga/desliga um par (rede, tipo) na grade. Só para teste.
+routerAdd('POST', '/backend/v1/teste/vinculo_ativo', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const alvo = String(corpo.id || '').trim()
+  if (alvo === '') return e.badRequestError('Informe o id do vinculo.')
+  try {
+    const r = $app.findRecordById('rede_tipos', alvo)
+    r.set('ativo', !!corpo.ativo)
+    $app.save(r)
+    return e.json(200, {
+      ok: true,
+      id: r.id,
+      rede: r.getString('tipo_rede'),
+      ativo: !!r.getBool('ativo'),
+    })
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
+  }
+})
+
 // REPRODUZ o filtro que o motor faz antes de gerar: para cada canal ativo,
 // diz qual tipo ele receberia e se a grade autoriza. Serve para provar a regra
 // sem precisar da CRON_KEY do motor.
