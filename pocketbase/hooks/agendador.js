@@ -113,9 +113,23 @@ routerAdd('POST', '/backend/v1/agendador/rodar', (e) => {
   })
 })
 
-// Segunda, quarta e sexta, 12:00 UTC = 09:00 em São Paulo.
-// O dia da semana é reconferido DENTRO do callback contra o calendário.
-cronAdd('radar_disparo_2a4a6a', '0 12 * * 1,3,5', () => {
+// ┌───────────────────────────────────────────────────────────────────────┐
+// │ RODA TODO DIA, NÃO SÓ SEG/QUA/SEX (correção de 01/12)                 │
+// │                                                                       │
+// │ O cron era '0 12 * * 1,3,5' — seg, qua, sex. Hoje é TERÇA e o          │
+// │ calendário tem terça 8:30 ATIVA. O cron nunca acordou, então nada foi  │
+// │ gerado, e nenhum log de cron apareceu: /var/log vazio não é bug, é a   │
+// │ expressão que não cassou o dia.                                       │
+// │                                                                       │
+// │ O calendário já é a fonte de verdade: quem decide se hoje tem post é   │
+// │ a consulta `dia_semana` abaixo, que retorna sem gastar IA quando não   │
+// │ há linha ativa. Ter a mesma regra escrita DUAS vezes — no cron e no    │
+// │ calendário — é o que criou a divergência.                             │
+// │                                                                       │
+// │ Agora: todo dia às 12:00 UTC (09:00 em São Paulo), e quem manda é o     │
+// │ calendário. Se ele estiver vazio, a linha de log registra e para.      │
+// └───────────────────────────────────────────────────────────────────────┘
+cronAdd('radar_disparo_2a4a6a', '0 12 * * *', () => {
   let chave = ''
   try {
     chave = String($secrets.get('CRON_KEY') || '')

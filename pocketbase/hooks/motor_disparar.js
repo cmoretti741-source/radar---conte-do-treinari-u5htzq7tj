@@ -366,6 +366,8 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       const alvo = semAcento(it.titulo + ' ' + it.resumo)
       let bateu = false
       let termoUsado = ''
+      // O ID do termo que casou: é ele que vai para a relação `termo`.
+      let termoIdUsado = ''
       for (let t = 0; t < termos.length && !bateu; t++) {
         const termo = termos[t]
         const nome = String(termo.getString('nome') || '')
@@ -377,11 +379,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           }
         } catch (_) {}
         for (let s = 0; s < bases.length; s++) {
-          const raiz = semAcento(bases[s]).trim()
+          const raiz = semAcento(bases[s])
           if (raiz.length < 3) continue
           if (casaTermo(raiz, alvo)) {
             bateu = true
             termoUsado = nome
+            termoIdUsado = termo.id
             break
           }
         }
@@ -408,7 +411,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       rec.set('fonte', it.fonte)
       rec.set('url', it.link)
       rec.set('resumo', it.resumo)
-      rec.set('termo', termoUsado)
+      // `termo` é RELAÇÃO, não texto. Aqui ia o NOME do termo e o PocketBase
+      // gravava vazio em silêncio — as 61 notícias antigas estão todas sem
+      // termo por isso. O id vem do laço acima, no mesmo passo em que o nome
+      // é escolhido.
+      if (termoIdUsado !== '') rec.set('termo', termoIdUsado)
       rec.set('relevancia', 'media')
       rec.set('virou_conteudo', false)
       if (it.data) {
