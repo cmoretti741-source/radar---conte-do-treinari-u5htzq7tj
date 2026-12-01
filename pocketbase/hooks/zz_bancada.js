@@ -627,7 +627,17 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     '\nVOZ: ' +
     (voz === 'nos' ? 'nos (empresa)' : 'eu (pessoa)') +
     '\n\nEscreva o texto DESTE tipo de criativo, respeitando a Skill acima. ' +
-    'Nenhum numero que nao esteja na noticia. Nunca copie frase da materia.'
+    'Nenhum numero que nao esteja na noticia. Nunca copie frase da materia.' +
+    (maximoPalavras > 0
+      ? '\n\nLIMITE DE TAMANHO: no maximo ' +
+        maximoPalavras +
+        ' palavras. A materia acima e a UNICA fonte de fato, e ela tem ' +
+        fontePalavras +
+        ' palavras. Se nao houver materia suficiente para chegar perto desse ' +
+        'limite, escreva MENOS. Texto curto e verdadeiro vale mais que texto ' +
+        'longo com invencao. Nunca preencha espaco com historia, exemplo ' +
+        'inventado ou diagnostico que a materia nao da.'
+      : '')
 
   // ---------------------------------------------------------------------
   // LIMPEZA DO TEXTO
@@ -847,17 +857,35 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   // até 8 palavras), então 4 é o piso; o resto precisa de corpo de verdade.
   // Um "texto" de 1 palavra é a IA falhando, não um criativo.
   var minimoPalavras = 25
-  if (formatoVar === 'outdoor') minimoPalavras = 20
+  var maximoPalavras = 0 // 0 = sem teto
+  if (formatoVar === 'outdoor') minimoPalavras = 18
   else if (formatoVar === 'estatico') minimoPalavras = 4
-  // Artigo: 150 palavras, e não 520 como a Skill pede (600 a 900).
-  //
-  // MOTIVO MEDIDO (01/12): a notícia que alimenta o artigo tem 52 palavras de
-  // resumo. Pedir 520 com 52 de fonte obriga a IA a inventar ~470 — que é
-  // exatamente o que a regra "matéria curta, texto curto" da mesma Skill
-  // proíbe. Nas 4 tentativas com piso 520 ela falhou todas, e a que mais
-  // rendeu deu 171 palavras. O piso aqui segue a fonte, não a vontade: quando
-  // a coleta trouxer matéria longa, este número pode subir.
-  else if (formatoVar === 'artigo') minimoPalavras = 150
+  else if (formatoVar === 'artigo') {
+    // ---------------------------------------------------------------------
+    // TAMANHO DERIVADO DA FONTE — não de um número fixo escolhido por mim.
+    //
+    // REGRA DO CARLOS (01/12), palavra dele: "Melhor texto pequeno do que
+    // texto grande e inventado!!" Ela manda acima de qualquer outra.
+    //
+    // O conflito que isto resolve: a Skill do Artigo pede 600 a 900 palavras,
+    // mas a coleta traz só o `description` do RSS (52 a 208 palavras). Exigir
+    // 600 com 52 de fonte obriga a inventar ~550 — o que a própria Skill
+    // proíbe. Medido em 01/12: com piso 520, quatro tentativas falharam e a
+    // que mais rendeu deu 171 palavras.
+    //
+    // Agora o TETO é 3x a fonte, entre 150 e 700. Fonte de 192 -> até 576.
+    // Fonte de 52 -> até 156. O texto não é empurrado a inventar para
+    // alcançar tamanho, e o teto de 700 é o da própria Skill dele.
+    // ---------------------------------------------------------------------
+    var fontePalavras = String(noticia.getString('resumo') || '')
+      .split(/\s+/)
+      .filter(function (p) {
+        return p.length > 0
+      }).length
+    if (fontePalavras < 10) fontePalavras = 10
+    maximoPalavras = Math.min(700, Math.max(150, fontePalavras * 3))
+    minimoPalavras = Math.min(150, maximoPalavras)
+  }
 
   var gancho = ''
   var texto = ''
@@ -946,6 +974,12 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
         continue
       }
 
+      // TETO: texto que passa do que a fonte sustenta é texto inventado.
+      // A regra do Carlos manda reduzir, não recusar — então aqui o excesso
+      // NÃO invalida a tentativa: o texto volta e é cortado depois, mantendo
+      // só as frases que couberem no teto. Recusar seria trocar texto bom por
+      // texto novo, e o novo é pior (lição de 30/11).
+
       // O VERIFICADOR MANDA: texto com invenção não passa, mesmo que esteja
       // bonito e no tamanho certo. Tenta de novo; se as três tentativas
       // falharem, o card não nasce e a resposta diz exatamente o que casou.
@@ -956,6 +990,33 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       }
       gancho = g.substring(0, 400)
       texto = t
+
+      // CORTE PELO TETO, sem nova chamada de IA. Remove as últimas frases até
+      // caber em maximoPalavras. A ordem é mantida e nada é reescrito: o texto
+      // fica menor, nunca diferente.
+      if (maximoPalavras > 0) {
+        var conta = function (x) {
+          return String(x || '')
+            .split(/\s+/)
+            .filter(function (pp) {
+              return pp.length > 0
+            }).length
+        }
+        if (conta(texto) > maximoPalavras) {
+          var fr = texto.match(/[^.!?\n]+[.!?]+["')\]]?|[^.!?\n]+$/g) || [texto]
+          var ficam = []
+          var soma = 0
+          for (var fi = 0; fi < fr.length; fi++) {
+            var pedaco = fr[fi].trim()
+            var n = conta(pedaco)
+            if (soma + n > maximoPalavras) break
+            ficam.push(pedaco)
+            soma += n
+          }
+          if (ficam.length > 0) texto = ficam.join(' ')
+        }
+      }
+
       if (j.hashtags) hashtags = String(j.hashtags)
       erroIA = ''
       break
