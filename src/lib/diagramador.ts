@@ -215,6 +215,18 @@ function desenharCobrindo(ctx: CanvasRenderingContext2D, img: HTMLImageElement) 
 export type PapelDiagrama = 'capa' | 'tipografica' | 'cta'
 
 /**
+ * Papel de lâmina COM cena (`sobre_foto`): a foto ocupa a lâmina inteira e o
+ * texto entra na faixa de baixo, igual à capa.
+ *
+ * POR QUE EXISTE (correção do Carlos, 01/12): o briefing do carrossel pedia
+ * imagem em 3 peças (capa, contexto, consequencia), mas o diagramador só
+ * desenhava foto na CAPA. As outras duas saíam tipográficas mesmo com cena
+ * disponível — e ele abriu o card vendo "7 peças montadas" sem nenhuma imagem.
+ * Agora toda peça que o briefing marca como imagem usa a cena.
+ */
+export type PapelComCena = PapelDiagrama
+
+/**
  * Monta uma lâmina e devolve o JPEG em data URL.
  *
  * - capa: imagem da cena + faixa preta embaixo com o texto
@@ -317,7 +329,10 @@ export function papelDaLamina(
   const p = String(papel || '').toLowerCase()
   if (p.includes('cta') || p.includes('fecho') || p.includes('chamada')) return 'cta'
   if (indice === total - 1 && total > 1) return 'cta'
-  if (indice === 0 && temImagem) return 'capa'
+  // QUALQUER lâmina com cena vira 'capa' (foto + faixa de texto), não só a
+  // primeira. Antes só a lâmina 0 recebia imagem, e as outras — que o briefing
+  // também marcava com cena — saíam tipográficas.
+  if (temImagem) return 'capa'
   return 'tipografica'
 }
 

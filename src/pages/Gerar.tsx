@@ -418,24 +418,48 @@ export default function Gerar() {
         return
       }
 
-      // Cena já gerada (se houver) entra na capa.
+      // CENAS DISPONÍVEIS.
+      //
+      // A lâmina diz o que quer em `l.imagem` (a cena descrita), mas a cena
+      // precisa existir como arquivo. `arquivos_gerados` é uma lista achatada,
+      // então o pareamento é por ORDEM: a n-ésima imagem encontrada é a cena
+      // da n-ésima lâmina que pede imagem.
+      //
+      // Se não houver imagem gerada, nenhuma lâmina recebe cena e o resultado é
+      // tipográfico — e a tela precisa AVISAR isso, em vez de dizer "7 peças
+      // montadas" como se estivesse tudo certo (foi o que aconteceu em 01/12).
       const arquivos: string[] = Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []
-      const imagemNome = arquivos.find((n) => /\.(png|jpe?g|webp)$/i.test(n))
-      const imagemUrl = imagemNome
-        ? pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, imagemNome)
-        : null
+      const imagensGeradas = arquivos.filter((n) => /\.(png|jpe?g|webp)$/i.test(n))
+      const urlDaImagem = (nome: string) =>
+        pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, nome)
+
+      // Quais lâminas o briefing marcou com cena (não tipográfica).
+      const pedeCena = (l: any) => {
+        const img = String(l?.imagem || '')
+        return img !== '' && img.indexOf('tipografico') !== 0
+      }
+      const laminasComCena = laminas.filter(pedeCena).length
 
       const assinatura = 'Carlos Moretti'
       const geradas: Array<{ nome: string; blob: Blob }> = []
+      let indiceCena = 0
+      let laminasComFoto = 0
 
       for (let i = 0; i < laminas.length; i++) {
         const l = laminas[i]
+        // A cena desta lâmina: só existe se ela pede e há arquivo para ela.
+        let imagemUrl: string | null = null
+        if (pedeCena(l) && indiceCena < imagensGeradas.length) {
+          imagemUrl = urlDaImagem(imagensGeradas[indiceCena])
+          indiceCena++
+        }
         const papel: PapelDiagrama = papelDaLamina(
           l.papel || l.nome || '',
           i,
           laminas.length,
           !!imagemUrl,
         )
+        if (papel === 'capa') laminasComFoto++
         const { dataUrl } = await montarLamina({
           texto: String(l.texto || ''),
           papel,
@@ -458,10 +482,33 @@ export default function Gerar() {
         })),
       }))
 
-      toast({
-        title: 'Peças montadas',
-        description: `${geradas.length} lâmina(s) 1080×1350 prontas. Use Entregar para gravar no Drive.`,
-      })
+      // AVISO HONESTO (correção do Carlos, 01/12).
+      //
+      // Ele abriu o card vendo "7 peça(s) montada(s)" e nenhuma imagem, com o
+      // briefing pedindo três. O toast dizia "peças montadas" como se estivesse
+      // tudo certo. Agora, quando o briefing pede cena e não há cena gerada,
+      // a tela DIZ isso — montar tipográfico é o comportamento certo, o
+      // silêncio é que era o defeito.
+      if (laminasComCena > 0 && laminasComFoto === 0) {
+        toast({
+          title: 'Montado sem imagem',
+          description:
+            `O briefing pede cena em ${laminasComCena} lâmina(s), mas nenhuma imagem foi gerada. ` +
+            'Estas saíram tipográficas. Gere a mídia antes de montar para a peça ter foto.',
+        })
+      } else if (laminasComCena > laminasComFoto) {
+        toast({
+          title: 'Montado com imagem incompleta',
+          description:
+            `${laminasComFoto} de ${laminasComCena} lâminas com cena receberam foto. ` +
+            'O resto saiu tipográfico: faltou imagem gerada.',
+        })
+      } else {
+        toast({
+          title: 'Peças montadas',
+          description: `${geradas.length} lâmina(s) 1080×1350 prontas. Use Entregar para gravar no Drive.`,
+        })
+      }
     } catch (err: any) {
       toast({
         title: 'Não montou',
@@ -1034,6 +1081,10 @@ export default function Gerar() {
                         ))}
                         <span className="text-xs text-muted-foreground">
                           {(pecas[l.id] || []).length} peça(s) montada(s) — {l.saida || '1080×1350'}
+                          {/* Sem imagem gerada, a peça sai tipográfica. Dizer
+                              só "montada" esconde isso (caso de 01/12). */}
+                          {l.arquivos_gerados.filter((n) => /\.(png|jpe?g|webp)$/i.test(n))
+                            .length === 0 && <span className="text-amber-600"> — sem imagem</span>}
                         </span>
                       </div>
                     )}
