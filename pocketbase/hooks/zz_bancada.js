@@ -119,6 +119,36 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Liga/desliga um canal. Usada para testar o vinculo rede x tipo sem abrir a
+// tela; sempre desligar de volta no fim do teste.
+routerAdd('POST', '/backend/v1/teste/canal_ativo', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const alvo = String(corpo.id || '').trim()
+  if (alvo === '') return e.badRequestError('Informe o id do canal.')
+  try {
+    const c = $app.findRecordById('canais', alvo)
+    c.set('ativo', !!corpo.ativo)
+    $app.save(c)
+    return e.json(200, {
+      ok: true,
+      id: c.id,
+      nome: c.getString('nome'),
+      ativo: !!c.getBool('ativo'),
+    })
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
+  }
+})
+
 // Lista o vinculo rede x tipo de criativo como ele esta no banco.
 routerAdd('POST', '/backend/v1/teste/vinculos', (e) => {
   const corpo = e.requestInfo().body || {}
