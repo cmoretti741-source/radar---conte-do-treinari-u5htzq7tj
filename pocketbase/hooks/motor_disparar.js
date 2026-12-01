@@ -349,7 +349,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const bruto = String(cab.texto || '')
     const fonte = { titulo: String(cab.titulo || ''), resumo: String(cab.resumo || '') }
     const limpo = limparTextoMotor(bruto)
-    const s = sanearMotor(limpo, fonte)
+    // sanearMotor devolve TEXTO (string), não objeto. A primeira versão deste
+    // bloco lia `s.texto` e devolvia null — mais uma vez a conferência mentiu
+    // sobre o código. A lista de removidas mora na própria função.
+    const depois = String(sanearMotor(limpo, fonte) || '')
     const conta = function (x) {
       return String(x || '')
         .split(/\s+/)
@@ -361,9 +364,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       ok: true,
       fonte_da_verdade: 'motor_disparar.js',
       antes_palavras: conta(bruto),
-      depois_palavras: conta(s.texto),
+      depois_palavras: conta(depois),
       antes: bruto,
-      depois: s.texto,
+      depois: depois,
       removidas: sanearMotor.removidas || [],
     })
   }
@@ -783,7 +786,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   function sanearMotor(t, fonte) {
     let s = String(t || '')
     const fonteAtual = fonte || { titulo: '', resumo: '' }
-    sanearMotor.removidas = sanearMotor.removidas || []
+    // A lista é zerada a cada uso: sem isso ela acumula entre chamadas — o
+    // saneador roda uma vez por card na mesma requisição e as removidas de um
+    // apareciam no relatório do outro.
+    sanearMotor.removidas = []
 
     // Vocabulário que o Carlos proibiu.
     // Troca com CONCORDÂNCIA: "na linha de produção" virava "na operações"
