@@ -17,7 +17,22 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     chaveCron = ''
   }
   const recebida = String(cab.chave || e.request.header.get('X-Radar-Key') || '')
-  if (!chaveCron || recebida !== chaveCron) {
+  // O MODO "sanear" não gera nada: recebe texto e devolve o texto limpo. Por
+  // isso aceita TESTE_KEY, que é o jeito de eu conferir o saneador REAL sem
+  // ter a CRON_KEY do agendador. Qualquer outro modo exige CRON_KEY.
+  const ehSanear = String(cab.modo || '') === 'sanear'
+  let chaveTeste = ''
+  if (ehSanear) {
+    try {
+      chaveTeste = String($secrets.get('TESTE_KEY') || '')
+    } catch (_) {
+      chaveTeste = ''
+    }
+  }
+  const autorizado =
+    (chaveCron !== '' && recebida === chaveCron) ||
+    (ehSanear && chaveTeste !== '' && recebida === chaveTeste)
+  if (!autorizado) {
     return e.unauthorizedError('Chave invalida.')
   }
 
