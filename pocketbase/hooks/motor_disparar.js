@@ -651,8 +651,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // SANEADOR — conserta em vez de recusar (lição de 30/11: rejeitar faz a IA
   // devolver a mesma invenção com outras palavras, ou encurtar o texto para
   // fugir do filtro).
-  function sanearMotor(t) {
+  // A notícia vem por PARÂMETRO: o JSVM do Skip executa a função em outro
+  // escopo e ela não enxerga o `const` do laço (ReferenceError medido em
+  // 02/12 com noticiaAtual).
+  function sanearMotor(t, fonte) {
     let s = String(t || '')
+    const fonteAtual = fonte || { titulo: '', resumo: '' }
     sanearMotor.removidas = sanearMotor.removidas || []
 
     // Vocabulário que o Carlos proibiu.
@@ -691,10 +695,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
 
     // Ano que não está na fonte é invenção: a frase inteira sai.
     const anosFonte = {}
-    const fonteTxt =
-      String(noticiaAtual ? noticiaAtual.titulo || '' : '') +
-      ' ' +
-      String(noticiaAtual ? noticiaAtual.resumo || '' : '')
+    const fonteTxt = String(fonteAtual.titulo || '') + ' ' + String(fonteAtual.resumo || '')
     const achados = fonteTxt.match(/\b(?:19|20)\d{2}\b/g) || []
     for (let a = 0; a < achados.length; a++) anosFonte[achados[a]] = true
 
@@ -899,10 +900,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
             // ORDEM IMPORTA: limpa a marcação, SANEIA (remove invenção e
             // vocabulário proibido), e só então mede. Medir antes de sanear
             // aprova texto que o saneador esvazia.
-            gancho = sanearMotor(limparTextoMotor(String(j.gancho || '')))
+            gancho = sanearMotor(limparTextoMotor(String(j.gancho || '')), noticiaAtual)
               .split('\n')[0]
               .substring(0, 200)
-            texto = sanearMotor(limparTextoMotor(String(j.texto || '')))
+            texto = sanearMotor(limparTextoMotor(String(j.texto || '')), noticiaAtual)
             if (j.hashtags) hashtags = String(j.hashtags)
 
             // PISO POR TIPO. Estático é UMA frase curta — mas "uma frase" não
