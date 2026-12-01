@@ -1035,13 +1035,15 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   // Faz-se no código porque pedir isso à IA em prosa não funcionou.
   // ---------------------------------------------------------------------
   function limparArtigo(t) {
-    var corpo = String(t || '').replace(/\r/g, '').trim()
+    var corpo = String(t || '')
+      .replace(/\r/g, '')
+      .trim()
     if (corpo === '') return ''
 
     // 1. Remove fala repetida (mesma frase aparecendo duas vezes).
     var frases = corpo.split(/(?<=[.!?])\s+/)
-    var vistos: Record<string, boolean> = {}
-    var unicas: string[] = []
+    var vistos = {}
+    var unicas = []
     for (var fi = 0; fi < frases.length; fi++) {
       var chaveFrase = frases[fi]
         .toLowerCase()
@@ -1063,7 +1065,9 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     var paragrafos = corpo.split(/\n\n+/)
     if (paragrafos.length > 0) {
       var p1 = paragrafos[0].trim()
-      var m = p1.match(/^(.{25,})(?:\s)((?:O|A|Os|As|Um|Uma|É|E)\s+(?:aumento|alta|queda|crescimento|número|dado|índice|setor|mercado)\b[\s\S]*)$/)
+      var m = p1.match(
+        /^(.{25,})(?:\s)((?:O|A|Os|As|Um|Uma|É|E)\s+(?:aumento|alta|queda|crescimento|número|dado|índice|setor|mercado)\b[\s\S]*)$/,
+      )
       if (m) {
         paragrafos[0] = m[1].replace(/[.,;]$/, '').trim() + '\n\n' + m[2].trim()
         corpo = paragrafos.join('\n\n')
