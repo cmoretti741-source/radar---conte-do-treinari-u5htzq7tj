@@ -119,6 +119,33 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Mostra o que cada rede aceita hoje, para conferir o vinculo rede x tipo.
+routerAdd('POST', '/backend/v1/teste/regras', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const rs = $app.findRecordsByFilter('regras_engajamento', '', 'tipo_rede', 0, 0)
+  const lista = []
+  for (let i = 0; i < rs.length; i++) {
+    const r = rs[i]
+    lista.push({
+      id: r.id,
+      tipo_rede: r.getString('tipo_rede'),
+      formatos_permitidos: r.getString('formatos_permitidos'),
+      limite_caracteres: r.getInt('limite_caracteres'),
+      gancho_ate: r.getInt('gancho_ate'),
+    })
+  }
+  return e.json(200, { ok: true, total: lista.length, regras: lista })
+})
+
 // Lista os canais cadastrados: rede, voz e conta.
 routerAdd('POST', '/backend/v1/teste/canais', (e) => {
   const corpo = e.requestInfo().body || {}
