@@ -1158,6 +1158,16 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       'redução de custo',
     )
     resultado = resultado.replace(/(\\bsem)\s+(?:ao|do|da|de)\s+volume\b/gi, '$1 impacto no volume')
+    // CONCORDÂNCIA que as trocas quebram (medido 01/12 no motor real):
+    // "adequação do capacidade operacional", "vai ajuste a capacidade".
+    resultado = resultado.replace(/\bdo\s+capacidade\b/gi, 'da capacidade')
+    resultado = resultado.replace(/\bno\s+capacidade\b/gi, 'na capacidade')
+    resultado = resultado.replace(
+      /\b(vai|vão|vamos|irá|irão)\s+(ajuste|redução|corte)\s+(d[ao]s?\s+)?(capacidade|custo)/gi,
+      '$1 ajustar $3$4',
+    )
+    // "Reduzir custos ninguém é possível" — a negação saiu e deixou o sujeito.
+    resultado = resultado.replace(/\bningu[eé]m\s+é\s+poss[íi]vel\b/gi, 'é possível')
     resultado = resultado.replace(/\s{2,}/g, ' ')
     resultado = resultado.replace(/[ \t]+([.,;])/g, '$1')
     resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
