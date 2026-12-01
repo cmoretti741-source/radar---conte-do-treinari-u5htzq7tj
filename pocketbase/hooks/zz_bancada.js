@@ -1395,7 +1395,19 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       }
       const j = JSON.parse(m[0])
       const g0 = limparTexto(j.gancho || '').split('\n')[0] || ''
+      // ARTIGO: o titulo e o subtitulo vem em campo proprio. Se vierem dentro
+      // do texto (a IA as vezes repete), montarArtigo tira. Isso precisa
+      // acontecer ANTES do saneador, porque o saneador corta frase por frase e
+      // perderia a linha do titulo.
       let t0 = limparTexto(j.texto || '')
+      if (formatoVar === 'artigo' && j.titulo) {
+        t0 = String(j.titulo).trim() + '\n\n' + t0
+        if (j.subtitulo) {
+          const linhas0 = t0.split('\n\n')
+          linhas0.splice(1, 0, String(j.subtitulo).trim())
+          t0 = linhas0.join('\n\n')
+        }
+      }
       // Passa o saneador ANTES de medir e antes de verificar: o que é mecânico
       // se conserta aqui, e só o que sobrar vira rejeição.
       const g = sanear(g0)
@@ -1521,7 +1533,8 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
         texto = blocos.join('\n\n')
         // Título em linha própria, subtítulo e CTA — o LinkedIn usa o começo
         // do texto como manchete. Título e subtítulo vêm em campo próprio.
-        texto = montarArtigo(texto, j.titulo || '', j.subtitulo || '')
+        // titulo/subtitulo já foram coladas no topo de t0 (antes do saneador).
+        texto = montarArtigo(texto, '', '')
       }
 
       if (j.hashtags) hashtags = String(j.hashtags)
