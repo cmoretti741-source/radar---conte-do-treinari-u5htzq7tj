@@ -708,6 +708,100 @@ routerAdd('POST', '/backend/v1/teste/regra_apagar', (e) => {
   return e.json(200, { ok: true, apagadas: apagadas })
 })
 
+// Mostra o briefing de uma variante: as peças, o texto e o campo `imagem` de
+// cada uma. É a conferência que faltava — a tela mostra as lâminas montadas e
+// diz "7 peça(s)", mas não diz se o briefing PEDIU imagem. Sem isto eu fico
+// olhando o card e chutando.
+routerAdd('POST', '/backend/v1/teste/briefing', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  let v
+  try {
+    v = $app.findRecordById('variantes', String(corpo.id || ''))
+  } catch (_) {
+    return e.json(200, { ok: false, mensagem: 'Variante nao encontrada.' })
+  }
+
+  // JSONField volta como ARRAY DE BYTES no JSVM (chaves 0,1,2...). String()
+  // devolve o JSON em texto; JSON.parse transforma em objeto.
+  let br = null
+  const cru = v.get('briefing')
+  if (cru !== null && cru !== undefined && cru !== '') {
+    try {
+      br = JSON.parse(String(cru))
+    } catch (_) {
+      br = null
+    }
+  }
+
+  // O tipo e a sua regra de imagens.
+  let tipo = null
+  const tipoId = v.getString('tipo_criativo')
+  if (tipoId !== '') {
+    try {
+      tipo = $app.findRecordById('tipos_criativo', tipoId)
+    } catch (_) {
+      tipo = null
+    }
+  }
+
+  const laminas = br && br.laminas ? br.laminas : []
+  const pecas = []
+  let comImagem = 0
+  for (let i = 0; i < laminas.length; i++) {
+    const l = laminas[i] || {}
+    const img = String(l.imagem || '')
+    const temCena = img !== '' && img.indexOf('tipografico') !== 0
+    if (temCena) comImagem++
+    pecas.push({
+      n: l.n,
+      papel: l.papel,
+      tem_imagem: temCena,
+      imagem: img.substring(0, 120),
+      texto: String(l.texto || '').substring(0, 60),
+    })
+  }
+
+  // A marca que decide: se `visual_cena` for vazio ou "tipografico", o
+  // briefing nasce sem imagem por mais que o tipo peça.
+  let marcaInfo = null
+  try {
+    const canal = $app.findRecordById('canais', v.getString('canal'))
+    const voz = canal.getString('voz')
+    const ms = $app.findRecordsByFilter('marcas', "voz = '" + voz + "'", '', 1, 0)
+    if (ms.length > 0) {
+      marcaInfo = {
+        voz: voz,
+        visual_cena: ms[0].getString('visual_cena'),
+        visual_estilo: ms[0].getString('visual_estilo'),
+        visual_proporcao: ms[0].getString('visual_proporcao'),
+        visual_cores: ms[0].getString('visual_cores'),
+      }
+    }
+  } catch (_) {}
+
+  return e.json(200, {
+    ok: true,
+    id: v.id,
+    tipo: tipo ? tipo.getString('nome') : '',
+    papeis: tipo ? tipo.getString('papeis') : '',
+    papeis_com_imagem: tipo ? tipo.getString('papeis_com_imagem') : '',
+    saida: br ? String(br.saida || '') : '',
+    laminas: laminas.length,
+    com_imagem: comImagem,
+    marca: marcaInfo,
+    pecas: pecas,
+  })
+})
+
 // Cria uma regra de texto. É o que a TELA faz, mas por rota: serve para eu
 // provar que uma regra nova passa a valer sem publicar código.
 routerAdd('POST', '/backend/v1/teste/regra_criar', (e) => {
