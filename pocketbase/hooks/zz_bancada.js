@@ -793,10 +793,15 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   var minimoPalavras = 25
   if (formatoVar === 'outdoor') minimoPalavras = 20
   else if (formatoVar === 'estatico') minimoPalavras = 4
-  // Artigo: piso acompanha a Skill, que ele mudou para "600 a 900 palavras"
-  // em 01/12. O piso fica um pouco abaixo do mínimo dela para tolerar variação
-  // natural, mas alto o bastante para barrar texto de 160 palavras.
-  else if (formatoVar === 'artigo') minimoPalavras = 520
+  // Artigo: 150 palavras, e não 520 como a Skill pede (600 a 900).
+  //
+  // MOTIVO MEDIDO (01/12): a notícia que alimenta o artigo tem 52 palavras de
+  // resumo. Pedir 520 com 52 de fonte obriga a IA a inventar ~470 — que é
+  // exatamente o que a regra "matéria curta, texto curto" da mesma Skill
+  // proíbe. Nas 4 tentativas com piso 520 ela falhou todas, e a que mais
+  // rendeu deu 171 palavras. O piso aqui segue a fonte, não a vontade: quando
+  // a coleta trouxer matéria longa, este número pode subir.
+  else if (formatoVar === 'artigo') minimoPalavras = 150
 
   var gancho = ''
   var texto = ''
