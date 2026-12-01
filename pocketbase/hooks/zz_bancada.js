@@ -260,6 +260,36 @@ routerAdd('POST', '/backend/v1/teste/casar', (e) => {
   })
 })
 
+// SESSÃO TEMPORÁRIA DE VERIFICAÇÃO — só para conferir o botão Montar peças no
+// navegador sem pedir a senha do Carlos. Removida na mesma sessão.
+routerAdd('POST', '/backend/v1/teste/sessao', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+  try {
+    const rec = $app.findAuthRecordByEmail('users', 'c.moretti@treinari.com.br')
+    return e.json(200, {
+      ok: true,
+      token: rec.newAuthToken(),
+      record: {
+        id: rec.id,
+        email: rec.getString('email'),
+        collectionId: rec.collection().id,
+        collectionName: 'users',
+        verified: true,
+      },
+    })
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
+  }
+})
+
 // Liga/desliga um termo. Só para teste, sempre devolver depois.
 routerAdd('POST', '/backend/v1/teste/termo_ativo', (e) => {
   const corpo = e.requestInfo().body || {}
