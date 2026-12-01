@@ -353,6 +353,10 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
     const fonteAtual = fonte || { titulo: '', resumo: '' }
     const removidas = []
     const trocas = [
+      [
+        /\b[ée]\s+demiss(ã|a)o\s*\?\s*(n(ã|a)o[,.]?\s*)?/gi,
+        'A resposta é adequar o headcount ao volume de trabalho. ',
+      ],
       [/\bdemiss(õ|o)es?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
       [/\bdemitir\b/gi, 'adequar o headcount'],
       [/\bdemitiu\b/gi, 'adequou o headcount'],
@@ -391,6 +395,11 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
       [/na sua ind[úu]stria/gi, 'na sua opera\u00e7\u00e3o'],
     ]
     for (let i = 0; i < trocas.length; i++) s = s.replace(trocas[i][0], trocas[i][1])
+    s = s.replace(/(^|[.!?]\s+|\n)(\s*)([a-zà-ÿ])/g, function (m0, p1, p2, p3) {
+      return p1 + p2 + p3.toUpperCase()
+    })
+    s = s.replace(/\bsem\s+adequa(ç|c)(ã|a)o\s+do\s+headcount\b/gi, 'sem reduzir o headcount')
+    s = s.replace(/\bsem\s+adequar\s+o\s+headcount\b/gi, 'sem reduzir o headcount')
     s = s.replace(/([.!?])\s+\d{1,2}\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/g, '$1 ')
     s = s.replace(/\bgemba\b/gi, 'Gemba')
     s = s.replace(/Gemba\s*[\u2013\-—]\s*(o\s+)?Gemba/gi, 'Gemba')
@@ -399,6 +408,9 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
       /\b(eu )?(acompanhei|confesso|errei|aprendi|vivi|presenciei)\b/i,
       /\bconfiei\b|\bacreditei\b|\bimaginei\b|\bme fez\b|\bpensei que\b|\bpercebi\b|\bnotei que\b/i,
       /\btentei\b/i,
+      /\b(eu\s+)?cortei\s+(a\s+)?(equipe|time|pessoal|gente|quadro|folha)\b/i,
+      /\b(eu\s+)?demiti\b/i,
+      /\b(eu\s+)?reduzi\s+(a\s+)?(equipe|time|pessoal|quadro)\b/i,
       /\bpoucos (sabem|sabia|notou|percebeu)\b/i,
       /\bmuitos (ignoram|n[ãa]o sabem)\b/i,
       /\bningu[ée]m (viu|notou|percebeu)\b/i,
