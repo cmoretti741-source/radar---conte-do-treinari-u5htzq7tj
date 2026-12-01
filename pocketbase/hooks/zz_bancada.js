@@ -850,7 +850,10 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       }
       if (!ruim) ficam.push(f.trim())
     }
-    return ficam.join(' ').replace(/\s+/g, ' ').trim()
+    // NÃO junta tudo ainda: a montagem de parágrafos acontece no fim, depois
+    // do corte pelo teto. Juntar aqui já foi motivo de o artigo sair em bloco
+    // único, sem espaço entre parágrafos (visto em 01/12).
+    return ficam.join('\n').trim()
   }
 
   // Tamanho mínimo de texto útil por tipo. Estático é uma frase (a Skill pede
@@ -1013,8 +1016,42 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
             ficam.push(pedaco)
             soma += n
           }
-          if (ficam.length > 0) texto = ficam.join(' ')
+          // join com quebra, não com espaço: preservar a estrutura para o
+          // agrupamento em parágrafos que acontece logo abaixo.
+          if (ficam.length > 0) texto = ficam.join('\n')
         }
+      }
+
+      // ---------------------------------------------------------------------
+      // PARÁGRAFOS — a última coisa, depois de limpar, sanear e cortar.
+      //
+      // Precisa ser aqui porque as etapas anteriores juntam texto em linha
+      // única para poder filtrar frase por frase. Fazer o agrupamento antes
+      // devolvia o artigo em bloco maciço, sem espaço entre parágrafos: foi
+      // exatamente o que o Carlos viu na tela em 01/12.
+      //
+      // Artigo sai com 2 a 3 frases por parágrafo, linha em branco entre eles.
+      // Peça de feed mantém a linha como uma lâmina.
+      // ---------------------------------------------------------------------
+      if (formatoVar === 'artigo') {
+        const bruto2 = String(texto || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+        const fs2 = bruto2.match(/[^.!?]+[.!?]+["')\]]?|[^.!?]+$/g) || [bruto2]
+        const blocos = []
+        for (let bi = 0; bi < fs2.length; bi += 2) {
+          const g2 = fs2
+            .slice(bi, bi + 2)
+            .map(function (x) {
+              return x.trim()
+            })
+            .filter(function (x) {
+              return x.length > 0
+            })
+            .join(' ')
+          if (g2 !== '') blocos.push(g2)
+        }
+        texto = blocos.join('\n\n')
       }
 
       if (j.hashtags) hashtags = String(j.hashtags)
