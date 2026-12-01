@@ -168,6 +168,28 @@ routerAdd('POST', '/backend/v1/teste/casar', (e) => {
     return out
   }
 
+  // Mesma função do motor: termo composto = todas as palavras no item.
+  function casaTermo(raiz, alvo) {
+    const r = String(raiz || '').trim()
+    if (r === '') return false
+    const a = String(alvo || '')
+    if (r.indexOf(' ') < 0) {
+      const esc = r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (r.length <= 3) return new RegExp('(^|\\s)' + esc + '(\\s|$)', 'i').test(a)
+      return new RegExp('\\b' + esc, 'i').test(a)
+    }
+    const ligacao = { de: 1, da: 1, do: 1, das: 1, dos: 1, e: 1, para: 1, com: 1, a: 1, o: 1 }
+    const partes = r.split(/\s+/).filter(function (p) {
+      return p.length >= 3 && !ligacao[p]
+    })
+    if (partes.length === 0) return false
+    for (let i = 0; i < partes.length; i++) {
+      const p = partes[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (!new RegExp('\\b' + p, 'i').test(a)) return false
+    }
+    return true
+  }
+
   const ts = $app.findRecordsByFilter('termos', 'ativo = true', '', 0, 0)
   const termos = []
   for (let i = 0; i < ts.length; i++) termos.push(ts[i].getString('nome'))
@@ -217,10 +239,9 @@ routerAdd('POST', '/backend/v1/teste/casar', (e) => {
     const alvo = semAc(titulo + ' ' + pega('description'))
     const casouCom = []
     for (let t = 0; t < termos.length; t++) {
-      const raiz = semAc(termos[t])
+      const raiz = semAc(termos[t]).trim()
       if (raiz.length < 3) continue
-      const re = new RegExp('\\b' + raiz.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-      if (re.test(alvo)) {
+      if (casaTermo(raiz, alvo)) {
         casouCom.push(termos[t])
         contagem[termos[t]]++
       }

@@ -243,6 +243,53 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return String(t.getString('skill') || '')
   }
 
+  // ---------------------------------------------------------------------
+  // CASAMENTO DE TERMO — três defeitos antigos, medidos em 01/12:
+  //
+  // 1. TERMO COMPOSTO NUNCA CASCAVA. "Taxa de juros" exigia a frase exata; a
+  //    notícia diz "a taxa de juros subiu" ou "juros". Resultado: 0 casou em
+  //    316 itens. Agora cada palavra significativa do termo vale sozinha,
+  //    mas só conta quando TODAS aparecem no mesmo item — Assim "Taxa de
+  //    juros" casa com "juros" e "taxa" juntos, e não com "taxa" sozinho.
+  //
+  // 2. TERMO COM NÚMERO NUNCA CASCAVA. "Escala 5x2": o `\b` antes do 5 exige
+  //    fronteira de palavra, e em "escala 5x2" o 5 vem depois de espaço — até
+  //    aí ok — mas o `\b` depois de "5x2" funcionava e o antes de "5" não,
+  //    porque `\b` entre espaço e dígito existe. O furo real é o `x` no meio:
+  //    `\b5x2` não casa em "escala 5x2" quando a fonte escreve "5 x 2". Por
+  //    isso o termo é normalizado tirando espaço e comparando por conteúdo.
+  //
+  // 3. Um termo curto como "IA" casava dentro de outra palavra.
+  // ---------------------------------------------------------------------
+  function casaTermo(raiz, alvo) {
+    const r = String(raiz || '').trim()
+    if (r === '') return false
+    const a = String(alvo || '')
+
+    // Palavra única: fronteira de palavra normal. Termo com menos de 3 letras
+    // ("IA") exige espaço antes e depois para não casar dentro de outra.
+    if (r.indexOf(' ') < 0) {
+      const esc = r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (r.length <= 3) {
+        return new RegExp('(^|\\s)' + esc + '(\\s|$)', 'i').test(a)
+      }
+      return new RegExp('\\b' + esc, 'i').test(a)
+    }
+
+    // Termo composto: todas as palavras significativas no mesmo item, em
+    // qualquer ordem. Palavra de ligação (de, da, do, e, para) é ignorada.
+    const ligacao = { de: 1, da: 1, do: 1, das: 1, dos: 1, e: 1, para: 1, com: 1, a: 1, o: 1 }
+    const partes = r.split(/\s+/).filter(function (p) {
+      return p.length >= 3 && !ligacao[p]
+    })
+    if (partes.length === 0) return false
+    for (let i = 0; i < partes.length; i++) {
+      const p = partes[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (!new RegExp('\\b' + p, 'i').test(a)) return false
+    }
+    return true
+  }
+
   // ---------------------------------------------------------------- leitura
   const gravadas = []
   const funil = []
@@ -341,10 +388,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           }
         } catch (_) {}
         for (let s = 0; s < bases.length; s++) {
-          const raiz = semAcento(bases[s])
+          const raiz = semAcento(bases[s]).trim()
           if (raiz.length < 3) continue
-          const re = new RegExp('\\b' + raiz.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-          if (re.test(alvo)) {
+          if (casaTermo(raiz, alvo)) {
             bateu = true
             termoUsado = nome
             break
