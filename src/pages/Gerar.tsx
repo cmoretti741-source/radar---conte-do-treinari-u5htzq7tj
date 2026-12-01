@@ -472,6 +472,9 @@ export default function Gerar() {
           papel,
           imagemUrl: papel === 'capa' ? imagemUrl : null,
           assinatura,
+          // O formato vem do briefing (saida do tipo). Sem isso o Reels saía
+          // 1080×1350 e o outdoor também — proporção errada nos dois.
+          saida: String(v.briefing?.saida || v.saida || ''),
         })
         geradas.push({
           nome: `peca-${String(i + 1).padStart(2, '0')}.jpg`,
@@ -509,7 +512,7 @@ export default function Gerar() {
       } else {
         toast({
           title: 'Peças montadas',
-          description: `${geradas.length} lâmina(s) 1080×1350 prontas. Use Entregar para gravar no Drive.`,
+          description: `${geradas.length} peça(s) ${String(v.briefing?.saida || v.saida || '1080×1350')} prontas. Use Entregar para gravar no Drive.`,
         })
       }
     } catch (err: any) {

@@ -185,13 +185,44 @@ function alturaDoBloco(linhas: string[], tam: number): number {
   return linhas.reduce((s, l) => s + (l === '' ? vao : alt), 0)
 }
 
-function novoCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+/**
+ * Canvas no tamanho do tipo, não fixo em 1080×1350.
+ *
+ * POR QUE (02/12): o diagramador nasceu para o carrossel e todo tipo era
+ * desenhado em 1080×1350. O Reels é 1080×1920 e o outdoor é 1920×1080 — os
+ * dois saíam com a proporção errada. Antes isso passava porque nenhum deles
+ * tinha imagem para denunciar o erro.
+ *
+ * O tamanho vem de `saida` do briefing ("1080x1920"). Sem ele, 1080×1350.
+ */
+function novoCanvas(
+  largura = LARGURA,
+  altura = ALTURA,
+): {
+  canvas: HTMLCanvasElement
+  ctx: CanvasRenderingContext2D
+  L: number
+  A: number
+} {
   const canvas = document.createElement('canvas')
-  canvas.width = LARGURA
-  canvas.height = ALTURA
+  canvas.width = largura
+  canvas.height = altura
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('O navegador não disponibilizou o canvas.')
-  return { canvas, ctx }
+  return { canvas, ctx, L: largura, A: altura }
+}
+
+/** "1080x1920" -> { largura: 1080, altura: 1920 }. Inválido cai no padrão. */
+export function dimensoesDe(saida: string | undefined | null): {
+  largura: number
+  altura: number
+} {
+  const m = /^(\d{3,4})\s*[x×]\s*(\d{3,4})$/i.exec(String(saida || '').trim())
+  if (!m) return { largura: LARGURA, altura: ALTURA }
+  const largura = Number(m[1])
+  const altura = Number(m[2])
+  if (!largura || !altura) return { largura: LARGURA, altura: ALTURA }
+  return { largura, altura }
 }
 
 function carregarImagem(url: string): Promise<HTMLImageElement> {
@@ -252,11 +283,14 @@ export async function montarLamina(opts: {
   papel?: PapelDiagrama
   imagemUrl?: string | null
   assinatura?: string
+  /** "1080x1920" (Reels) ou "1920x1080" (outdoor). Sem isso, 1080×1350. */
+  saida?: string
 }): Promise<{ dataUrl: string; papel: PapelDiagrama }> {
   const texto = limparTexto(opts.texto)
   if (!texto) throw new Error('A lâmina não tem texto para desenhar.')
   const papel: PapelDiagrama = opts.papel || 'tipografica'
-  const { canvas, ctx } = novoCanvas()
+  const { largura: LARGURA, altura: ALTURA } = dimensoesDe(opts.saida)
+  const { canvas, ctx } = novoCanvas(LARGURA, ALTURA)
   const larguraTexto = LARGURA - MARGEM * 2
 
   if (papel === 'cta') {
@@ -285,9 +319,12 @@ export async function montarLamina(opts: {
     ctx.fillStyle = rgb(ESCURO)
     ctx.fillRect(0, 0, LARGURA, ALTURA)
 
-    // A moldura tracejada marca a área da cena.
+    // A moldura tracejada marca a área da cena. Em 9:16 (Reels) a foto ocupa
+    // mais altura, porque a lâmina é vertical: 72%. Em 16:9 (outdoor) menos:
+    // 58%. Nos dois o texto fica na faixa de baixo, como na capa com foto.
     const topoFoto = 0
-    const alturaFoto = Math.round(ALTURA * 0.62)
+    const proporcao = ALTURA > LARGURA * 1.2 ? 0.72 : ALTURA < LARGURA ? 0.58 : 0.62
+    const alturaFoto = Math.round(ALTURA * proporcao)
     ctx.save()
     ctx.strokeStyle = rgb(LARANJA, 0.9)
     ctx.lineWidth = 4
