@@ -669,6 +669,45 @@ routerAdd('POST', '/backend/v1/teste/regras_semear', (e) => {
   return e.json(200, { ok: erros.length === 0, criadas: criadas, erros: erros })
 })
 
+// Apaga uma regra pelo id. Existe para eu desfazer regra de TESTE sem abrir a
+// tela — regra de teste esquecida censura conteúdo de verdade.
+routerAdd('POST', '/backend/v1/teste/regra_apagar', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const alvo = String(corpo.id || '')
+  const termo = String(corpo.termo || '')
+  let apagadas = 0
+  try {
+    let lista = []
+    if (alvo !== '') {
+      lista = [$app.findRecordById('regras_texto', alvo)]
+    } else if (termo !== '') {
+      lista = $app.findRecordsByFilter(
+        'regras_texto',
+        "termo = '" + termo.replace(/'/g, "\\'") + "'",
+        '',
+        0,
+        0,
+      )
+    }
+    for (let i = 0; i < lista.length; i++) {
+      $app.delete(lista[i])
+      apagadas++
+    }
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 200) })
+  }
+  return e.json(200, { ok: true, apagadas: apagadas })
+})
+
 // Cria uma regra de texto. É o que a TELA faz, mas por rota: serve para eu
 // provar que uma regra nova passa a valer sem publicar código.
 routerAdd('POST', '/backend/v1/teste/regra_criar', (e) => {
