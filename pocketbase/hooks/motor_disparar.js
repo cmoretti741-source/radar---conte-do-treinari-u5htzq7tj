@@ -477,8 +477,73 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     youtube: '#industria',
   }
 
-  const porNoticia = canais.length
-  const noticiasQueCabem = Math.floor(TETO_IA / porNoticia)
+  // ---------------------------------------------------------------------
+  // A CONTA É CANAL × CRIATIVO (regra do Carlos, 01/12).
+  //
+  // Eu tinha feito 1 card por canal: "o Instagram gera carrossel". Errado. Um
+  // canal ligado que aceita 5 tipos gera os 5 — carrossel, estático, filme 3s
+  // + carrossel, outdoor com voz e Reels. A regra, palavra dele:
+  //   "número de canais ligados x número de criativos ligados por canal"
+  // Ou seja: cada PAR (canal, tipo) ligado na grade é um card.
+  //
+  // Aqui os pares são resolvidos UMA vez por rodada, porque a grade não muda
+  // no meio dela. Cada par carrega o canal, o tipo e o estilo de escrita.
+  // ---------------------------------------------------------------------
+  const paresDaRodada = []
+  for (let c = 0; c < canais.length; c++) {
+    const redeDoCanal = String(canais[c].getString('tipo_rede') || 'instagram').toLowerCase()
+    const rk = chaveSimples(redeDoCanal)
+    let ligados = 0
+    for (let t = 0; t < tiposAtivos.length; t++) {
+      if (!paresLigados[rk + '|' + String(tiposAtivos[t].id)]) continue
+      ligados++
+      paresDaRodada.push({
+        canal: canais[c],
+        rede: redeDoCanal,
+        tipo: tiposAtivos[t],
+        nomeTipo: String(tiposAtivos[t].getString('nome') || ''),
+      })
+    }
+    if (ligados === 0) {
+      puladosGrade.push({
+        canal: canais[c].getString('nome'),
+        rede: redeDoCanal,
+        formato: '(todos)',
+        motivo: 'rede sem tipo ligado na grade',
+      })
+    }
+  }
+
+  const cardsPorNoticia = paresDaRodada.length
+  if (cardsPorNoticia === 0) {
+    const d0 = new Record($app.findCollectionByNameOrId('disparos'))
+    d0.set('cliente', clienteId)
+    d0.set('quando', agora)
+    d0.set('noticias', gravadas.length)
+    d0.set('variantes', 0)
+    d0.set('origem', String(cab.origem || 'agendador'))
+    d0.set(
+      'observacao',
+      'Grade Rede x Tipo nao autoriza nenhum par: nenhum card gerado. ' +
+        puladosGrade.length +
+        ' canal(is) sem tipo ligado.',
+    )
+    try {
+      $app.save(d0)
+    } catch (_) {}
+    return e.json(200, {
+      ok: true,
+      noticias: gravadas.length,
+      variantes: 0,
+      motivo: 'grade_vazia',
+      mensagem:
+        'Nenhum par canal x criativo ligado na grade. Gere a grade em Configuracao > Canais.',
+      pulados_pela_grade: puladosGrade,
+      canais_ativos: canais.length,
+    })
+  }
+
+  const noticiasQueCabem = Math.floor(TETO_IA / cardsPorNoticia)
   let noticiasDeFora = 0
   if (gravadas.length > noticiasQueCabem) {
     noticiasDeFora = gravadas.length - noticiasQueCabem
@@ -488,8 +553,8 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         ' noticia(s) inteira(s) por rodada (' +
         TETO_IA +
         ' chamadas / ' +
-        porNoticia +
-        ' canais). ' +
+        cardsPorNoticia +
+        ' cards por noticia). ' +
         noticiasDeFora +
         ' ficaram para a proxima — nenhuma saiu pela metade.',
     )
@@ -513,7 +578,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const porRedeDoPost = regrasDoPost(postAtual)
 
     for (let i = 0; i < doDia.length; i++) {
-      if (chamadas + porNoticia > TETO_IA) {
+      if (chamadas + cardsPorNoticia > TETO_IA) {
         erros.push(
           'Parei antes da noticia ' +
             (i + 1) +
@@ -530,31 +595,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       const resumo = noticia.resumo
       const fonteNome = noticia.fonte
 
-      for (let c = 0; c < canais.length; c++) {
+      // UM CARD POR PAR (canal, tipo) LIGADO NA GRADE.
+      for (let pc = 0; pc < paresDaRodada.length; pc++) {
         if (chamadas >= TETO_IA) break
-        const canal = canais[c]
-        const rede = String(canal.getString('tipo_rede') || 'instagram').toLowerCase()
+        const par = paresDaRodada[pc]
+        const canal = par.canal
+        const rede = par.rede
+        const tipoDoCanal = par.tipo
+        const formatoEfetivo = par.nomeTipo
         const voz = canal.getString('voz')
-        const escolha = porRedeDoPost[rede] || porRedeDoPost.instagram
+        // Angulo e publico continuam vindo da linha do dia/rede: o TIPO muda
+        // como o criativo e escrito e montado, nao o publico a que se fala.
+        const estilo = porRedeDoPost[rede] || porRedeDoPost.instagram
+        const escolha = { angulo: estilo.angulo, publico: estilo.publico }
         const objecao = objecaoPorAngulo[escolha.angulo] || ''
-
-        // GRADE: este canal aceita o tipo que ele receberia?
-        // Se não, o card não nasce — nem para ele, nem em silêncio: fica no
-        // relatório do disparo, porque "não gerou" sem motivo é o que fez o
-        // Carlos achar que o sistema estava quebrado em 29/11.
-        const tipoDoCanal = tipoPermitidoNaRede(rede, escolha.formato)
-        if (!tipoDoCanal) {
-          puladosGrade.push({
-            canal: canal.getString('nome'),
-            rede: rede,
-            formato: escolha.formato,
-            motivo: 'rede sem tipo ligado na grade',
-          })
-          continue
-        }
-        // O tipo da GRADE manda na Skill e na montagem, não o nome do formato
-        // da tabela fixa: é o registro que ele ligou que define como escrever.
-        const formatoEfetivo = String(tipoDoCanal.getString('nome') || escolha.formato)
 
         const sistema =
           'Voce e redator de conteudo B2B sobre industria e custo operacional.\n' +
