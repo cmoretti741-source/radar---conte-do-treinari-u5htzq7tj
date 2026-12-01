@@ -1172,12 +1172,40 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       }
     }
     if (!canalLi) {
+      // Mensagem util: diz se o canal existe desativado (ai ele so precisa
+      // ligar) ou se nem existe (ai precisa cadastrar). Antes dizia so "nao
+      // tem canal de LinkedIn ativo", o que confunde os dois casos.
+      const todos = $app.findRecordsByFilter(
+        'canais',
+        "cliente = '" + clienteId + "'",
+        'nome',
+        0,
+        0,
+      )
+      const existeDesativado = []
+      for (let cd = 0; cd < todos.length; cd++) {
+        const nm = String(todos[cd].getString('nome') || '')
+        const ct = nm.indexOf(' - ')
+        const conta = (ct > 0 ? nm.substring(0, ct) : nm).trim()
+        if (
+          chave(conta) === chave(contaAlvo) &&
+          chave(todos[cd].getString('tipo_rede')) === 'linkedin' &&
+          !todos[cd].getBool('ativo')
+        ) {
+          existeDesativado.push(nm)
+        }
+      }
       return e.json(200, {
         ok: false,
         mensagem:
-          'Artigo vai só para o LinkedIn, e a conta "' +
-          contaAlvo +
-          '" nao tem canal de LinkedIn ativo.',
+          existeDesativado.length > 0
+            ? 'O canal "' +
+              existeDesativado[0] +
+              '" esta DESATIVADO. Artigo vai so para o LinkedIn: ative esse canal em Configuracao > Canais para gerar o artigo.'
+            : 'A conta "' +
+              contaAlvo +
+              '" nao tem canal de LinkedIn cadastrado. Artigo vai so para o LinkedIn: cadastre o canal em Configuracao > Canais.',
+        canal_desativado: existeDesativado,
       })
     }
     canal = canalLi
