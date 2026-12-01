@@ -735,6 +735,7 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     noticia.getString('fonte') +
     '\nResumo: ' +
     noticia.getString('resumo') +
+    (corpoMateria !== '' ? '\n\nCORPO DA MATERIA (fonte principal):\n' + corpoMateria : '') +
     '\n\nANGULO: ' +
     escolha.angulo +
     '\nOBJECAO A TRATAR: ' +
@@ -1002,14 +1003,112 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     // Fonte de 52 -> até 156. O texto não é empurrado a inventar para
     // alcançar tamanho, e o teto de 700 é o da própria Skill dele.
     // ---------------------------------------------------------------------
-    var fontePalavras = String(noticia.getString('resumo') || '')
-      .split(/\s+/)
-      .filter(function (p) {
-        return p.length > 0
-      }).length
+    // Com o corpo baixado a fonte é o corpo; sem ele, o resumo. O teto vem de
+    // quem de fato alimenta a IA — foi assim que o artigo saía em 219 palavras
+    // com 192 de resumo, enquanto o corpo do Valor tinha 1.554.
+    var fontePalavras =
+      corpoPalavras > 0
+        ? corpoPalavras
+        : String(noticia.getString('resumo') || '')
+            .split(/\s+/)
+            .filter(function (p) {
+              return p.length > 0
+            }).length
     if (fontePalavras < 10) fontePalavras = 10
-    maximoPalavras = Math.min(700, Math.max(150, fontePalavras * 3))
+    // 3x a fonte, entre 150 e 900 (900 é o teto da Skill dele).
+    maximoPalavras = Math.min(900, Math.max(150, fontePalavras * 3))
     minimoPalavras = Math.min(150, maximoPalavras)
+  }
+
+  // ---------------------------------------------------------------------
+  // ARTIGO É SÓ PARA O LINKEDIN (decisão do Carlos, 01/12).
+  //
+  // Antes o card pegava o primeiro canal da conta, que era o Instagram. Um
+  // artigo de 600 palavras não tem lugar no feed do Instagram — e ele foi
+  // claro: "não faremos artigos para o Instagram".
+  //
+  // Aqui o canal é trocado pelo canal de rede `linkedin` da mesma conta. Se a
+  // conta não tiver LinkedIn, o tipo é recusado em vez de sair no canal errado.
+  // ---------------------------------------------------------------------
+  if (formatoVar === 'artigo') {
+    var canalLi = null
+    for (var ci = 0; ci < daConta.length; ci++) {
+      if (chave(daConta[ci].getString('tipo_rede')) === 'linkedin') {
+        canalLi = daConta[ci]
+        break
+      }
+    }
+    if (!canalLi) {
+      return e.json(200, {
+        ok: false,
+        mensagem:
+          'Artigo vai só para o LinkedIn, e a conta "' +
+          contaAlvo +
+          '" nao tem canal de LinkedIn ativo.',
+      })
+    }
+    canal = canalLi
+  }
+
+  // ---------------------------------------------------------------------
+  // ARTIGO USA O CORPO DA MATÉRIA (decisão do Carlos, 01/12).
+  //
+  // A coleta guarda só titulo+description do RSS (52 a 208 palavras), e a
+  // Skill pede 600 a 900. Sem o corpo, a IA inventa a diferença.
+  //
+  // Medido em 01/12 com a rota /teste/baixar:
+  //   Valor  -> 200, 1.554 palavras de corpo
+  //   G1     -> 200,   389 palavras
+  //   UOL    -> 403 (EdgeSuite bloqueia leitura automatica)
+  // Por isso a falha não é fatal: sem corpo, cai no resumo e o texto sai
+  // curto — o que é a regra dele ("melhor pequeno que inventado").
+  // ---------------------------------------------------------------------
+  var corpoMateria = ''
+  var corpoPalavras = 0
+  var downloadStatus = 0
+  if (formatoVar === 'artigo') {
+    try {
+      const res = $http.send({
+        url: noticia.getString('url'),
+        method: 'GET',
+        timeout: 25,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml',
+          'Accept-Language': 'pt-BR,pt;q=0.9',
+        },
+      })
+      downloadStatus = res.statusCode
+      if (res.statusCode === 200 && res.body && res.body.length) {
+        var html = String(new TextDecoder().decode(new Uint8Array(res.body)))
+        html = html.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        html = html.replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        html = html.replace(/<!--[\s\S]*?-->/g, ' ')
+        var ps = html.match(/<p[^>]*>([\s\S]*?)<\/p>/gi) || []
+        var blocos = []
+        for (var pi2 = 0; pi2 < ps.length; pi2++) {
+          var tx = ps[pi2]
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/&nbsp;/g, ' ')
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/\s+/g, ' ')
+            .trim()
+          if (tx.length >= 60) blocos.push(tx)
+        }
+        corpoMateria = blocos.join('\n\n')
+        corpoPalavras = corpoMateria.split(/\s+/).filter(function (p) {
+          return p.length > 0
+        }).length
+      }
+    } catch (_) {
+      corpoMateria = ''
+      corpoPalavras = 0
+    }
   }
 
   var gancho = ''
@@ -1243,6 +1342,9 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     tentativas: tentativas,
     noticia: noticia.getString('titulo'),
     noticia_id: noticia.id,
+    canal_rede: canal.getString('tipo_rede'),
+    corpo_materia_palavras: corpoPalavras,
+    download_status: downloadStatus,
     noticia_resumo_palavras: String(noticia.getString('resumo') || '')
       .split(/\s+/)
       .filter(function (p) {
