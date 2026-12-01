@@ -239,9 +239,9 @@ export const COLECOES: ColecaoDef[] = [
     rotulo: 'Regras por rede',
     singular: 'regra de rede',
     descricao:
-      'O que cada rede aceita. Se virar texto solto, a geração interpreta frouxo e a regra deixa de restringir.',
+      'Limite de caracteres, hashtags e horário de cada rede. Quais formatos cada uma aceita não fica aqui: é o vínculo Rede × Tipos, dentro de Canais.',
     campoExibicao: 'tipo_rede',
-    campoExibicaoSec: 'formatos_permitidos',
+    campoExibicaoSec: 'melhor_horario',
     temCliente: false,
     campos: [
       {
@@ -264,7 +264,8 @@ export const COLECOES: ColecaoDef[] = [
       { nome: 'gancho_ate', rotulo: 'Gancho até (caracteres)', tipo: 'number', largura: 'metade' },
       { nome: 'max_hashtags', rotulo: 'Máximo de hashtags', tipo: 'number', largura: 'metade' },
       { nome: 'cta_obrigatorio', rotulo: 'Exige chamada para ação', tipo: 'bool' },
-      { nome: 'formatos_permitidos', rotulo: 'Formatos permitidos', tipo: 'text' },
+      // "Formatos permitidos" saiu em 01/12: virou duplicado. Quem decide o
+      // que cada rede aceita é o vínculo Rede × Tipos, dentro de Canais.
       { nome: 'melhor_horario', rotulo: 'Melhor horário', tipo: 'text' },
     ],
   },

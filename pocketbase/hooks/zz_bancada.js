@@ -202,7 +202,7 @@ routerAdd('POST', '/backend/v1/teste/regras', (e) => {
     lista.push({
       id: r.id,
       tipo_rede: r.getString('tipo_rede'),
-      formatos_permitidos: r.getString('formatos_permitidos'),
+
       limite_caracteres: r.getInt('limite_caracteres'),
       gancho_ate: r.getInt('gancho_ate'),
     })
