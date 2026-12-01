@@ -326,6 +326,48 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return true
   }
 
+  // =====================================================================
+  // MODO "sanear" — a rota /teste/sanear chama este modo para conferir as
+  // regras de texto SEM gerar card. (Correção de 01/12.)
+  //
+  // Este bloco estava DEPOIS da coleta: o motor lia as 7 fontes, não achava
+  // notícia nova, respondia "Nenhuma noticia nova" e retornava — o modo
+  // "sanear" nunca era alcançado. A rota de conferência ficava sempre
+  // devolvendo a resposta da coleta, e eu concluía que o saneador estava
+  // quebrado quando o que estava quebrado era o lugar do bloco.
+  //
+  // Agora ele é o PRIMEIRO caminho do handler: recebe texto, devolve o texto
+  // limpo. Não coleta, não chama IA, não grava nada. Por isso pode aceitar
+  // TESTE_KEY — o risco é nulo comparado a liberá-la para gerar conteúdo.
+  //
+  // As funções limparTextoMotor/sanearMotor estão declaradas mais abaixo,
+  // dentro deste mesmo handler: o JSVM suspende a declaração até a chamada,
+  // e a chamada acontece aqui, antes da declaração textual. Isso funciona
+  // porque `function` é içada no escopo do handler.
+  // =====================================================================
+  if (cab.__modoSanear) {
+    const bruto = String(cab.texto || '')
+    const fonte = { titulo: String(cab.titulo || ''), resumo: String(cab.resumo || '') }
+    const limpo = limparTextoMotor(bruto)
+    const s = sanearMotor(limpo, fonte)
+    const conta = function (x) {
+      return String(x || '')
+        .split(/\s+/)
+        .filter(function (p) {
+          return p.length > 0
+        }).length
+    }
+    return e.json(200, {
+      ok: true,
+      fonte_da_verdade: 'motor_disparar.js',
+      antes_palavras: conta(bruto),
+      depois_palavras: conta(s.texto),
+      antes: bruto,
+      depois: s.texto,
+      removidas: sanearMotor.removidas || [],
+    })
+  }
+
   // ---------------------------------------------------------------- leitura
   const gravadas = []
   const funil = []
@@ -960,29 +1002,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       else sanearMotor.removidas.push(f.trim())
     }
     return ficam.join('\n').trim()
-  }
-
-  // MODO sanear: executa com as funções REAIS deste arquivo e devolve.
-  if (cab.__modoSanear) {
-    const bruto = String(cab.texto || '')
-    const fonte = { titulo: String(cab.titulo || ''), resumo: String(cab.resumo || '') }
-    const limpo = limparTextoMotor(bruto)
-    const s = sanearMotor(limpo, fonte)
-    const conta = function (x) {
-      return String(x || '')
-        .split(/\s+/)
-        .filter(function (p) {
-          return p.length > 0
-        }).length
-    }
-    return e.json(200, {
-      ok: true,
-      fonte_da_verdade: 'motor_disparar.js',
-      antes_palavras: conta(bruto),
-      depois_palavras: conta(s.texto),
-      depois: s.texto,
-      removidas: sanearMotor.removidas || [],
-    })
   }
 
   const cardsPorNoticia = paresDaRodada.length
