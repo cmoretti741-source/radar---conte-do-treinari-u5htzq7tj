@@ -119,6 +119,38 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
+// Liga/desliga um termo. Só para teste, sempre devolver depois.
+routerAdd('POST', '/backend/v1/teste/termo_ativo', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  const alvo = String(corpo.nome || '').trim()
+  if (alvo === '') {
+    const ts = $app.findRecordsByFilter('termos', '', 'prioridade', 0, 0)
+    return e.json(200, {
+      ok: true,
+      termos: ts.map(function (t) {
+        return { id: t.id, nome: t.getString('nome'), ativo: !!t.getBool('ativo') }
+      }),
+    })
+  }
+  try {
+    const t = app.findFirstRecordByFilter('termos', 'nome = {:n}', { n: alvo })
+    t.set('ativo', !!corpo.ativo)
+    $app.save(t)
+    return e.json(200, { ok: true, nome: t.getString('nome'), ativo: !!t.getBool('ativo') })
+  } catch (err) {
+    return e.json(200, { ok: false, mensagem: String(err).substring(0, 160) })
+  }
+})
+
 // Diagnostico da coleta: quais termos estao ativos e por que os itens do RSS
 // nao casaram. Foi criada porque o disparo devolveu "0 casaram" em 316 itens e
 // nao havia como saber se era termo estreito, termo vazio ou fonte errada.
