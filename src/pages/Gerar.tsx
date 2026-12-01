@@ -496,6 +496,51 @@ export default function Gerar() {
 
       const arquivos: Array<{ nome: string; dados: Uint8Array }> = []
 
+      // ---------------------------------------------------------------------
+      // ARTIGO É UM TEXTO SÓ. O pacote leva UM arquivo (decisão do Carlos,
+      // 01/12: "Não deveria ter baixado somente o texto (1 arquivo)?").
+      //
+      // Antes caía no pacote genérico de peças, que para um artigo de 383
+      // palavras baixava 9 arquivos: um .txt por "lâmina", briefing.json e
+      // leia-me — todos vazios, porque artigo não tem lâmina nenhuma. O
+      // produto do artigo é o texto, e é isso que ele cola no LinkedIn.
+      // ---------------------------------------------------------------------
+      if (String(briefing?.saida || v.saida || '') === 'texto') {
+        const d = new Date()
+        const p2 = (n: number) => String(n).padStart(2, '0')
+        const dia = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+        const limpa = (t: string) =>
+          String(t || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 40)
+
+        const corpo = String(v.texto || '').trim()
+        const texto = [corpo, '', String(v.hashtags || '').trim()]
+          .join('\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+
+        if (texto === '') {
+          toast({
+            title: 'Nada para empacotar',
+            description: 'Este artigo está sem texto.',
+          })
+          return
+        }
+
+        const nome = `${dia}_${limpa(tipoNome)}_${limpa(canalNome)}_${limpa(gancho)}.txt`
+        baixarBlob(new Blob([texto], { type: 'text/plain;charset=utf-8' }), nome)
+        toast({
+          title: 'Texto baixado',
+          description: `1 arquivo: ${nome}`,
+        })
+        return
+      }
+
       // 1. Peças montadas nesta sessão (JPEG)
       const montadas = pecas[v.id] || []
       for (const p of montadas) {
@@ -1070,16 +1115,23 @@ export default function Gerar() {
                       size="sm"
                       onClick={() => baixarPacote(l.id)}
                       disabled={
-                        empacotando === l.id || (!l.tem_briefing && l.arquivos_gerados.length === 0)
+                        empacotando === l.id ||
+                        (l.saida === 'texto'
+                          ? !l.texto
+                          : !l.tem_briefing && l.arquivos_gerados.length === 0)
                       }
-                      title="Baixa um .zip com as peças, a narração e o briefing para arrastar no Drive"
+                      title={
+                        l.saida === 'texto'
+                          ? 'Baixa o texto do artigo em um arquivo .txt, pronto para colar no LinkedIn'
+                          : 'Baixa um .zip com as peças, a narração e o briefing para arrastar no Drive'
+                      }
                     >
                       {empacotando === l.id ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
                         <Package className="h-4 w-4" />
                       )}
-                      Baixar pacote
+                      {l.saida === 'texto' ? 'Baixar texto' : 'Baixar pacote'}
                     </Button>
                     <Button
                       variant="ghost"

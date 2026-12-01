@@ -1021,6 +1021,67 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   }
 
   // ---------------------------------------------------------------------
+  // TÍTULO EM TEXTO SEPARADO PARA O LINKEDIN (achado do pacote, 01/12).
+  //
+  // O pacote de 9 arquivos mostrou que o texto gravado começa com o título
+  // colado no primeiro parágrafo:
+  //   "Juros de crédito empresarial chegam a 24,37% e ampliam risco para o
+  //    estoque de fim de ano O aumento dos custos financeiros exige..."
+  // e ainda repete uma frase ("exige revisão de estratégias" / "exige
+  // reavaliação urgente"). O LinkedIn corta o início do texto como manchete:
+  // sem quebra de linha, ele mostra título e parágrafo emendados.
+  //
+  // Aqui o título é separado por LINHA e a frase repetida é removida.
+  // Faz-se no código porque pedir isso à IA em prosa não funcionou.
+  // ---------------------------------------------------------------------
+  function limparArtigo(t) {
+    var corpo = String(t || '').replace(/\r/g, '').trim()
+    if (corpo === '') return ''
+
+    // 1. Remove fala repetida (mesma frase aparecendo duas vezes).
+    var frases = corpo.split(/(?<=[.!?])\s+/)
+    var vistos: Record<string, boolean> = {}
+    var unicas: string[] = []
+    for (var fi = 0; fi < frases.length; fi++) {
+      var chaveFrase = frases[fi]
+        .toLowerCase()
+        .replace(/[^a-z0-9à-ÿ ]+/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .split(' ')
+        .slice(0, 6)
+        .join(' ')
+      if (chaveFrase.length > 20 && vistos[chaveFrase]) continue
+      if (chaveFrase.length > 20) vistos[chaveFrase] = true
+      unicas.push(frases[fi])
+    }
+    corpo = unicas.join(' ')
+
+    // 2. Separa o título quando ele está emendado no primeiro parágrafo:
+    //    primeira frase longa (120+ chars) seguida de outra frase de abertura
+    //    típica de matéria ("O aumento de", "A alta de", "O número").
+    var paragrafos = corpo.split(/\n\n+/)
+    if (paragrafos.length > 0) {
+      var p1 = paragrafos[0].trim()
+      var m = p1.match(/^(.{25,})(?:\s)((?:O|A|Os|As|Um|Uma|É|E)\s+(?:aumento|alta|queda|crescimento|número|dado|índice|setor|mercado)\b[\s\S]*)$/)
+      if (m) {
+        paragrafos[0] = m[1].replace(/[.,;]$/, '').trim() + '\n\n' + m[2].trim()
+        corpo = paragrafos.join('\n\n')
+      } else {
+        // Sem casamento pela palavra de abertura, corta na primeira frase
+        // terminada em ponto quando ela tem tamanho de manchete (25-140).
+        var m2 = p1.match(/^([^.!?]{25,140}[.!?])\s+([\s\S]+)$/)
+        if (m2 && m2[2].trim().length > 80) {
+          paragrafos[0] = m2[1].trim() + '\n\n' + m2[2].trim()
+          corpo = paragrafos.join('\n\n')
+        }
+      }
+    }
+
+    return corpo.replace(/\n{3,}/g, '\n\n').trim()
+  }
+
+  // ---------------------------------------------------------------------
   // ARTIGO É SÓ PARA O LINKEDIN (decisão do Carlos, 01/12).
   //
   // Antes o card pegava o primeiro canal da conta, que era o Instagram. Um
@@ -1273,6 +1334,9 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
           if (g2 !== '') blocos.push(g2)
         }
         texto = blocos.join('\n\n')
+        // Título em linha própria e frase repetida fora — o LinkedIn usa o
+        // começo do texto como manchete. Ver limparArtigo().
+        texto = limparArtigo(texto)
       }
 
       if (j.hashtags) hashtags = String(j.hashtags)
