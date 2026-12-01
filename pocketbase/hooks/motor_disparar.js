@@ -107,6 +107,79 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     return e.json(200, { ok: false, motivo: 'sem_canal', mensagem: 'Nenhum canal ativo.' })
   }
 
+  // ---------------------------------------------------------------------
+  // A GRADE REDE × TIPO MANDA ANTES DE GERAR (regra do Carlos, 01/12).
+  //
+  // Antes daqui o motor gerava para TODO canal ativo, escolhendo o formato por
+  // uma tabela fixa no código (instagram=carrossel, linkedin=artigo...). A
+  // grade que o Carlos edita em Configuração > Canais não era consultada —
+  // ele desmarcava um tipo e o motor gerava do mesmo jeito.
+  //
+  // Agora: cada canal só entra se o tipo que ele receberia estiver ligado
+  // naquele par (rede, tipo) em `rede_tipos`. Não é validação depois: é o
+  // filtro que decide quais cards existem.
+  // ---------------------------------------------------------------------
+  const tiposAtivos = $app.findRecordsByFilter('tipos_criativo', 'ativo = true', '', 0, 0)
+  const vinculosAtivos = $app.findRecordsByFilter(
+    'rede_tipos',
+    "ativo = true && cliente = '" + clienteId + "'",
+    '',
+    0,
+    0,
+  )
+
+  function chaveSimples(s) {
+    return semAcento(String(s || ''))
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+  }
+
+  // Conjunto "rede|tipoid" ligado na grade.
+  const paresLigados = {}
+  for (let v = 0; v < vinculosAtivos.length; v++) {
+    paresLigados[
+      chaveSimples(vinculosAtivos[v].getString('tipo_rede')) +
+        '|' +
+        String(vinculosAtivos[v].getString('tipo_criativo'))
+    ] = true
+  }
+
+  /** O tipo (registro) correspondente ao nome de formato usado na tabela fixa. */
+  function tipoDoNome(nome) {
+    const alvo = chaveSimples(nome)
+    if (alvo === '') return null
+    const alvos = alvo === 'reel' ? ['reel', 'reels'] : [alvo]
+    for (let i = 0; i < tiposAtivos.length; i++) {
+      const n = chaveSimples(tiposAtivos[i].getString('nome'))
+      for (let j = 0; j < alvos.length; j++) {
+        const c = alvos[j]
+        if (n === c || n.indexOf(c) === 0 || c.indexOf(n) === 0) return tiposAtivos[i]
+      }
+    }
+    return null
+  }
+
+  /**
+   * Primeiro tipo LIGADO para esta rede, tentando o preferido e depois os
+   * demais. Devolve null quando a rede não aceita nenhum tipo — aí o canal sai
+   * do disparo em vez de nascer um card que a grade proíbe.
+   */
+  function tipoPermitidoNaRede(rede, preferido) {
+    const rk = chaveSimples(rede)
+    const tentar = function (nome) {
+      const t = tipoDoNome(nome)
+      if (t && paresLigados[rk + '|' + String(t.id)]) return t
+      return null
+    }
+    const primeira = tentar(preferido)
+    if (primeira) return primeira
+    // Preferido recusado: usa qualquer tipo ligado nessa rede, em ordem estável.
+    for (let i = 0; i < tiposAtivos.length; i++) {
+      if (paresLigados[rk + '|' + String(tiposAtivos[i].id)]) return tiposAtivos[i]
+    }
+    return null
+  }
+
   // ---------------------------------------------------------------- marca
   let marca = null
   try {
@@ -336,6 +409,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   let formatoDoDia = String(cab.formato_do_dia || '')
   let pilarDoDia = String(cab.pilar_do_dia || '')
 
+  // Canal que a grade descarta não gasta chamada de IA: por isso a conta do
+  // teto continua em cima de `canais`, e os pulados são contados à parte.
+  const puladosGrade = []
+
   const TETO_IA = Math.max(8, canais.length * 3)
   let chamadas = 0
   let geradas = 0
@@ -461,6 +538,24 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         const escolha = porRedeDoPost[rede] || porRedeDoPost.instagram
         const objecao = objecaoPorAngulo[escolha.angulo] || ''
 
+        // GRADE: este canal aceita o tipo que ele receberia?
+        // Se não, o card não nasce — nem para ele, nem em silêncio: fica no
+        // relatório do disparo, porque "não gerou" sem motivo é o que fez o
+        // Carlos achar que o sistema estava quebrado em 29/11.
+        const tipoDoCanal = tipoPermitidoNaRede(rede, escolha.formato)
+        if (!tipoDoCanal) {
+          puladosGrade.push({
+            canal: canal.getString('nome'),
+            rede: rede,
+            formato: escolha.formato,
+            motivo: 'rede sem tipo ligado na grade',
+          })
+          continue
+        }
+        // O tipo da GRADE manda na Skill e na montagem, não o nome do formato
+        // da tabela fixa: é o registro que ele ligou que define como escrever.
+        const formatoEfetivo = String(tipoDoCanal.getString('nome') || escolha.formato)
+
         const sistema =
           'Voce e redator de conteudo B2B sobre industria e custo operacional.\n' +
           'Marca: ' +
@@ -470,13 +565,13 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           '\nRegras: ' +
           regras +
           '\nFormato pedido: ' +
-          escolha.formato +
+          formatoEfetivo +
           '\n' +
-          (skillDoTipo(escolha.formato)
-            ? 'Skill do formato: ' + skillDoTipo(escolha.formato) + '\n'
+          (skillDoTipo(formatoEfetivo)
+            ? 'Skill do formato: ' + skillDoTipo(formatoEfetivo) + '\n'
             : '') +
-          (montagemDoTipo(escolha.formato)
-            ? 'Montagem: ' + montagemDoTipo(escolha.formato) + '\n'
+          (montagemDoTipo(formatoEfetivo)
+            ? 'Montagem: ' + montagemDoTipo(formatoEfetivo) + '\n'
             : '') +
           '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
 
@@ -543,12 +638,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         variante.set('gancho', gancho)
         variante.set('texto', texto)
         variante.set('hashtags', hashtags)
-        variante.set('formato', escolha.formato)
+        variante.set('formato', formatoEfetivo)
         variante.set('status', 'rascunho')
         variante.set('texto_gerado_original', texto)
         variante.set('disparo_id', disparo.id)
-        const tipoId = tipoPorFormato(escolha.formato)
-        if (tipoId !== '') variante.set('tipo_criativo', tipoId)
+        // Tipo é o registro da grade: não se procura de novo por nome.
+        variante.set('tipo_criativo', tipoDoCanal.id)
         // De qual linha do calendario veio, e o horario previsto.
         if (postAtual.calendario_id !== '') variante.set('calendario', postAtual.calendario_id)
         if (postAtual.horario !== '') variante.set('horario_previsto', postAtual.horario)
@@ -588,5 +683,8 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     erros: erros,
     fontes_com_erro: fontesComErro,
     funil: funil,
+    // O que a grade Rede × Tipo barrou. Sem isto, "não gerou" parece defeito.
+    pulados_pela_grade: puladosGrade,
+    canais_ativos: canais.length,
   })
 })
