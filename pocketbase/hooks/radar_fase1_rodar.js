@@ -567,6 +567,47 @@ routerAdd('POST', '/backend/v1/fase1/rodar', (e) => {
   if (esperada === '' || enviada !== esperada) {
     return e.json(401, { ok: false, erro: 'chave invalida' })
   }
+  // SONDA: quando corpo.sonda=true, busca os feeds e devolve o que o pod recebe,
+  // sem gravar nada. Serve para separar "feed nao responde" de "parse quebrou".
+  if (corpo.sonda === true) {
+    const alvos = ['https://exame.com/feed/', 'https://www.infomoney.com.br/feed/']
+    const saida = []
+    for (let i = 0; i < alvos.length; i++) {
+      const d = { url: alvos[i] }
+      try {
+        const r2 = $http.send({
+          url: alvos[i],
+          method: 'GET',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+            Accept: 'application/rss+xml, application/xml, text/xml, */*',
+          },
+          timeout: 30,
+        })
+        d.status = r2.statusCode
+        d.tipoBody = Object.prototype.toString.call(r2.body)
+        d.tamanho = r2.body && r2.body.length !== undefined ? r2.body.length : -1
+        let t = ''
+        try {
+          if (typeof r2.body === 'string') t = r2.body
+          else if (r2.body && r2.body.length !== undefined)
+            t = new TextDecoder('utf-8').decode(r2.body)
+        } catch (e) {
+          t = 'ERRO decode: ' + e
+        }
+        d.texto = String(t).substring(0, 300)
+        d.tamanhoTexto = String(t).length
+        try {
+          d.headers = JSON.stringify(r2.headers).substring(0, 400)
+        } catch (_) {}
+      } catch (err) {
+        d.erro = String(err)
+      }
+      saida.push(d)
+    }
+    return e.json(200, { ok: true, sonda: saida })
+  }
   try {
     const r = rodarCaptura()
     // Diagnostico: devolve os ultimos erros gravados, para nao precisar abrir a tela.
