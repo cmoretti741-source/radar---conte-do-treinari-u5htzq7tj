@@ -324,6 +324,19 @@ routerAdd('POST', '/backend/v1/teste/sanear', (e) => {
     }
     s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}\u{2190}-\u{21FF}]/gu, '')
     s = s.replace(/^\s*\d{1,2}\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/gm, '')
+    s = s.replace(
+      /(?:^|[.!?]\s+|\n)\s*(?:slide|lamina|l[aâ]mina|bloco|tela|quadro|card|pe[cç]a)\s*\d*\s*[\u2013\-:]?\s*/gim,
+      function (m0) {
+        return /^\s*\n/.test(m0) || m0.indexOf('\n') >= 0 ? '\n' : '. '
+      },
+    )
+    s = s.replace(
+      /\b(?:gancho|problema|virada|fechamento|contexto|leitura|consequ[eê]ncia|assinatura|cta|prova|in[ií]cio)\s*\([^)]{1,12}\)\s*[:\u2013\-]\s*/gi,
+      '',
+    )
+    s = s.replace(/\b(?:erro|passo|dica|item)\s*#?\s*\d{1,2}\s*[:\u2013\-]\s*/gi, '')
+    s = s.replace(/\s{2,}/g, ' ')
+    s = s.replace(/\s+([.,;])/g, '$1')
     s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
     const linhas = s.split('\n')
     const saida = []

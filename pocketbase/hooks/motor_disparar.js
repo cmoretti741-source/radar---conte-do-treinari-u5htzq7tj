@@ -639,6 +639,27 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // para não comer número no meio de frase ("subiu 3 pontos" é dado).
     s = s.replace(/^\s*\d{1,2}\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/gm, '')
 
+    // RÓTULO NO MEIO DO TEXTO (medido 02/12): "Slide 2 – O erro que...",
+    // "Gancho (0-3s): Se o motor...", "Problema (3-10s): ...". A limpeza acima
+    // só olhava o COMEÇO DA LINHA, e o texto vem em bloco único — então o
+    // rótulo que o Carlos não deve ver continuava lá. Aqui ele sai em qualquer
+    // posição e a quebra vira ponto final.
+    s = s.replace(
+      /(?:^|[.!?]\s+|\n)\s*(?:slide|lamina|l[aâ]mina|bloco|tela|quadro|card|pe[cç]a)\s*\d*\s*[\u2013\-:]?\s*/gim,
+      function (m0) {
+        return /^\s*\n/.test(m0) || m0.indexOf('\n') >= 0 ? '\n' : '. '
+      },
+    )
+    // "Gancho (0-3s):" — rótulo com faixa de tempo entre parênteses.
+    s = s.replace(
+      /\b(?:gancho|problema|virada|fechamento|contexto|leitura|consequ[eê]ncia|assinatura|cta|prova|in[ií]cio)\s*\([^)]{1,12}\)\s*[:\u2013\-]\s*/gi,
+      '',
+    )
+    // "Erro #1:" e "Passo 2:" — numeração de roteiro.
+    s = s.replace(/\b(?:erro|passo|dica|item)\s*#?\s*\d{1,2}\s*[:\u2013\-]\s*/gi, '')
+    s = s.replace(/\s{2,}/g, ' ')
+    s = s.replace(/\s+([.,;])/g, '$1')
+
     // Sobra de rótulo virou só pontuação
     s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
 
