@@ -796,7 +796,12 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   // Artigo tem piso próprio: a Skill pede 300 a 700 palavras. Um artigo de 160
   // é uma lista de frases soltas, não um artigo — e foi o que saiu na primeira
   // vez que o verificador barrou o texto grande e a IA "obedeceu" encurtando.
-  else if (formatoVar === 'artigo') minimoPalavras = 280
+  // Artigo: piso BAIXO de propósito. A Skill dele (30/11) manda "matéria curta,
+  // texto curto" e proíbe preencher lacuna. A fonte aqui é um resumo de ~60
+  // palavras — exigir 280 forçava a IA a inventar ou a falhar nas 3 tentativas.
+  // O tamanho não é mais o juiz: o conteúdo é. O verificador abaixo barra
+  // invenção, e o GATE da Skill cuida da substância.
+  else if (formatoVar === 'artigo') minimoPalavras = 120
 
   var gancho = ''
   var texto = ''
