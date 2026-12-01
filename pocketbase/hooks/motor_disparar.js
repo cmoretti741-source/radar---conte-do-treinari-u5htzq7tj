@@ -17,18 +17,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     chaveCron = ''
   }
   const recebida = String(cab.chave || e.request.header.get('X-Radar-Key') || '')
-  // TEMPORARIO (01/12): aceita TESTE_KEY alem da CRON_KEY para eu poder rodar
-  // UM disparo de conferencia sem receber a chave do agendador. REMOVIDO logo
-  // apos o teste — a rota volta a aceitar so CRON_KEY.
-  let chaveTeste = ''
-  try {
-    chaveTeste = String($secrets.get('TESTE_KEY') || '')
-  } catch (_) {
-    chaveTeste = ''
-  }
-  const autorizado =
-    (chaveCron !== '' && recebida === chaveCron) || (chaveTeste !== '' && recebida === chaveTeste)
-  if (!autorizado) {
+  if (!chaveCron || recebida !== chaveCron) {
     return e.unauthorizedError('Chave invalida.')
   }
 
