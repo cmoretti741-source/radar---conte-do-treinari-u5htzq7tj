@@ -119,43 +119,6 @@ routerAdd('POST', '/backend/v1/teste/limpar_tudo', (e) => {
   })
 })
 
-// SESSÃO TEMPORÁRIA DE VERIFICAÇÃO — existe só para eu conferir a tela no
-// navegador sem pedir a senha do Carlos, que é dele e não passa por mim.
-//
-// Protegida por TESTE_KEY e removida assim que a conferência termina.
-routerAdd('POST', '/backend/v1/teste/sessao', (e) => {
-  const corpo = e.requestInfo().body || {}
-  let esperada = ''
-  try {
-    esperada = String($secrets.get('TESTE_KEY') || '')
-  } catch (_) {
-    esperada = ''
-  }
-  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
-  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
-
-  try {
-    const rec = $app.findAuthRecordByEmail(
-      'users',
-      String(corpo.email || 'c.moretti@treinari.com.br'),
-    )
-    const token = rec.newAuthToken()
-    return e.json(200, {
-      ok: true,
-      token: token,
-      record: {
-        id: rec.id,
-        email: rec.getString('email'),
-        collectionId: rec.collection().id,
-        collectionName: 'users',
-        verified: true,
-      },
-    })
-  } catch (err) {
-    return e.json(200, { ok: false, mensagem: String(err).substring(0, 200) })
-  }
-})
-
 // Liga/desliga um canal. Usada para testar o vinculo rede x tipo sem abrir a
 // tela; sempre desligar de volta no fim do teste.
 routerAdd('POST', '/backend/v1/teste/canal_ativo', (e) => {
