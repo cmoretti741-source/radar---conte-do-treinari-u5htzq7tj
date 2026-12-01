@@ -553,6 +553,122 @@ routerAdd('POST', '/backend/v1/teste/calendario_ativo', (e) => {
   }
 })
 
+// Semeia as regras iniciais. Rota de apoio: a migration 0060 criou a coleção
+// mas o try/catch escondeu por que a semente não entrou. Aqui o erro aparece.
+// Idempotente: não duplica termo já existente.
+routerAdd('POST', '/backend/v1/teste/regras_semear', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  let clienteId = ''
+  try {
+    clienteId = $app.findFirstRecordByFilter('clientes', "tipo = 'proprio'").id
+  } catch (_) {
+    return e.json(200, { ok: false, mensagem: 'Sem cliente proprio.' })
+  }
+
+  const semente = [
+    {
+      tipo: 'proibida',
+      alvo: 'situacao',
+      termo: 'PESSOAS',
+      instrucao:
+        'Nao fale de pessoas, emprego, demissao, desligamento, corte de pessoal, corte de equipe, enxugamento de quadro, reducao de time, reduzir a folha ou "cortar gastos com gente". Nao fale nem para negar.',
+      o_que_fazer: 'remover',
+      contexto: 'So entra quando a materia ja trata disso.',
+      ordem: 1,
+    },
+    {
+      tipo: 'proibida',
+      alvo: 'situacao',
+      termo: 'OFERTA',
+      instrucao:
+        'Nao ofereca nada: nem guia, e-book, planilha, checklist, diagnostico gratuito, mentoria ou material exclusivo. Nem "comente PALAVRA e receba", nem "chama no WhatsApp", nem "link na bio".',
+      o_que_fazer: 'remover',
+      contexto: 'O texto termina no conteudo.',
+      ordem: 2,
+    },
+    {
+      tipo: 'proibida',
+      alvo: 'situacao',
+      termo: 'ACAO DO AUTOR',
+      instrucao:
+        'Nao invente acao, escolha ou erro do autor: "uma vez eu fiz", "eu ja cortei", "um erro que cometi", "quando eu tentei". Primeira pessoa so para opiniao declarada.',
+      o_que_fazer: 'remover',
+      contexto: 'Tire a primeira pessoa e escreva o mecanismo.',
+      ordem: 3,
+    },
+    {
+      tipo: 'proibida',
+      alvo: 'situacao',
+      termo: 'CITACAO DE ANO',
+      instrucao: 'Nao cite ano que nao esteja na materia.',
+      o_que_fazer: 'remover',
+      contexto: '',
+      ordem: 4,
+    },
+    {
+      tipo: 'permitida',
+      alvo: 'situacao',
+      termo: 'GEMBA',
+      instrucao:
+        'Use "Gemba" no lugar de "chao de fabrica", "planta" ou "linha de producao". Texto generalista: fabrica, logistica, comercio e agro.',
+      o_que_fazer: 'avisar',
+      contexto: 'Nao passar a impressao de que so trabalhamos com fabrica.',
+      ordem: 5,
+    },
+  ]
+
+  const criadas = []
+  const erros = []
+  for (let i = 0; i < semente.length; i++) {
+    const r = semente[i]
+    // Ja existe? Não duplica.
+    let existe = []
+    try {
+      existe = $app.findRecordsByFilter(
+        'regras_texto',
+        "cliente = '" + clienteId + "' && termo = '" + String(r.termo).replace(/'/g, "\\'") + "'",
+        '',
+        1,
+        0,
+      )
+    } catch (_) {
+      existe = []
+    }
+    if (existe.length > 0) {
+      erros.push(r.termo + ': ja existia')
+      continue
+    }
+    try {
+      const rec = new Record($app.findCollectionByNameOrId('regras_texto'))
+      rec.set('cliente', clienteId)
+      rec.set('tipo', r.tipo)
+      rec.set('alvo', r.alvo)
+      rec.set('termo', r.termo)
+      rec.set('instrucao', r.instrucao)
+      rec.set('o_que_fazer', r.o_que_fazer)
+      rec.set('contexto', r.contexto)
+      rec.set('ativo', true)
+      rec.set('ordem', r.ordem)
+      $app.save(rec)
+      criadas.push(r.termo)
+    } catch (err) {
+      // O erro REAL, sem esconder: foi o try/catch da migration que me deixou
+      // sem saber por que a semente nao entrou.
+      erros.push(r.termo + ': ' + String(err).substring(0, 220))
+    }
+  }
+  return e.json(200, { ok: erros.length === 0, criadas: criadas, erros: erros })
+})
+
 // Lista as regras de texto cadastradas na tela (Configuração > Regras de texto).
 // Serve para eu conferir o que a IA está recebendo sem abrir a tela.
 routerAdd('POST', '/backend/v1/teste/regras_texto', (e) => {
