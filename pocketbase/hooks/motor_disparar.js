@@ -870,6 +870,17 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       // Resto: substantivo, com plural correto.
       [/\bdemiss(õ|o)es\b/gi, 'adequa\u00e7\u00f5es do headcount'],
       [/\bdemiss(ã|a)o\b/gi, 'adequa\u00e7\u00e3o do headcount'],
+      // "demitir 40 pessoas" (medido 01/12): trocar só o verbo deixava o
+      // número pendurado — "adequar o headcount 40 pessoas". A quantidade de
+      // gente sai junto e a frase ganha o complemento certo.
+      [
+        /\bdemitir\s+(cerca\s+de\s+)?\d[\d.,]*\s*(mil\s+)?(pessoas|funcion[aá]rios|colaboradores|empregados|trabalhadores)?/gi,
+        'adequar o headcount ao volume de trabalho',
+      ],
+      [
+        /\bdemitiu\s+(cerca\s+de\s+)?\d[\d.,]*\s*(mil\s+)?(pessoas|funcion[aá]rios|colaboradores|empregados|trabalhadores)?/gi,
+        'adequou o headcount ao volume de trabalho',
+      ],
       [/\bdemitir\b/gi, 'adequar o headcount'],
       [/\bdemitiu\b/gi, 'adequou o headcount'],
       [/\bdesligamentos?\b/gi, 'adequa\u00e7\u00e3o do headcount'],
@@ -984,30 +995,61 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const achados = fonteTxt.match(/\b(?:19|20)\d{2}\b/g) || []
     for (let a = 0; a < achados.length; a++) anosFonte[achados[a]] = true
 
-    const frases = s.match(/[^.!?\n]+[.!?]+["')\]]?|[^.!?\n]+$/g) || [s]
-    const ficam = []
-    for (let i = 0; i < frases.length; i++) {
-      const f = frases[i]
-      let ruim = false
-      for (let k = 0; k < proibidas.length; k++) {
-        if (proibidas[k].test(f)) {
-          ruim = true
-          break
-        }
+    // A QUEBRA DE LINHA MANDA (corrigido 01/12).
+    //
+    // A versão anterior fazia s.match(/[^.!?\n]+[.!?]+...|[^.!?\n]+$/) e
+    // juntava tudo com '\n'. Dois defeitos:
+    //
+    // (a) O segundo ramo só casava no FIM da string. Toda linha sem ponto
+    //     final — "Reduza o custo" antes de outra linha — não era capturada
+    //     e SUMIA inteira. Texto de carrossel e de roteiro é justamente
+    //     frase curta sem ponto: perdia-se a primeira lâmina.
+    // (b) Juntar com '\n' depois de fatiar por frase transformava
+    //     "2.500 peças" em "2.\n500 peças" e quebrava o parágrafo em pedaços.
+    //
+    // Agora a divisão preserva a linha: separa por quebra, fatia a frase
+    // dentro dela, e devolve com o mesmo separador. Frase reprovada sai; as
+    // outras ficam onde estavam.
+    const blocosLinha = s.split(/(\n)/)
+    const montado = []
+    for (let b = 0; b < blocosLinha.length; b++) {
+      const bloco = blocosLinha[b]
+      if (bloco === '\n') {
+        montado.push('\n')
+        continue
       }
-      if (!ruim) {
-        const anos = f.match(/\b(?:19|20)\d{2}\b/g) || []
-        for (let an = 0; an < anos.length; an++) {
-          if (!anosFonte[anos[an]]) {
+      if (bloco.trim() === '') continue
+      const frases = bloco.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [bloco]
+      const ficam = []
+      for (let i = 0; i < frases.length; i++) {
+        const f = frases[i].trim()
+        if (f === '') continue
+        let ruim = false
+        for (let k = 0; k < proibidas.length; k++) {
+          if (proibidas[k].test(f)) {
             ruim = true
             break
           }
         }
+        if (!ruim) {
+          const anos = f.match(/\b(?:19|20)\d{2}\b/g) || []
+          for (let an = 0; an < anos.length; an++) {
+            if (!anosFonte[anos[an]]) {
+              ruim = true
+              break
+            }
+          }
+        }
+        if (!ruim) ficam.push(f)
+        else sanearMotor.removidas.push(f)
       }
-      if (!ruim) ficam.push(f.trim())
-      else sanearMotor.removidas.push(f.trim())
+      if (ficam.length > 0) montado.push(ficam.join(' '))
     }
-    return ficam.join('\n').trim()
+    let resultado = montado.join('')
+    resultado = resultado.replace(/[ \t]+/g, ' ')
+    resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
+    resultado = resultado.replace(/\n{3,}/g, '\n\n')
+    return resultado.trim()
   }
 
   const cardsPorNoticia = paresDaRodada.length
