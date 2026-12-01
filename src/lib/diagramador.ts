@@ -358,7 +358,15 @@ export async function montarLamina(opts: {
     ctx.fillRect(0, topo, LARGURA, alturaFaixa)
     ctx.fillStyle = rgb(LARANJA)
     ctx.fillRect(MARGEM, topo + 34, 62, 6)
-    desenharBloco(ctx, linhas, tam, topo + 48, BRANCO)
+
+    // Centraliza o texto na faixa quando sobra espaço (outdoor 16:9 costuma
+    // ter 1 linha só e o texto ficava grudado no filete, com vazio embaixo).
+    const alturaTextoReal = alturaDoBloco(linhas, tam)
+    const espacoAssinatura = opts.assinatura ? 56 : 24
+    const disponivel = alturaFaixa - 48 - espacoAssinatura
+    const sobra = Math.max(0, disponivel - alturaTextoReal)
+    const topoTexto = topo + 48 + Math.floor(sobra / 2)
+    desenharBloco(ctx, linhas, tam, topoTexto, BRANCO)
 
     if (opts.assinatura) {
       ctx.font = `400 26px ${FAMILIA}`
