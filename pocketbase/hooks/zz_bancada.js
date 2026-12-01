@@ -935,6 +935,9 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
   // ---------------------------------------------------------------------
   function sanear(t) {
     let s = String(t || '')
+    // Registro do que foi removido por inventar: sem isso a remoção é
+    // silenciosa e o texto parece ter sido escrito assim.
+    sanear.removidas = sanear.removidas || []
     const trocas = [
       [/ch[ãa]o de f[áa]brica/gi, 'Gemba'],
       [/linhas? de montagem/gi, 'opera\u00e7\u00f5es'],
@@ -973,6 +976,26 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
       /\btalvez porque\b/i,
       /\bpor tr[áa]s disso est[áa]\b/i,
     ]
+    // ANO QUE NÃO ESTÁ NA FONTE É INVENÇÃO (01/12).
+    //
+    // O artigo escreveu "a taxa média de crédito empresarial, setembro de
+    // 2023, atingiu 24,37% ao ano". A matéria do Valor cita 2016, 2020 e 2026
+    // — 2023 não aparece em lugar nenhum. Pior: o mesmo parágrafo dizia "desde
+    // 2016", contradizendo a data que ele próprio inventou.
+    //
+    // Data errada num texto que fala de números é o erro que mais destrói a
+    // confiança de quem lê, e não adianta pedir à IA para não fazer: ela faz.
+    // Aqui a regra é mecânica — se o ano não está na fonte, a frase sai.
+    const anosFonte = {}
+    const textoFonte =
+      String(noticia.getString('titulo') || '') +
+      ' ' +
+      String(noticia.getString('resumo') || '') +
+      ' ' +
+      String(corpoMateria || '')
+    const achadosFonte = textoFonte.match(/\b(?:19|20)\d{2}\b/g) || []
+    for (let af = 0; af < achadosFonte.length; af++) anosFonte[achadosFonte[af]] = true
+
     const frases = s.match(/[^.!?\n]+[.!?]+["')\]]?|[^.!?\n]+$/g) || [s]
     const ficam = []
     for (let i = 0; i < frases.length; i++) {
@@ -984,7 +1007,19 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
           break
         }
       }
+      // Ano inventado: a frase toda sai. Cortar só o ano deixaria a frase
+      // afirmando um período que não existe na matéria.
+      if (!ruim) {
+        const anosFrase = f.match(/\b(?:19|20)\d{2}\b/g) || []
+        for (let an = 0; an < anosFrase.length; an++) {
+          if (!anosFonte[anosFrase[an]]) {
+            ruim = true
+            break
+          }
+        }
+      }
       if (!ruim) ficam.push(f.trim())
+      else sanear.removidas.push(f.trim())
     }
     // NÃO junta tudo ainda: a montagem de parágrafos acontece no fim, depois
     // do corte pelo teto. Juntar aqui já foi motivo de o artigo sair em bloco
@@ -1446,6 +1481,17 @@ routerAdd('POST', '/backend/v1/teste/um_tipo', (e) => {
     canal_rede: canal.getString('tipo_rede'),
     corpo_materia_palavras: corpoPalavras,
     download_status: downloadStatus,
+    // Frases que o verificador removeu: sem isso a remoção é silenciosa e
+    // parece que a IA escreveu pouco por conta própria.
+    removidas_por_invencao: (function () {
+      try {
+        var rr = sanear.removidas || []
+        sanear.removidas = []
+        return rr
+      } catch (_) {
+        return []
+      }
+    })(),
     noticia_resumo_palavras: String(noticia.getString('resumo') || '')
       .split(/\s+/)
       .filter(function (p) {
