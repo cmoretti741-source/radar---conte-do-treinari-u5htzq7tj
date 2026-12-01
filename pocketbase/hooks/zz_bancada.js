@@ -708,6 +708,186 @@ routerAdd('POST', '/backend/v1/teste/regra_apagar', (e) => {
   return e.json(200, { ok: true, apagadas: apagadas })
 })
 
+// Mostra o PLANO DE MÍDIA por rota (com TESTE_KEY) — a tela exige login.
+//
+// Existe porque a pergunta "por que não há imagem?" só tem resposta olhando a
+// cascata: o papel pede mídia? existe ação? existe provedor padrão? o provedor
+// está ativo e tem chave? Repetir essa leitura a olho é como eu errei antes.
+routerAdd('POST', '/backend/v1/teste/plano_midia', (e) => {
+  const corpo = e.requestInfo().body || {}
+  let esperada = ''
+  try {
+    esperada = String($secrets.get('TESTE_KEY') || '')
+  } catch (_) {
+    esperada = ''
+  }
+  const recebida = String(corpo.chave || e.request.header.get('X-Teste-Key') || '')
+  if (esperada === '' || recebida !== esperada) return e.unauthorizedError('Chave invalida.')
+
+  function semAcento(s) {
+    const mapa = {
+      á: 'a',
+      à: 'a',
+      ã: 'a',
+      â: 'a',
+      ä: 'a',
+      é: 'e',
+      è: 'e',
+      ê: 'e',
+      ë: 'e',
+      í: 'i',
+      ì: 'i',
+      î: 'i',
+      ï: 'i',
+      ó: 'o',
+      ò: 'o',
+      õ: 'o',
+      ô: 'o',
+      ö: 'o',
+      ú: 'u',
+      ù: 'u',
+      û: 'u',
+      ü: 'u',
+      ç: 'c',
+      ñ: 'n',
+    }
+    let saida = ''
+    const baixo = String(s).toLowerCase()
+    for (let i = 0; i < baixo.length; i++) {
+      const c = baixo.charAt(i)
+      saida += mapa[c] !== undefined ? mapa[c] : c
+    }
+    return saida
+  }
+  function chave(s) {
+    return semAcento(String(s || '')).replace(/[^a-z0-9]/g, '')
+  }
+  function comoObjeto(valor) {
+    if (valor === null || valor === undefined || valor === '') return null
+    try {
+      const o = JSON.parse(String(valor))
+      return o && typeof o === 'object' ? o : null
+    } catch (_) {
+      return null
+    }
+  }
+
+  let variante
+  try {
+    variante = $app.findRecordById('variantes', String(corpo.id || ''))
+  } catch (_) {
+    return e.json(200, { ok: false, mensagem: 'Variante nao encontrada.' })
+  }
+
+  let tipo = null
+  try {
+    tipo = $app.findRecordById('tipos_criativo', variante.getString('tipo_criativo'))
+  } catch (_) {
+    tipo = null
+  }
+  if (!tipo) return e.json(200, { ok: false, mensagem: 'Variante sem tipo de criativo.' })
+
+  const mapa = comoObjeto(tipo.get('midia_por_papel')) || {}
+  const papeis = String(tipo.getString('papeis') || '')
+    .split(/[,\n]/)
+    .map(function (p) {
+      return p.trim()
+    })
+    .filter(function (p) {
+      return p.length > 0
+    })
+
+  const acoes = $app.findRecordsByFilter('acoes_midia', 'ativo = true', 'ordem', 0, 0)
+  const acaoPorChave = {}
+  for (let i = 0; i < acoes.length; i++) acaoPorChave[chave(acoes[i].getString('chave'))] = acoes[i]
+
+  const provedores = $app.findRecordsByFilter('provedores', '', '', 0, 0)
+  const provPorId = {}
+  for (let i = 0; i < provedores.length; i++) provPorId[provedores[i].id] = provedores[i]
+
+  const matriz = $app.findRecordsByFilter('provedor_acao', 'suporta = true', '', 0, 0)
+  const porAcao = {}
+  for (let i = 0; i < matriz.length; i++) {
+    const m = matriz[i]
+    const aId = m.getString('acao')
+    if (!porAcao[aId]) porAcao[aId] = []
+    porAcao[aId].push(m)
+  }
+
+  // Mapa completo, para eu ver o que o tipo declara hoje.
+  const mapaLista = []
+  const chavesMapa = Object.keys(mapa)
+  for (let i = 0; i < chavesMapa.length; i++) {
+    mapaLista.push(chavesMapa[i] + ' -> ' + String(mapa[chavesMapa[i]]))
+  }
+
+  const papeisDetalhe = []
+  for (let i = 0; i < papeis.length; i++) {
+    const papel = papeis[i]
+    const k = chave(papel)
+    let acaoChave = ''
+    for (let m = 0; m < chavesMapa.length; m++) {
+      if (chave(chavesMapa[m]) === k) {
+        acaoChave = String(mapa[chavesMapa[m]] || '')
+        break
+      }
+    }
+    if (acaoChave === '') {
+      papeisDetalhe.push({ papel: papel, midia: 'nao', motivo: 'papel tipografico' })
+      continue
+    }
+    const acao = acaoPorChave[chave(acaoChave)]
+    if (!acao) {
+      papeisDetalhe.push({
+        papel: papel,
+        midia: 'sim',
+        acao: acaoChave,
+        problema: 'acao inexistente',
+      })
+      continue
+    }
+    let padrao = ''
+    try {
+      const ps = $app.findRecordsByFilter(
+        'provedor_acao_padrao',
+        "cliente = '" + tipo.getString('cliente') + "' && acao = '" + acao.id + "' && ativo = true",
+        '',
+        1,
+        0,
+      )
+      if (ps.length > 0) padrao = ps[0].getString('provedor')
+    } catch (_) {}
+    const capazes = (porAcao[acao.id] || []).map(function (m) {
+      const p = provPorId[m.getString('provedor')]
+      return {
+        nome: p ? p.getString('nome') : '?',
+        ativo: p ? !!p.getBool('ativo') : false,
+        testado: m.getString('testado'),
+        chave_ref: p ? String(p.getString('chave_ref') || '') : '',
+      }
+    })
+    papeisDetalhe.push({
+      papel: papel,
+      midia: 'sim',
+      acao: acao.getString('nome'),
+      acao_chave: acao.getString('chave'),
+      provedor_padrao:
+        padrao === '' ? 'NENHUM' : provPorId[padrao] ? provPorId[padrao].getString('nome') : padrao,
+      capazes: capazes,
+    })
+  }
+
+  return e.json(200, {
+    ok: true,
+    tipo: tipo.getString('nome'),
+    cliente: tipo.getString('cliente'),
+    papeis: tipo.getString('papeis'),
+    papeis_com_imagem: tipo.getString('papeis_com_imagem'),
+    midia_por_papel: mapaLista,
+    detalhe: papeisDetalhe,
+  })
+})
+
 // Mostra o briefing de uma variante: as peças, o texto e o campo `imagem` de
 // cada uma. É a conferência que faltava — a tela mostra as lâminas montadas e
 // diz "7 peça(s)", mas não diz se o briefing PEDIU imagem. Sem isto eu fico
