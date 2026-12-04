@@ -17,6 +17,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
+import { ehArtigo } from '@/lib/criativos'
 import { CalendarClock, CheckCircle2, ExternalLink, Info } from 'lucide-react'
 import CardPublicado from '@/components/aprovados/CardPublicado'
 
@@ -80,12 +81,12 @@ export default function Aprovados() {
       const [v, c, p] = await Promise.all([
         pb.collection('variantes').getFullList<Variante>({
           filter: 'status = "aprovado"',
-          expand: 'noticia,canal',
+          expand: 'noticia,canal,tipo_criativo',
           sort: '-aprovado_em',
         }),
         pb.collection('calendario_publicacao').getFullList<Calendario>({ sort: 'horario' }),
         pb.collection('publicacoes').getFullList({
-          expand: 'variante,variante.noticia,canal',
+          expand: 'variante,variante.noticia,variante.tipo_criativo,canal',
           sort: '-publicado_em',
         }),
       ])
@@ -311,7 +312,7 @@ export default function Aprovados() {
                       </p>
                     </details>
 
-                    {v.instrucoes_criativo && (
+                    {v.instrucoes_criativo && !ehArtigo(v) && (
                       <details className="text-sm">
                         <summary className="cursor-pointer text-xs text-muted-foreground select-none">
                           Instruções para o criativo

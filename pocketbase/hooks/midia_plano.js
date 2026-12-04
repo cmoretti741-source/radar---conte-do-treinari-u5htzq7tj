@@ -169,8 +169,13 @@ routerAdd('POST', '/backend/v1/midia/plano', (e) => {
     }
 
     // Briefing montado? JSONField volta como array de bytes.
+    // EXCECAO ARTIGO (saida = "texto"): o produto e o proprio campo texto —
+    // nao existe briefing de montagem a jusante. Um artigo aprovado sem
+    // briefing NAO bloqueia e NAO aparece como "sem instrucoes".
+    const saidaTipo = chave(tipo.getString('saida'))
+    const ehArtigo = saidaTipo === 'texto' || chave(tipo.getString('nome')) === 'artigo'
     const briefing = comoObjeto(variante.get('briefing'))
-    const temBriefing = !!(briefing && briefing.laminas && briefing.laminas.length > 0)
+    const temBriefing = (briefing && briefing.laminas && briefing.laminas.length > 0) || ehArtigo
 
     // -------------------------------------------------------------
     // Quais papéis pedem mídia, e de qual ação.

@@ -52,6 +52,7 @@ import {
 import { montarLamina, papelDaLamina, dataUrlParaBlob, type PapelDiagrama } from '@/lib/diagramador'
 import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnectors'
 import { montarZip, baixarBlob, blobParaBytes, textoParaBytes } from '@/lib/zip'
+import { ehArtigo } from '@/lib/criativos'
 
 type Item = {
   variante: string
@@ -222,6 +223,10 @@ export default function Gerar() {
       for (const v of lista as any[]) {
         const br = v.briefing
         const temBriefing = !!(br && br.laminas && br.laminas.length > 0)
+        // EXCECAO ARTIGO: o produto e o texto. Mesmo sem briefing gravado, a
+        // linha precisa se comportar como artigo (saida "texto"): copiar o
+        // texto, baixar .txt, sem "Montar peças" e sem selo "sem instruções".
+        const ehArtigoLinha = ehArtigo({ formato: v.formato, expand: v.expand })
         // Papel de narracao no briefing manda no botao: sem ele, nao aparece.
         const temNarracaoNoBriefing =
           temBriefing &&
@@ -240,9 +245,9 @@ export default function Gerar() {
           canal_nome: v.expand?.canal?.nome || '',
           noticia_titulo: v.expand?.noticia?.titulo || '',
           veiculo: v.expand?.noticia?.fonte || '',
-          tem_briefing: temBriefing,
+          tem_briefing: temBriefing || ehArtigoLinha,
           drive_pasta: v.drive_pasta || '',
-          saida: String(br?.saida || ''),
+          saida: String(br?.saida || (ehArtigoLinha ? 'texto' : '')),
           unidade: String(br?.unidade || 'laminas'),
           texto: v.texto || '',
           aprovado_em: v.aprovado_em || '',
@@ -1024,7 +1029,7 @@ export default function Gerar() {
                           {l.arquivos_gerados.length} mídia gerada
                         </Badge>
                       )}
-                      {!l.tem_briefing && (
+                      {!l.tem_briefing && l.saida !== 'texto' && (
                         <Badge variant="destructive" className="text-xs">
                           sem instruções
                         </Badge>
@@ -1140,36 +1145,40 @@ export default function Gerar() {
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => narrar(l.id)}
-                        disabled={narrando === l.id}
-                        title="Gerar a narração com a voz configurada"
+                        onClick={() => montar(l.id)}
+                        disabled={!l.tem_briefing}
+                        title={
+                          l.tem_briefing ? 'Diagramar as peças' : 'Gere as instruções de IA antes'
+                        }
                       >
-                        {narrando === l.id ? (
+                        {montando === l.id ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
-                          <Volume2 className="h-4 w-4" />
+                          <LayoutTemplate className="h-4 w-4" />
                         )}
-                        Narração
+                        Montar peças
                       </Button>
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => entregar(l.id)}
-                      disabled={entregando === l.id || !l.tem_briefing}
-                      title={
-                        l.tem_briefing
-                          ? 'Montar e gravar no Drive'
-                          : 'Gere as instruções de IA antes'
-                      }
-                    >
-                      {entregando === l.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Upload className="h-4 w-4" />
-                      )}
-                      Entregar
-                    </Button>
+                    {l.saida !== 'texto' && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => entregar(l.id)}
+                        disabled={entregando === l.id || !l.tem_briefing}
+                        title={
+                          l.tem_briefing
+                            ? 'Montar e gravar no Drive'
+                            : 'Gere as instruções de IA antes'
+                        }
+                      >
+                        {entregando === l.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Upload className="h-4 w-4" />
+                        )}
+                        Entregar
+                      </Button>
+                    )}
                     <Button
                       variant="secondary"
                       size="sm"

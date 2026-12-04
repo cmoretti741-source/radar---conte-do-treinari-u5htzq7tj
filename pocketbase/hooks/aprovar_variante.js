@@ -10,6 +10,12 @@
 //     explicito, o item continua na fila e nunca fica aprovado sem
 //     instrucoes.
 //
+// EXCECAO (v0.0.314): ARTIGO nao gera instrucoes de criativo. O artigo ja sai
+// completo pela skill do tipo no motor de disparo — o produto final e o proprio
+// campo "texto" (copiado/baixado como .txt para o LinkedIn). Nao existe bloco
+// de paragrafos a jusante consumindo instrucoes, seria IA desperdicada.
+// Detecta artigo pelo formato ou pela saida "texto" do tipo vinculado.
+//
 // Alterar a skill do tipo depois NAO reprocessa noticia aprovada: so dispara
 // quando o status anterior era rascunho (ou descartado re-aprovado), nunca
 // quando ja era aprovado/publico.
@@ -30,6 +36,22 @@ onRecordUpdate((e) => {
   if (novoStatus !== 'aprovado' || statusAnterior === 'aprovado') {
     e.next()
     return
+  }
+
+  // EXCECAO ARTIGO: aprovado direto, sem gerar instrucoes de criativo. O
+  // artigo e detectado pelo formato da variante ou pela saida "texto" do tipo
+  // vinculado (mesma resolucao de tipo usada abaixo).
+  function ehArtigo() {
+    if (chave(rec.getString('formato')) === 'artigo') return true
+    const tipoId = rec.getString('tipo_criativo')
+    if (tipoId === '') return false
+    try {
+      const tipo = $app.findRecordById('tipos_criativo', tipoId)
+      if (chave(tipo.getString('saida')) === 'texto') return true
+      return chave(tipo.getString('nome')) === 'artigo'
+    } catch (_) {
+      return false
+    }
   }
 
   const enviado = String(rec.getString('instrucoes_criativo') || '').trim()
@@ -105,6 +127,13 @@ onRecordUpdate((e) => {
   }
 
   const achado = acharSkill()
+
+  // Artigo: nenhum trabalho de briefing acontece — instrucoes nao sao gravadas
+  // nem sobrescritas. A aprovacao segue normal, o card vai para Aprovados.
+  if (ehArtigo()) {
+    e.next()
+    return
+  }
 
   if (achado.skill === '') {
     // Bloqueia a aprovacao: nada e gravado e o item permanece na fila.

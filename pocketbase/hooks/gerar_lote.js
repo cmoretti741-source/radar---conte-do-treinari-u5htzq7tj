@@ -201,9 +201,16 @@ routerAdd('POST', '/backend/v1/gerar/lote', (e) => {
       continue
     }
 
+    // EXCECAO ARTIGO (saida = "texto"): o produto e o proprio campo texto —
+    // nao existe briefing de montagem a jusante, entao a exigencia de
+    // instrucoes nao se aplica (v0.0.314).
+    const saidaTipo = chave(tipo.getString('saida'))
+    const ehArtigoTipo = saidaTipo === 'texto' || chave(tipo.getString('nome')) === 'artigo'
+
     // Briefing (JSONField volta como array de bytes)
     const briefing = comoObjeto(variante.get('briefing'))
-    if (!briefing || !briefing.laminas || briefing.laminas.length === 0) {
+    const temBriefing = !!(briefing && briefing.laminas && briefing.laminas.length > 0)
+    if (!temBriefing && !ehArtigoTipo) {
       resposta.push({
         variante: varianteId,
         gancho: gancho,

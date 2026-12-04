@@ -31,6 +31,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
+import { ehArtigo } from '@/lib/criativos'
 import { ArrowUpRight, Check, ExternalLink, Pencil, X } from 'lucide-react'
 
 // Motivos usados se a coleção não puder ser lida ou estiver vazia.
@@ -107,7 +108,7 @@ export default function Aprovacao() {
     try {
       const lista = await pb.collection('variantes').getFullList<Variante>({
         filter: 'status = "rascunho"',
-        expand: 'noticia,canal',
+        expand: 'noticia,canal,tipo_criativo',
       })
       setVariantes(lista)
     } catch {
@@ -405,7 +406,14 @@ export default function Aprovacao() {
                 )}
               </div>
 
-              <BriefingCriativo variante={v} />
+              {ehArtigo(v) ? (
+                <p className="text-[11px] text-muted-foreground leading-snug border border-dashed rounded-md bg-secondary/40 px-2.5 py-2">
+                  Artigo é texto: o produto é o campo acima, pronto para colar no LinkedIn. Não gera
+                  instruções de criativo.
+                </p>
+              ) : (
+                <BriefingCriativo variante={v} />
+              )}
 
               <div className="flex gap-2 pt-1">
                 <Button

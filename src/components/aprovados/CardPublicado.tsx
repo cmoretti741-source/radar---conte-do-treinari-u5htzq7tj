@@ -2,6 +2,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { FORMATO_LABEL, type Variante } from '@/lib/pocketbase/client'
+import { ehArtigo } from '@/lib/criativos'
 import { CalendarClock, ExternalLink } from 'lucide-react'
 
 // Props de uma publicacao registrada (registro da colecao "publicacoes").
@@ -66,7 +67,7 @@ export default function CardPublicado({ publicacao, variante }: Props) {
           </p>
         </div>
 
-        {variante.instrucoes_criativo && (
+        {variante.instrucoes_criativo && !ehArtigo(variante) && (
           <details className="text-sm">
             <summary className="cursor-pointer text-xs text-muted-foreground select-none">
               Instruções para o criativo
