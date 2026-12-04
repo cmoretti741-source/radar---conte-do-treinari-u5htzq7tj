@@ -153,9 +153,8 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   // era copiada para "instruções para o criativo" na aprovação, sem influenciar
   // a montagem: o Carlos escrevia a regra e ela não valia. Agora vai como
   // instrução da IA que monta, então estrutura, proibições e tom do cadastro
-  // passam a valer de verdade.
+  // passam a valer de verdade. A seção "## Montagem" da skill é a montagem.
   const skill = String(tipo.getString('skill') || '').trim()
-  const instrucaoMontagem = String(tipo.getString('instrucao_montagem') || '').trim()
 
   const ehVideo = saida === '1080x1920'
   const ehTexto = saida === 'texto'
@@ -472,9 +471,6 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
         '## Como este tipo de criativo e escrito (regras do dono)\n' +
         skill +
         '\n\n' +
-        (instrucaoMontagem !== ''
-          ? '## Como este tipo e montado\n' + instrucaoMontagem + '\n\n'
-          : '') +
         '## Pecas, na ordem\n' +
         papeis
           .map(function (p, i) {

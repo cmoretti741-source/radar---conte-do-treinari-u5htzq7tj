@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T14:22:28.439Z",
+  "generatedAt": "2026-12-04T14:32:42.198Z",
   "collections": [
     {
       "name": "users",
@@ -503,12 +503,6 @@
         },
         {
           "name": "saida",
-          "type": "text",
-          "required": false,
-          "system": false
-        },
-        {
-          "name": "instrucao_montagem",
           "type": "text",
           "required": false,
           "system": false

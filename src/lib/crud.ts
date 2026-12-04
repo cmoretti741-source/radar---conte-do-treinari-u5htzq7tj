@@ -306,21 +306,13 @@ export const COLECOES: ColecaoDef[] = [
           'Quais dessas peças recebem cena gerada por IA. O resto é tipográfico. Carrossel usa no máximo 3: sete imagens custam 7x e saem inconsistentes.',
       },
       {
-        nome: 'instrucao_montagem',
-        rotulo: 'Instrução de montagem',
-        tipo: 'textarea',
-        linhas: 3,
-        classeTextarea: 'resize-y',
-        ajuda: 'Em uma frase: como esta peça é montada e o que ela não pode ter.',
-      },
-      {
         nome: 'skill',
         rotulo: 'Skill',
         tipo: 'textarea',
         linhas: 10,
         classeTextarea: 'resize-y',
         ajuda:
-          'Instrução fixa que se aplica sempre que um criativo deste tipo é gerado. Ao aprovar uma notícia, este texto vira as "Instruções para o criativo" dela. Obrigatória para aprovar.',
+          'Instrução fixa que se aplica sempre que um criativo deste tipo é gerado. Inclua a seção "## Montagem" com como a peça é montada e o que ela não pode ter. Ao aprovar uma notícia, este texto vira as "Instruções para o criativo" dela. Obrigatória para aprovar.',
       },
       { nome: 'disponivel_na_versao', rotulo: 'Disponível nesta versão', tipo: 'bool' },
     ],

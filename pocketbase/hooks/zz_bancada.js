@@ -39,7 +39,7 @@ routerAdd('POST', '/backend/v1/teste/tipos', (e) => {
       saida: t.getString('saida'),
       papeis: t.getString('papeis'),
       tem_skill: String(t.getString('skill') || '').length > 0,
-      tem_montagem: String(t.getString('instrucao_montagem') || '').length > 0,
+
       skill: String(t.getString('skill') || ''),
     })
   }

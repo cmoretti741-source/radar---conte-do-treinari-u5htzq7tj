@@ -396,11 +396,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const t = acharTipo(formato)
     return t ? t.id : ''
   }
-  function montagemDoTipo(formato) {
-    const t = acharTipo(formato)
-    if (!t) return ''
-    return String(t.getString('instrucao_montagem') || '')
-  }
   function skillDoTipo(formato) {
     const t = acharTipo(formato)
     if (!t) return ''
@@ -1463,9 +1458,6 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           '\n' +
           (skillDoTipo(formatoEfetivo)
             ? 'Skill do formato: ' + skillDoTipo(formatoEfetivo) + '\n'
-            : '') +
-          (montagemDoTipo(formatoEfetivo)
-            ? 'Montagem: ' + montagemDoTipo(formatoEfetivo) + '\n'
             : '') +
           // REGRA NO PROMPT, ANTES DO JSON (correção do Carlos, 01/12).
           // A regra de pessoas estava só na skill e no saneador. No prompt do
