@@ -37,7 +37,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useToast } from '@/hooks/use-toast'
-import { Pencil, Plus, Search, Trash2, AlertTriangle } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { GradeRedeTipos } from '@/components/config/GradeRedeTipos'
 
 type Registro = Record<string, any>
@@ -401,6 +401,36 @@ export default function Config() {
           </div>
         </div>
       }
+
+      {/* HIERARQUIA DE SOBERANIA (pedido do Carlos): aviso curto nas duas abas
+          envolvidas — Regras de texto vencem as skills dos tipos de criativo.
+          Apenas textual: nenhuma lógica muda. */}
+      {aba === 'regras_texto' && (
+        <div
+          className="flex items-start gap-2 rounded-md border border-brand/40 bg-brand/10 px-3 py-2"
+          role="note"
+        >
+          <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-brand" />
+          <p className="text-xs text-primary">
+            <span className="font-semibold">Regras soberanas:</span> as regras desta aba são globais
+            e valem para todos os tipos de criativo de uma vez — em caso de conflito, elas
+            prevalecem sobre a skill do tipo.
+          </p>
+        </div>
+      )}
+      {aba === 'tipos_criativo' && (
+        <div
+          className="flex items-start gap-2 rounded-md border border-slate-300 bg-slate-50 px-3 py-2"
+          role="note"
+        >
+          <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-brand" />
+          <p className="text-xs text-primary">
+            <span className="font-semibold">A skill orienta o estilo:</span> ela define o
+            estilo/formato deste tipo, mas não prevalece sobre as Regras de texto — que são
+            soberanas e valem para todos os tipos.
+          </p>
+        </div>
+      )}
 
       {def.campoAtivo && !carregando && !erroCarga && (
         <ControleAtivoEmLote
