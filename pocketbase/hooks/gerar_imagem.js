@@ -149,15 +149,24 @@ routerAdd('POST', '/backend/v1/gerar/imagem', (e) => {
       const baixo = ultimoStatus.toLowerCase()
 
       // A URL do arquivo vem em campos diferentes conforme o modelo.
-      const candidato =
-        (j.result && (j.result.url || j.result.image_url)) ||
-        j.url ||
-        j.image_url ||
-        (j.result &&
-          j.result.images &&
-          j.result.images[0] &&
-          (j.result.images[0].url || j.result.images[0])) ||
-        ''
+      // MEDIDO 04/12 no soul/v2/standard: vem em `images[].url` na RAIZ,
+      // nao em `result`. Ler so `result` devolvia vazio e a imagem gerada
+      // era descartada com "job nao ficou pronto" — o job JA estava pronto.
+      let candidato = ''
+      if (j.images && j.images.length > 0) {
+        const im0 = j.images[0]
+        candidato = typeof im0 === 'string' ? im0 : im0 && im0.url ? im0.url : ''
+      }
+      if (candidato === '' && j.result) {
+        candidato =
+          j.result.url ||
+          j.result.image_url ||
+          (j.result.images &&
+            j.result.images[0] &&
+            (j.result.images[0].url || j.result.images[0])) ||
+          ''
+      }
+      if (candidato === '') candidato = j.url || j.image_url || ''
       if (candidato) {
         urlArquivo = String(candidato)
         pronto = true
