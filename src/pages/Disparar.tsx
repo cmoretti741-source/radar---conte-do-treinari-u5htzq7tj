@@ -39,6 +39,14 @@ type Resultado = {
 
 const TETO_IA = 8
 
+// Resposta do endpoint /backend/v1/captura/noticias (captura_no_clique.js).
+type Captura = {
+  ok?: boolean
+  total?: number
+  mensagem?: string
+  fontes_com_erro?: string[]
+}
+
 export default function Disparar() {
   const { toast } = useToast()
   const [resumo, setResumo] = useState<Resumo>({ fontes: 0, termos: 0, canais: 0, ultimo: null })
@@ -49,6 +57,9 @@ export default function Disparar() {
   const [gerandoTeste, setGerandoTeste] = useState(false)
   const [limparTeste, setLimparTeste] = useState(false)
   const [resultadoTeste, setResultadoTeste] = useState<any | null>(null)
+  // Busca de notícias no clique: roda antes do disparo/geração. Os botões
+  // continuam soberanos — nunca ficam disabled, muda só o rótulo.
+  const [capturando, setCapturando] = useState(false)
   // Progresso da montagem: cada briefing chama IA e leva alguns segundos.
   const [montando, setMontando] = useState('')
 
@@ -87,6 +98,48 @@ export default function Disparar() {
 
   const pronto = resumo.fontes > 0 && resumo.termos > 0 && resumo.canais > 0
 
+  // CAPTURA NO CLIQUE (regra do Carlos, v0.0.311): os dois botões soberanos
+  // buscam notícias novas nas fontes ANTES de gerar, mesmo com a captura
+  // agendada pausada. Falhou ou não achou nada? Avisa e segue com o que existe.
+  async function capturarNoClique(): Promise<Captura | null> {
+    setCapturando(true)
+    try {
+      const c: any = await pb.send('/backend/v1/captura/noticias', {
+        method: 'POST',
+        body: { cliente: clienteId },
+      })
+      const novas = c?.total ?? 0
+      if (novas > 0) {
+        toast({
+          title: `Busca concluída: ${novas} notícia(s) nova(s)`,
+          description: c?.mensagem || 'Seguindo o fluxo com as notícias novas.',
+        })
+      } else if (c?.mensagem) {
+        toast({
+          title:
+            novas === 0 && c.ok !== false
+              ? 'Nenhuma notícia nova encontrada'
+              : 'Busca não completou',
+          description: `${c.mensagem} Seguindo com as notícias existentes.`,
+        })
+      } else {
+        toast({
+          title: 'Nenhuma notícia nova encontrada',
+          description: 'Seguindo com as notícias existentes.',
+        })
+      }
+      return c
+    } catch {
+      toast({
+        title: 'Busca de notícias falhou',
+        description: 'Seguindo o fluxo com as notícias existentes.',
+      })
+      return null
+    } finally {
+      setCapturando(false)
+    }
+  }
+
   async function disparar() {
     if (rodando) {
       toast({ title: 'Já está rodando', description: 'Espere o disparo atual terminar.' })
@@ -102,6 +155,14 @@ export default function Disparar() {
     setRodando(true)
     setResultado(null)
     try {
+      // Busca notícias nas fontes antes de rodar o motor.
+      const capt = await capturarNoClique()
+      if (capt?.fontes_com_erro && capt.fontes_com_erro.length > 0) {
+        toast({
+          title: 'Fonte que não respondeu',
+          description: capt.fontes_com_erro.join(', '),
+        })
+      }
       const r: any = await pb.send('/backend/v1/disparar', {
         method: 'POST',
         body: { cliente: clienteId },
@@ -143,6 +204,8 @@ export default function Disparar() {
     setGerandoTeste(true)
     setResultadoTeste(null)
     try {
+      // Busca notícias nas fontes antes de gerar os criativos de teste.
+      await capturarNoClique()
       const r: any = await pb.send('/backend/v1/teste/um_por_tipo', {
         method: 'POST',
         body: { cliente: clienteId },
@@ -271,7 +334,11 @@ export default function Disparar() {
         <AlertDialogTrigger asChild>
           <Button size="lg" className="w-full sm:w-auto">
             <Play className="h-4 w-4 mr-2" />
-            {rodando ? 'Rodando… pode levar até um minuto' : 'Disparar agora'}
+            {rodando
+              ? 'Rodando… pode levar até um minuto'
+              : capturando
+                ? 'Buscando notícias nas fontes…'
+                : 'Disparar agora'}
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
@@ -385,7 +452,13 @@ export default function Disparar() {
           <div className="flex flex-wrap gap-2">
             <Button onClick={testarUmDeCada} variant="outline" size="sm">
               <FlaskConical className="h-3.5 w-3.5 mr-1.5" />
-              {montando ? montando : gerandoTeste ? 'Gerando…' : 'Gerar um de cada'}
+              {montando
+                ? montando
+                : gerandoTeste
+                  ? 'Gerando…'
+                  : capturando
+                    ? 'Buscando notícias…'
+                    : 'Gerar um de cada'}
             </Button>
 
             <AlertDialog>
