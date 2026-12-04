@@ -99,12 +99,28 @@ function medir(ctx: CanvasRenderingContext2D, texto: string, tam: number): numbe
  * A linha do autor entra inteira quando cabe. Só quando não cabe é quebrada
  * por palavra — e a fonte desce até tudo caber.
  */
+/**
+ * Prepara as linhas para desenho, cabendo na LARGURA **e na ALTURA**.
+ *
+ * DEFEITO MEDIDO (04/12, peças que o Carlos reprovou): a versão anterior só
+ * verificava a largura. A fonte encolhia até a linha mais larga caber, e nada
+ * olhava a altura — um texto de 177 caracteres saía com 10 linhas a 114px e
+ * 1150px de bloco, dentro de uma faixa de 621px. O texto vazava 577px PARA
+ * FORA da lâmina, e a faixa preta não crescia com ele.
+ *
+ * Foi isso que ele descreveu como "letra estourando, letra pequena demais,
+ * letra grande demais, texto cortado e faixa preta errada" — todas as quatro
+ * são o mesmo defeito: o layout era calculado sem altura.
+ *
+ * Agora `alturaMax` é obrigatória: a fonte desce até o bloco INTEIRO caber.
+ */
 function prepararLinhas(
   ctx: CanvasRenderingContext2D,
   texto: string,
   largura: number,
   tamIni: number,
-  tamMin = 30,
+  tamMin = 22,
+  alturaMax?: number,
 ): { linhas: string[]; tam: number } {
   const brutas = texto.split('\n')
   let tam = tamIni
@@ -144,18 +160,30 @@ function prepararLinhas(
       if (atual) montadas.push(atual)
     }
 
+    // Cabe na largura E na altura? A altura é o que faltava: sem esta
+    // checagem, o bloco vazava para fora da lâmina.
     if (cabe) {
-      resultado = montadas
-      break
+      const altura = alturaDoBlocoTexto(montadas, tam)
+      if (alturaMax === undefined || altura <= alturaMax) {
+        resultado = montadas
+        break
+      }
     }
-    tam -= 3
+    tam -= 2
   }
 
   if (resultado.length === 0) {
-    resultado = brutas.filter((l) => l.trim() !== '')
+    resultado = brutas.filter((l) => l.trim() !== '').map((l) => l.trim())
     tam = tamMin
   }
   return { linhas: resultado, tam }
+}
+
+/** Altura do bloco de texto com a entrelinha real (mesma conta do desenho). */
+function alturaDoBlocoTexto(linhas: string[], tam: number): number {
+  const alt = Math.round(tam * 1.4)
+  const vao = Math.round(tam * 1.1)
+  return linhas.reduce((s, l) => s + (l === '' ? vao : alt), 0)
 }
 
 /** Desenha o bloco de texto com entrelinha real e respiro na linha vazia. */
@@ -346,14 +374,18 @@ export async function montarLamina(opts: {
 
     // Faixa de texto embaixo, igual à capa com foto: o espaço do texto é o
     // mesmo, então trocar o marcador pela foto não mexe em nada.
-    const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 82, 30)
-    const alt = Math.round(tam * 1.4)
-    const alturaTexto = linhas.filter((l) => l !== '').length * alt
-    const alturaFaixa = Math.max(
-      Math.round(ALTURA * 0.28),
-      Math.min(Math.round(ALTURA * 0.46), alturaTexto + 150),
-    )
+    // Mesmo cálculo da capa com foto: a faixa é fixada pelo volume do texto e
+    // a fonte desce até caber dentro dela. Sem isso o texto do marcador também
+    // vazava para fora da lâmina.
+    const charsMarcador = texto.length
+    const fracaoMarcador =
+      charsMarcador > 260 ? 0.52 : charsMarcador > 180 ? 0.46 : charsMarcador > 120 ? 0.4 : 0.32
+    const alturaFaixa = Math.round(ALTURA * fracaoMarcador)
     const topo = ALTURA - alturaFaixa
+    const respiroTopoM = 48
+    const espacoAssinM = opts.assinatura ? 56 : 16
+    const alturaMaxMarcador = alturaFaixa - respiroTopoM - espacoAssinM
+    const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 82, 18, alturaMaxMarcador)
     ctx.fillStyle = rgb(PRETO)
     ctx.fillRect(0, topo, LARGURA, alturaFaixa)
     ctx.fillStyle = rgb(LARANJA)
@@ -383,15 +415,29 @@ export async function montarLamina(opts: {
     const img = await carregarImagem(opts.imagemUrl)
     desenharCobrindo(ctx, img)
 
-    // Altura da faixa proporcional ao texto, entre 28% e 46% da lâmina.
-    const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 82, 30)
-    const alt = Math.round(tam * 1.4)
-    const alturaTexto = linhas.filter((l) => l !== '').length * alt
-    const alturaFaixa = Math.max(
-      Math.round(ALTURA * 0.28),
-      Math.min(Math.round(ALTURA * 0.46), alturaTexto + 150),
-    )
+    // A FAIXA MANDA NO TAMANHO DA FONTE, e não o contrário.
+    //
+    // DEFEITO CORRIGIDO (04/12): antes a fonte era escolhida só pela largura e
+    // depois a faixa tentava caber entre 28% e 46% — se o texto fosse maior, o
+    // excedente vazava para fora da lâmina. Agora o espaço da faixa é fixado
+    // PRIMEIRO (com faixa maior para texto maior) e a fonte desce até caber
+    // dentro dele.
+    //
+    // Faixa: mínimo 30% da lâmina, cresce com o volume do texto, teto 52%.
+    // Acima disso a foto some, e peça sem foto não é peça.
+    const charsTexto = texto.length
+    const fracaoFaixa =
+      charsTexto > 260 ? 0.52 : charsTexto > 180 ? 0.46 : charsTexto > 120 ? 0.4 : 0.32
+    const alturaFaixa = Math.round(ALTURA * fracaoFaixa)
     const topo = ALTURA - alturaFaixa
+
+    // Espaço real para o texto: desconta respiro do topo e a linha da
+    // assinatura embaixo.
+    const respiroTopo = 48
+    const espacoAssinatura = opts.assinatura ? 56 : 16
+    const alturaMaxTexto = alturaFaixa - respiroTopo - espacoAssinatura
+
+    const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 82, 18, alturaMaxTexto)
     ctx.fillStyle = rgb(PRETO)
     ctx.fillRect(0, topo, LARGURA, alturaFaixa)
     // Marca dourada: filete no topo da faixa.
