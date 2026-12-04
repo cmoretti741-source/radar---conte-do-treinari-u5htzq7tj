@@ -166,6 +166,10 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       'ESTE FORMATO E UM ARTIGO — O PRODUTO E PROSA CORRIDA, NAO LAMINA.\n' +
       'Escreva o artigo FINAL, pronto para publicar no LinkedIn, em prosa corrida,\n' +
       'dividido em paragrafos de 2 a 4 frases, separados por linha em branco.\n' +
+      'A estrutura da skill (nomes de bloco como CONTEXTO, CONSEQUENCIA, CAMINHO,\n' +
+      'FECHAMENTO, LEITURA, MECANISMO, CONTRAPONTO) orienta APENAS o conteudo:\n' +
+      'NUNCA escreva esses rotulos no texto. Nenhum titulo interno, nenhum\n' +
+      'cabecalho de secao, nenhuma palavra solta em caixa alta no meio do artigo.\n' +
       'PROIBIDO: frases soltas entre aspas; estilo de lamina de carrossel; uma ideia\n' +
       'curta por linha; numeracao de lamina; bullets de uma frase. Cada paragrafo\n' +
       'desenvolve a ideia com contexto e consequencia, na voz de quem opera a\n' +
@@ -277,6 +281,19 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     s = s.replace(/^\s*[-*]\s+/gm, '')
     s = s.replace(/^\s*\d+[.)]\s+/gm, '')
     s = s.replace(/^\s*["\u201c\u201d]\s*(.*?)\s*["\u201c\u201d]\s*\.?\s*$/gm, '$1')
+    // RÓTULO ESTRUTURAL EM CAIXA ALTA (v0.0.320 — espelho do motor): linha que
+    // é SÓ rótulo em caixa alta (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO,
+    // até 3 palavras, ":"/"–" opcional) não é conteúdo: sai inteira, e a linha
+    // em branco dos parágrafos em volta permanece.
+    const ROTULO_ALTO = /^[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}){0,2}\s*[:\u2013\-]?\s*$/
+    const linhas = s.split('\n')
+    const ficam = []
+    for (let i = 0; i < linhas.length; i++) {
+      const l = linhas[i].replace(/[ \t]+/g, ' ').trim()
+      if (ROTULO_ALTO.test(l)) continue
+      ficam.push(l)
+    }
+    s = ficam.join('\n')
     s = s.replace(/[ \t]+/g, ' ')
     s = s.replace(/[ \t]*\n[ \t]*/g, '\n')
     s = s.replace(/\n{3,}/g, '\n\n')
@@ -331,7 +348,9 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
             'que nao esteja na noticia.' +
             ' O texto do artigo e PROSA CORRIDA, em paragrafos, com no minimo ' +
             PISO_ARTIGO +
-            ' palavras — nunca frases soltas entre aspas.'
+            ' palavras — nunca frases soltas entre aspas. Nao escreva rotulos ' +
+            'de estrutura (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO) nem ' +
+            'titulos em caixa alta: apenas prosa.'
       try {
         const ai = $ai.chat({
           messages: [

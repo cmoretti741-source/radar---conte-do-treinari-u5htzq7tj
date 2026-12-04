@@ -907,11 +907,23 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // Linhas vazias: no formato comum somem (lâmina é uma linha); em PROSA a
     // linha em branco separa parágrafos e é preservada. Resíduo que é só
     // pontuação (:, -, –) continua saindo nos dois casos.
+    // RÓTULO ESTRUTURAL EM CAIXA ALTA (v0.0.320 — o Carlos viu CONTEXTO,
+    // CONSEQUENCIA, CAMINHO e FECHAMENTO escritos literalmente dentro do texto
+    // do artigo). A skill do artigo descreve a estrutura por nome de bloco e a
+    // IA copiava os cabeçalhos para a prosa. Em PROSA, linha que é SÓ rótulo em
+    // caixa alta (1 a 3 palavras, ":"/"–" opcional) não é conteúdo: sai
+    // inteira, e os parágrafos em volta permanecem. Nos demais formatos a
+    // linha da lâmina pode ser legítima — aqui nada muda.
+    const ROTULO_ALTO = /^[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}){0,2}\s*[:\u2013\-]?\s*$/
     const linhas = s.split('\n')
     const saida = []
     let vazioSeguido = 0
     for (let i = 0; i < linhas.length; i++) {
       const l = linhas[i].replace(/[ \t]+/g, ' ').trim()
+      if (prosa && ROTULO_ALTO.test(l)) {
+        vazioSeguido = 0
+        continue
+      }
       if (l === '' || l === ':' || l === '-' || l === '\u2013') {
         if (prosa && l === '') {
           vazioSeguido++
@@ -1488,6 +1500,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           'ESTE FORMATO E UM ARTIGO — O PRODUTO E PROSA CORRIDA, NAO LAMINA.\n' +
           'Escreva o artigo FINAL, pronto para publicar no LinkedIn, em prosa corrida,\n' +
           'dividido em paragrafos de 2 a 4 frases, separados por linha em branco.\n' +
+          'A estrutura da skill (nomes de bloco como CONTEXTO, CONSEQUENCIA, CAMINHO,\n' +
+          'FECHAMENTO, LEITURA, MECANISMO, CONTRAPONTO) orienta APENAS o conteudo:\n' +
+          'NUNCA escreva esses rotulos no texto. Nenhum titulo interno, nenhum\n' +
+          'cabecalho de secao, nenhuma palavra solta em caixa alta no meio do artigo.\n' +
           'PROIBIDO: frases soltas entre aspas; estilo de lamina de carrossel; uma ideia\n' +
           'curta por linha; numeracao de lamina; bullets de uma frase. Cada paragrafo\n' +
           'desenvolve a ideia com contexto e consequencia, na voz de quem opera a\n' +
@@ -1579,7 +1595,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
                 (EH_ARTIGO
                   ? ' O texto do artigo e PROSA CORRIDA, em paragrafos, com no minimo ' +
                     PISO_ARTIGO +
-                    ' palavras — nunca frases soltas entre aspas.'
+                    ' palavras — nunca frases soltas entre aspas. Nao escreva rotulos ' +
+                    'de estrutura (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO) nem ' +
+                    'titulos em caixa alta: apenas prosa.'
                   : '')
           try {
             const ai = $ai.chat({
