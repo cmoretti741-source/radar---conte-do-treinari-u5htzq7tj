@@ -178,14 +178,118 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
   // Geração do texto do artigo no teste. Retorna null quando a IA nao
   // entrega nada utilizável — aí o teste nem cria o card (melhor nenhum
   // card do que um card com lamina).
-  function gerarArtigoTeste(noticia, voz, angulo, objecao) {
+  // REGRAS DE TEXTO (SOBERANAS sobre a skill — decisão do Carlos, v0.0.312).
+  // Carregadas igual ao motor (motor_disparar.js, mesma coleção e campos):
+  // cliente + ativo, ordenadas por `ordem`. As de situação vão ao prompt; as de
+  // palavra/frase são aplicadas no texto DEPOIS da IA (a palavra do Carlos
+  // manda mesmo se a IA desobedecer). Copiado identico de lá porque este hook
+  // nao pode importar o motor — altere nos DOIS arquivos se mudar.
+  var regrasTextoTeste = []
+  try {
+    regrasTextoTeste = $app.findRecordsByFilter(
+      'regras_texto',
+      "cliente = '" + clienteId + "' && ativo = true",
+      'ordem',
+      0,
+      0,
+    )
+  } catch (_) {
+    regrasTextoTeste = []
+  }
+
+  // A regra serve para o artigo? Escopo vazio serve para todo tipo; escopo com
+  // nomes casa por prefixo normalizado, como no motor.
+  function regraServeArtigo(r) {
+    const escopo = String(r.getString('tipos') || '').trim()
+    if (escopo === '') return true
+    const partes = escopo.split(',')
+    for (let p = 0; p < partes.length; p++) {
+      const alvo = chave(partes[p].trim())
+      if (alvo === '') continue
+      if ('artigo'.indexOf(alvo) >= 0 || alvo.indexOf('artigo') >= 0) return true
+    }
+    return false
+  }
+
+  // Bloco de regras de SITUAÇÃO para o prompt — mesma forma do motor
+  // (regrasDoPrompt): [USE]/[PROIBIDO] + instrução (ou termo) + contexto.
+  function regrasDoArtigoPrompt() {
+    let bloco = ''
+    for (let i = 0; i < regrasTextoTeste.length; i++) {
+      const r = regrasTextoTeste[i]
+      if (!regraServeArtigo(r)) continue
+      if (String(r.getString('alvo') || '') !== 'situacao') continue
+      const marca = String(r.getString('tipo') || '') === 'permitida' ? '[USE]' : '[PROIBIDO]'
+      bloco += '\n' + marca + ' ' + String(r.getString('instrucao') || r.getString('termo') || '')
+      const ctx = String(r.getString('contexto') || '')
+      if (ctx !== '') bloco += ' (' + ctx + ')'
+    }
+    return bloco === '' ? '' : '\nREGRAS DO CARLOS (obrigatorias):' + bloco
+  }
+
+  // Aplica as regras de palavra/frase no texto gerado. DIFERENÇA DELIBERADA do
+  // motor: aqui NÃO se colapsa quebra de linha (`\s{2,}` viraria espaço e
+  // desmontaria os parágrafos do artigo). Só espaço/tab duplicado.
+  function aplicarRegrasTextoArtigo(t) {
+    let s = String(t || '')
+    for (let i = 0; i < regrasTextoTeste.length; i++) {
+      const r = regrasTextoTeste[i]
+      if (!regraServeArtigo(r)) continue
+      if (String(r.getString('alvo') || '') === 'situacao') continue
+      const termo = String(r.getString('termo') || '').trim()
+      if (termo === '' || String(r.getString('tipo') || '') === 'permitida') continue
+      const solto = termo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const expr =
+        termo.indexOf(' ') >= 0
+          ? new RegExp(solto.replace(/\s+/g, '\\s+'), 'gi')
+          : new RegExp('\\b' + solto + '\\b', 'gi')
+      if (String(r.getString('o_que_fazer') || 'remover') === 'trocar') {
+        s = s.replace(expr, String(r.getString('substituir_por') || ''))
+      } else {
+        // "remover": sai a FRASE inteira que contém o termo, como no motor —
+        // apagar só a palavra deixaria "O é medido" sem sentido.
+        const frases = s.split(/(?<=[.!?])\s+/)
+        const ficam = []
+        for (let f = 0; f < frases.length; f++) {
+          expr.lastIndex = 0
+          if (expr.test(frases[f])) continue
+          ficam.push(frases[f])
+        }
+        s = ficam.join(' ')
+      }
+    }
+    return s
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]+([.,;])/g, '$1')
+      .replace(/[ \t]*\n[ \t]*/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  }
+
+  // Limpador proprio do artigo de teste: preserva PARAGRAFOS (linhas em branco
+  // permanecem), tira so marcacao markdown, numeracao/bullet de lamina e aspas
+  // que sobraram envolvendo uma linha inteira. NAO junta linhas: quem manda na
+  // divisao em paragrafos e a instrucao de escrita + o piso de 300 palavras.
+  function limparProsa(t) {
+    let s = String(t || '')
+    s = s.replace(/^#{1,6}\s+/gm, '')
+    s = s.replace(/\*\*([^*]+)\*\*/g, '$1')
+    s = s.replace(/^\s*[-*]\s+/gm, '')
+    s = s.replace(/^\s*\d+[.)]\s+/gm, '')
+    s = s.replace(/^\s*["\u201c\u201d]\s*(.*?)\s*["\u201c\u201d]\s*\.?\s*$/gm, '$1')
+    s = s.replace(/[ \t]+/g, ' ')
+    s = s.replace(/[ \t]*\n[ \t]*/g, '\n')
+    s = s.replace(/\n{3,}/g, '\n\n')
+    return s.trim()
+  }
+
+  function gerarArtigoTeste(noticia, voz, angulo, objecao, tipo) {
     const sistema =
       'Voce e redator de conteudo B2B sobre industria e custo operacional.\n' +
-      'Regras: ' +
-      regras +
-      '\nFormato pedido: Artigo\n' +
+      'Formato pedido: Artigo\n' +
       'Skill do formato: ' +
-      skill +
+      String(tipo.getString('skill') || '') +
+      regrasDoArtigoPrompt() +
       '\n' +
       '\nNUNCA fale de pessoas, emprego, demissao, quadro, equipe, time ou ' +
       'headcount. Nem para negar ("sem reduzir o headcount" tambem e falar ' +
@@ -251,7 +355,7 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
         let gancho = String(j.gancho || '')
           .split('\n')[0]
           .substring(0, 200)
-        let texto = limparTextoMotor(sanearMotor(String(j.texto || ''), noticia))
+        const texto = aplicarRegrasTextoArtigo(limparProsa(String(j.texto || '')))
         if (gancho === '' || texto === '') {
           aviso = 'a resposta veio sem gancho ou sem texto'
           continue
@@ -396,8 +500,14 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     else if (formaChave.indexOf('filme') === 0) formatoVar = 'filme'
     else if (formaChave.indexOf('outdoor') === 0) formatoVar = 'outdoor'
 
-    const base = textoDoTipo(tipo.id, formatoVar)
-    if (!base) {
+    // ARTIGO (v0.0.318): NUNCA reaproveita texto antigo — o produto do artigo é
+    // o próprio texto (v0.0.314), e uma lâmina reaproveitada era o bug de 04/12
+    // (307 caracteres entre aspas). É gerado AGORA pela IA, com a instrução de
+    // prosa e o piso de 300 palavras — POR CONTA, porque a voz ("eu" x "nós")
+    // muda o texto. Os OUTROS formatos continuam exatamente como eram:
+    // reaproveitam texto existente via textoDoTipo (uma vez, fora do laço).
+    const basePronta = formatoVar === 'artigo' ? null : textoDoTipo(tipo.id, formatoVar)
+    if (formatoVar !== 'artigo' && !basePronta) {
       erros.push(nomeTipo + ': sem texto de origem para montar o teste')
       continue
     }
@@ -450,10 +560,31 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       // A voz vem do canal (e a marca da conta), nao do texto reaproveitado.
       const vozCanal = String(canal.getString('voz') || '').trim()
 
+      // ARTIGO: gerado POR CONTA — a voz ("eu" x "nos") muda o texto, e cada
+      // conta tem a sua. Angulo e objecao vem da rede escolhida, como no motor.
+      let base = basePronta
+      let origemTexto = basePronta ? basePronta.origem : ''
+      if (formatoVar === 'artigo') {
+        base = gerarArtigoTeste(
+          noticia,
+          vozCanal !== '' ? vozCanal : 'eu',
+          escolha.angulo,
+          OBJ_POR_ANGULO[escolha.angulo] || OBJ_POR_ANGULO.opiniao,
+          tipo,
+        )
+        if (!base) {
+          erros.push(
+            nomeTipo + ' / ' + conta + ': a IA nao entregou artigo em prosa (3 tentativas)',
+          )
+          continue
+        }
+        origemTexto = 'gerado agora pela IA (prosa corrida, piso ' + PISO_ARTIGO + ' palavras)'
+      }
+
       const v = new Record($app.findCollectionByNameOrId('variantes'))
       v.set('noticia', noticia.id)
       v.set('canal', canal.id)
-      v.set('voz', vozCanal !== '' ? vozCanal : base.voz)
+      v.set('voz', vozCanal !== '' ? vozCanal : base.voz || 'eu')
       v.set('angulo', escolha.angulo)
       v.set('publico', escolha.publico)
       v.set('objecao', OBJ_POR_ANGULO[escolha.angulo] || OBJ_POR_ANGULO.opiniao)
@@ -478,8 +609,8 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
           saida: saida,
           conta: conta,
           canal: canal.getString('nome'),
-          voz: vozCanal !== '' ? vozCanal : base.voz,
-          origem_texto: base.origem,
+          voz: vozCanal !== '' ? vozCanal : base.voz || 'eu',
+          origem_texto: origemTexto,
         })
       } catch (err) {
         erros.push(
