@@ -271,8 +271,20 @@ export default function Gerar() {
               const img = String(l?.imagem || '')
               return img !== '' && img.indexOf('tipografico') !== 0
             }).length
-            const jaTem = arquivos.filter((n) => /\.(png|jpe?g|webp)$/i.test(n)).length
-            return Math.max(0, pedem - jaTem)
+            // Conta só cenas NOMEADAS por lâmina (cena-NN). Contar qualquer
+            // imagem subestimava o que falta: em 04/12, 3 imagens nomeadas
+            // fizeram o botão anunciar "3 cenas" quando faltavam 4 — a de
+            // assinatura nunca seria gerada, porque 7 arquivos existiam mas
+            // só 3 tinham nome de cena.
+            const jaNomeadas = new Set(
+              arquivos
+                .map((n) => {
+                  const m = /cena[-_](\d{1,2})[-_]/i.exec(n)
+                  return m ? Number(m[1]) : 0
+                })
+                .filter((n) => n > 0),
+            )
+            return Math.max(0, pedem - jaNomeadas.size)
           })(),
           arquivos_gerados: arquivos,
         })
@@ -526,6 +538,30 @@ export default function Gerar() {
       const urlDaImagem = (nome: string) =>
         pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, nome)
 
+      // PAREAMENTO POR NOME, NÃO POR ORDEM.
+      //
+      // Defeito medido em 04/12: o adaptador grava "cena-NN-<id>.png", onde NN
+      // é o número da LÂMINA. Mas o pareamento era por ordem na lista, e a
+      // lista acumula entre chamadas — na segunda geração, a lâmina 6 recebeu
+      // a imagem da lâmina 1. A foto ia para a peça errada, em silêncio.
+      //
+      // Agora: se o arquivo tem "cena-NN", ele pertence à lâmina NN. Arquivo
+      // sem esse padrão (imagem antiga, gerada por outra via) entra na fila
+      // por ordem, depois dos nomeados.
+      const cenaDaLamina = new Map<number, string>()
+      const semNome: string[] = []
+      for (const nome of imagensGeradas) {
+        const m = /cena[-_](\d{1,2})[-_]/i.exec(nome)
+        if (m) {
+          const n = Number(m[1])
+          // Se a lâmina já tem uma cena, mantém a PRIMEIRA: a variante pode ter
+          // gerações repetidas, e a primeira é a que o usuário viu.
+          if (!cenaDaLamina.has(n)) cenaDaLamina.set(n, nome)
+        } else {
+          semNome.push(nome)
+        }
+      }
+
       // Quais lâminas o briefing marcou com cena (não tipográfica).
       const pedeCena = (l: any) => {
         const img = String(l?.imagem || '')
@@ -542,10 +578,17 @@ export default function Gerar() {
       for (let i = 0; i < laminas.length; i++) {
         const l = laminas[i]
         // A cena desta lâmina: só existe se ela pede e há arquivo para ela.
+        // Primeiro pelo NOME (cena-NN), que é o pareamento correto; depois,
+        // por ordem, para imagem que não veio do adaptador.
         let imagemUrl: string | null = null
-        if (pedeCena(l) && indiceCena < imagensGeradas.length) {
-          imagemUrl = urlDaImagem(imagensGeradas[indiceCena])
-          indiceCena++
+        if (pedeCena(l)) {
+          const porNome = cenaDaLamina.get(i + 1)
+          if (porNome) {
+            imagemUrl = urlDaImagem(porNome)
+          } else if (indiceCena < semNome.length) {
+            imagemUrl = urlDaImagem(semNome[indiceCena])
+            indiceCena++
+          }
         }
         // MARCADOR DE CENA (ordem do Carlos, 01/12): a lâmina que PEDE imagem e
         // não tem foto recebe o lugar marcado — nada de tipográfico, que
