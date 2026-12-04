@@ -1145,7 +1145,7 @@ export default function Gerar() {
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => montar(l.id)}
+                        onClick={() => montarPecas(l.id)}
                         disabled={!l.tem_briefing}
                         title={
                           l.tem_briefing ? 'Diagramar as peças' : 'Gere as instruções de IA antes'
