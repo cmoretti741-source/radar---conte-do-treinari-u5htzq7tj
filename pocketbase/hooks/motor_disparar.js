@@ -300,7 +300,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
 
   // Aplica as regras no texto gerado. É a segunda camada: o prompt pede, aqui
   // é garantido. Evita que uma palavra nova do Carlos dependa da IA obedecer.
-  function aplicarRegrasTexto(t, tipoNome) {
+  // `prosa` (artigo, v0.0.319): a remoção de frase e a limpeza final não
+  // podem consumir a quebra que separa parágrafos — sem isso o artigo sai
+  // como um bloco único. Nos demais formatos o comportamento é o de sempre.
+  function aplicarRegrasTexto(t, tipoNome, prosa) {
     let s = String(t || '')
     const lista = regrasParaTipo(tipoNome).doTexto
     for (let i = 0; i < lista.length; i++) {
@@ -323,20 +326,24 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       } else if (r.oQueFazer === 'remover') {
         // Remove a FRASE que contém o termo, não só a palavra: apagar só a
         // palavra deixaria "O é medido" sem sentido.
-        const frases = s.split(/(?<=[.!?])\s+/)
+        const frases = s.split(prosa ? /(?<=[.!?])[ \t]+/ : /(?<=[.!?])\s+/)
         const ficam = []
         for (let f = 0; f < frases.length; f++) {
           expr.lastIndex = 0
           if (expr.test(frases[f])) continue
           ficam.push(frases[f])
         }
-        s = ficam.join(' ')
+        // Em prosa a quebra de parágrafo é o separador: devolve as fatias
+        // pelo mesmo separador que as dividiu, não por espaço.
+        s = prosa ? ficam.join('\n') : ficam.join(' ')
       }
       // "avisar": nada no texto; já foi no prompt.
     }
     return s
-      .replace(/\s{2,}/g, ' ')
-      .replace(/\s+([.,;])/g, '$1')
+      .replace(prosa ? /[ \t]{2,}/g : /\s{2,}/g, ' ')
+      .replace(/[ \t]+([.,;])/g, '$1')
+      .replace(/[ \t]*\n[ \t]*/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
       .trim()
   }
 
@@ -816,7 +823,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // =====================================================================
 
   // Tira marcação e rótulo de estrutura que a IA escreve para si mesma.
-  function limparTextoMotor(t) {
+  // PROSA (artigo, v0.0.319): manter o limiar de PARÁGRAFO. No formato comum
+  // as linhas vazias descem (lâmina é uma linha), no artigo a linha em branco
+  // entre parágrafos é o produto — sem ela o texto vira um bloco único.
+  function limparTextoMotor(t, prosa) {
     let s = String(t || '')
 
     // Cabeçalho markdown e negrito
@@ -886,18 +896,30 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     )
     // "Erro #1:" e "Passo 2:" — numeração de roteiro.
     s = s.replace(/\b(?:erro|passo|dica|item)\s*#?\s*\d{1,2}\s*[:\u2013\-]\s*/gi, '')
-    s = s.replace(/\s{2,}/g, ' ')
+    // Em PROSA, `\s{2,}` casaria `\n\n` e desmontaria o parágrafo: só espaço
+    // e tab duplicados viram espaço. Nos demais formatos, como sempre.
+    s = s.replace(prosa ? /[ \t]{2,}/g : /\s{2,}/g, ' ')
     s = s.replace(/\s+([.,;])/g, '$1')
 
     // Sobra de rótulo virou só pontuação
     s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
 
-    // Linhas vazias somem, mas a quebra entre blocos é preservada.
+    // Linhas vazias: no formato comum somem (lâmina é uma linha); em PROSA a
+    // linha em branco separa parágrafos e é preservada. Resíduo que é só
+    // pontuação (:, -, –) continua saindo nos dois casos.
     const linhas = s.split('\n')
     const saida = []
+    let vazioSeguido = 0
     for (let i = 0; i < linhas.length; i++) {
       const l = linhas[i].replace(/[ \t]+/g, ' ').trim()
-      if (l === '' || l === ':' || l === '-' || l === '\u2013') continue
+      if (l === '' || l === ':' || l === '-' || l === '\u2013') {
+        if (prosa && l === '') {
+          vazioSeguido++
+          if (vazioSeguido === 1) saida.push('')
+        }
+        continue
+      }
+      vazioSeguido = 0
       saida.push(l)
     }
     return saida.join('\n').trim()
@@ -909,7 +931,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // A notícia vem por PARÂMETRO: o JSVM do Skip executa a função em outro
   // escopo e ela não enxerga o `const` do laço (ReferenceError medido em
   // 02/12 com noticiaAtual).
-  function sanearMotor(t, fonte) {
+  function sanearMotor(t, fonte, prosa) {
     let s = String(t || '')
     const fonteAtual = fonte || { titulo: '', resumo: '' }
     // A lista é zerada a cada uso: sem isso ela acumula entre chamadas — o
@@ -1227,7 +1249,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // Milhar partido pela divisão de frase: "2.500 peças" virava "2. 500".
     // O ponto aqui NÃO termina frase — termina o milhar. Junta de volta.
     resultado = resultado.replace(/(\d)\.\s+(\d{3}\b)/g, '$1.$2')
-    resultado = resultado.replace(/[ \t]+/g, ' ')
+    // Em PROSA (artigo), a colagem de frase removida não pode colapsar a
+    // quebra que separa parágrafos: só espaço/tab duplicado vira espaço.
+    resultado = prosa ? resultado.replace(/[ \t]{2,}/g, ' ') : resultado.replace(/[ \t]+/g, ' ')
     resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
     resultado = resultado.replace(/\n{3,}/g, '\n\n')
 
@@ -1299,7 +1323,11 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     resultado = resultado.replace(/\bminha\s+(?:equipe|time)\b/gi, 'nossa operação')
     resultado = resultado.replace(/\b(?:a|as|o|os)\s+(?:equipe|time)s?\b/gi, 'a operação')
     resultado = resultado.replace(/\b(?:equipe|time)s?\b/gi, 'operação')
-    resultado = resultado.replace(/\s{2,}/g, ' ')
+    // RISCO CORRIGIDO (v0.0.319): `\s{2,}` casa com `\n\n` e COLAPSAVA os
+    // parágrafos que a instrução de prosa exige, virando o artigo num bloco
+    // único. Em PROSA só espaço/tab duplicado vira espaço — a linha em branco
+    // sobrevive. Nos demais formatos a linha continua descendo, como sempre.
+    resultado = resultado.replace(prosa ? /[ \t]{2,}/g : /\s{2,}/g, ' ')
     resultado = resultado.replace(/[ \t]+([.,;])/g, '$1')
     resultado = resultado.replace(/[ \t]*\n[ \t]*/g, '\n')
     resultado = resultado.replace(/\n{3,}/g, '\n\n')
@@ -1593,15 +1621,27 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
               // sistema) -> aplica as REGRAS DA TELA do Carlos. Por último,
               // porque é a palavra dele que manda: se ele proibiu "sinergia",
               // nada depois pode reintroduzir.
+              // No artigo as três camadas rodam em MODO PROSA: preservam a
+              // linha em branco entre parágrafos (v0.0.319).
               gancho = aplicarRegrasTexto(
-                sanearMotor(limparTextoMotor(String(j.gancho || '')), noticiaAtual),
+                sanearMotor(
+                  limparTextoMotor(String(j.gancho || ''), EH_ARTIGO),
+                  noticiaAtual,
+                  EH_ARTIGO,
+                ),
                 formatoEfetivo,
+                EH_ARTIGO,
               )
                 .split('\n')[0]
                 .substring(0, 200)
               texto = aplicarRegrasTexto(
-                sanearMotor(limparTextoMotor(String(j.texto || '')), noticiaAtual),
+                sanearMotor(
+                  limparTextoMotor(String(j.texto || ''), EH_ARTIGO),
+                  noticiaAtual,
+                  EH_ARTIGO,
+                ),
                 formatoEfetivo,
+                EH_ARTIGO,
               )
               if (j.hashtags) hashtags = String(j.hashtags)
 
@@ -1674,13 +1714,18 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         // roda na geração, mas medi que "Capa: ..." e "GANCHO: ..." ainda
         // chegaram ao card: o texto gravado não passava por limpeza de novo.
         // Aqui não há como escapar — o que vai para o banco é o que sai daqui.
+        // PASSADA FINAL também em MODO PROSA quando o card é artigo: sem isso
+        // esta última saneada colapsava `\n\n` e o parágrafo morria aqui
+        // (v0.0.319).
         texto = aplicarRegrasTexto(
-          sanearMotor(limparTextoMotor(String(texto || '')), noticiaAtual),
+          sanearMotor(limparTextoMotor(String(texto || ''), EH_ARTIGO), noticiaAtual, EH_ARTIGO),
           formatoEfetivo,
+          EH_ARTIGO,
         )
         gancho = aplicarRegrasTexto(
-          sanearMotor(limparTextoMotor(String(gancho || '')), noticiaAtual),
+          sanearMotor(limparTextoMotor(String(gancho || ''), EH_ARTIGO), noticiaAtual, EH_ARTIGO),
           formatoEfetivo,
+          EH_ARTIGO,
         )
           .split('\n')[0]
           .substring(0, 200)
