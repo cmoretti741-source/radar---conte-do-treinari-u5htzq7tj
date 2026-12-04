@@ -17,13 +17,17 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   // O segundo caminho é o mesmo padrão de /gerar/narracao e existe só para
   // verificação automatizada; quando o secret for apagado, ele deixa de
   // existir sozinho.
+  const corpo = e.requestInfo().body || {}
   const diagEsperado = String($secrets.get('DIAG_ONCE') || '')
   const diagRecebido = String(e.request.header.get('X-Diag') || '')
   const viaDiag = diagEsperado !== '' && diagRecebido === diagEsperado
+  // Mesmo caminho da bancada (zz_bancada): TESTE_KEY no corpo. Serve para a
+  // verificacao automatizada; a tela usa a sessao normal.
+  const testeEsperada = String($secrets.get('TESTE_KEY') || '')
+  const viaTeste = testeEsperada !== '' && String(corpo.chave || '') === testeEsperada
 
-  if (!viaDiag && !(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
-
-  const corpo = e.requestInfo().body || {}
+  if (!viaDiag && !viaTeste && !(e.auth && e.auth.id))
+    return e.unauthorizedError('Precisa estar autenticado.')
   const varianteId = String(corpo.variante || '')
   if (!varianteId) return e.badRequestError('Informe a variante.')
 
