@@ -66,7 +66,26 @@ routerAdd('POST', '/backend/v1/higgsfield/rotas', (e) => {
   // GETs conhecidos, so para confirmar que a base responde.
   saida.gets = []
   saida.gets.push(tentar('GET', 'models', undefined))
-  saida.gets.push(tentar('GET', 'models/higgsfield-ai/soul/v2/standard', undefined))
+
+  // Parametros exatos do modelo: o schema diz o que a submissao aceita.
+  try {
+    const res = $http.send({
+      url: 'https://api.higgsfield.ai/models',
+      method: 'GET',
+      headers: auth,
+      timeout: 25,
+    })
+    const bruto = JSON.parse(texto(res))
+    const itens = bruto.items || []
+    for (let i = 0; i < itens.length; i++) {
+      if (String(itens[i].slug).indexOf('soul') >= 0) {
+        saida.modelo = itens[i]
+        break
+      }
+    }
+  } catch (err) {
+    saida.erroModelo = String(err)
+  }
 
   return e.json(200, { ok: true, sonda: saida })
 })
