@@ -1,0 +1,349 @@
+// ADAPTADOR DE IMAGEM DO BRIEFING — gera TODAS as cenas de um carrossel.
+//
+// Por que existe: o botão da tela Gerar precisa mandar o briefing de verdade
+// para o Higgsfield, não um prompt solto. As cenas estão em
+// variantes.briefing.laminas[].imagem, e cada lâmina que pede cena vira uma
+// imagem gravada em variantes.arquivos_gerados, na ORDEM das lâminas.
+//
+// Ordem importa: a montagem pareia a n-ésima imagem com a n-ésima lâmina que
+// pede cena. Gravar fora de ordem manda a foto para a lâmina errada.
+//
+// Preço medido 04/12 via /estimate: 0.050 crédito = US$ 0.004 por imagem.
+//
+// Regras: R-31 (só aprovada gera mídia), R-33 (falha não troca de provedor),
+// nada publica, credencial nunca no código.
+routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
+  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+
+  const corpo = e.requestInfo().body || {}
+  const varianteId = String(corpo.variante || '')
+  if (!varianteId) return e.badRequestError('Informe a variante.')
+
+  // Teto de cenas por chamada: carrossel tem até 7. Acima de 10 é sinal de
+  // briefing errado — e cada cena custa crédito.
+  const MAX_CENAS = Number(corpo.max_cenas || 10)
+  const soLaminas = Array.isArray(corpo.laminas) ? corpo.laminas : []
+
+  let variante
+  try {
+    variante = $app.findRecordById('variantes', varianteId)
+  } catch (_) {
+    return e.notFoundError('Variante não encontrada.')
+  }
+
+  if (variante.getString('status') !== 'aprovado') {
+    return e.badRequestError('Só variante aprovada gera mídia (R-31).')
+  }
+
+  // JSONField volta como array de bytes no JSVM.
+  function comoObjeto(valor) {
+    if (valor === null || valor === undefined || valor === '') return null
+    try {
+      const o = JSON.parse(String(valor))
+      return o && typeof o === 'object' ? o : null
+    } catch (_) {
+      return null
+    }
+  }
+
+  function texto(res) {
+    try {
+      if (typeof res.body === 'string') return res.body
+      const n = res.body.length
+      const u8 = new Uint8Array(n)
+      for (let i = 0; i < n; i++) u8[i] = res.body[i] & 255
+      return new TextDecoder('utf-8').decode(u8)
+    } catch (_) {
+      return ''
+    }
+  }
+
+  const briefing = comoObjeto(variante.get('briefing'))
+  const laminas = (briefing && briefing.laminas) || []
+  if (laminas.length === 0) {
+    return e.badRequestError('A variante não tem briefing com lâminas.')
+  }
+
+  // Convenção do projeto: "tipografico: ..." é fundo sólido, não gera cena.
+  function pedeCena(l) {
+    const img = String((l && l.imagem) || '')
+    return img !== '' && img.indexOf('tipografico') !== 0
+  }
+
+  // ------------------------------------------------------------------
+  // 1) Credencial: provedor cadastrado tem prioridade; sem ele, usa as
+  //    chaves do Higgsfield nos secrets (estado medido em 04/12).
+  // ------------------------------------------------------------------
+  let keyId = ''
+  let keySecret = ''
+  let modelo = String(corpo.modelo || '')
+  let origemChave = 'secrets'
+
+  try {
+    const provs = $app.findRecordsByFilter('provedores', 'ativo = true', '', 50, 0)
+    for (let i = 0; i < provs.length; i++) {
+      const nome = String(provs[i].getString('nome') || '').toLowerCase()
+      if (nome.indexOf('higgsfield') < 0) continue
+      const cfg = comoObjeto(provs[i].get('config')) || {}
+      if (String(cfg.key_id || '') !== '' && String(cfg.key_secret || '') !== '') {
+        keyId = String(cfg.key_id)
+        keySecret = String(cfg.key_secret)
+        origemChave = 'provedor:' + provs[i].getString('nome')
+      }
+      if (modelo === '' && String(cfg.modelo || '') !== '') modelo = String(cfg.modelo)
+      break
+    }
+  } catch (_) {}
+
+  if (keyId === '' || keySecret === '') {
+    keyId = String($secrets.get('HIGGSFIELD_KEY_ID') || '')
+    keySecret = String($secrets.get('HIGGSFIELD_KEY_SECRET') || '')
+  }
+  if (keyId === '' || keySecret === '') {
+    return e.badRequestError('Nenhuma credencial do Higgsfield disponível (provedor ou secrets).')
+  }
+  if (modelo === '') modelo = 'higgsfield-ai/soul/v2/standard'
+
+  const auth = { Authorization: 'Key ' + keyId + ':' + keySecret }
+
+  // ------------------------------------------------------------------
+  // 2) Lista de cenas, NA ORDEM das lâminas.
+  // ------------------------------------------------------------------
+  const cenas = []
+  for (let i = 0; i < laminas.length; i++) {
+    if (!pedeCena(laminas[i])) continue
+    if (soLaminas.length > 0 && soLaminas.indexOf(i + 1) < 0) continue
+    cenas.push({
+      indice: i + 1,
+      papel: String(laminas[i].papel || laminas[i].nome || ''),
+      prompt: String(laminas[i].imagem || ''),
+    })
+  }
+
+  if (cenas.length === 0) {
+    return e.json(200, {
+      ok: true,
+      geradas: 0,
+      mensagem: 'Nenhuma lâmina do briefing pede cena. Nada a gerar.',
+      modelo: modelo,
+    })
+  }
+
+  if (cenas.length > MAX_CENAS) {
+    return e.badRequestError(
+      'O briefing pede ' + cenas.length + ' cenas e o teto por chamada é ' + MAX_CENAS + '.',
+    )
+  }
+
+  // Cada cena custa crédito: mede antes de gastar.
+  let estimativa = null
+  try {
+    const resEst = $http.send({
+      url: 'https://api.higgsfield.ai/estimate/' + modelo,
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: cenas[0].prompt }),
+      timeout: 25,
+    })
+    if (resEst.statusCode === 403) {
+      return e.json(402, { ok: false, erro: 'carteira da API sem saldo (403)' })
+    }
+    if (resEst.statusCode === 200) {
+      try {
+        estimativa = JSON.parse(texto(resEst))
+      } catch (_) {}
+    }
+  } catch (_) {}
+
+  // ------------------------------------------------------------------
+  // 3) Gerar cena por cena.
+  // ------------------------------------------------------------------
+  const TENTATIVAS = Number(corpo.tentativas || 25)
+  const INTERVALO_MS = Number(corpo.intervalo_ms || 2500)
+
+  const resultados = []
+  let geradas = 0
+
+  for (let c = 0; c < cenas.length; c++) {
+    const cena = cenas[c]
+    const item = { lamina: cena.indice, papel: cena.papel, ok: false }
+    const inicio = new Date().getTime()
+
+    // 3a. Submeter
+    let requestId = ''
+    let statusUrl = ''
+    try {
+      const res = $http.send({
+        url: 'https://api.higgsfield.ai/' + modelo,
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: cena.prompt }),
+        timeout: 40,
+      })
+      item.submit = res.statusCode
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        item.erro = 'submissao recusada (' + res.statusCode + ')'
+        item.corpo = texto(res).substring(0, 300)
+        resultados.push(item)
+        continue
+      }
+      let j = null
+      try {
+        j = JSON.parse(texto(res))
+      } catch (_) {}
+      if (!j) {
+        item.erro = 'resposta de submissao nao e JSON'
+        resultados.push(item)
+        continue
+      }
+      requestId = String(j.request_id || j.id || '')
+      statusUrl = String(j.status_url || '')
+    } catch (err) {
+      item.erro = 'falha ao submeter: ' + String(err)
+      resultados.push(item)
+      continue
+    }
+
+    if (requestId === '') {
+      item.erro = 'submissao sem request_id'
+      resultados.push(item)
+      continue
+    }
+    item.request_id = requestId
+
+    // 3b. Consultar até ficar pronto.
+    const urlStatus =
+      statusUrl !== '' && statusUrl.indexOf('https://api.higgsfield.ai') === 0
+        ? statusUrl
+        : 'https://api.higgsfield.ai/requests/' + requestId + '/status'
+
+    let urlArquivo = ''
+    let ultimoStatus = ''
+    for (let t = 0; t < TENTATIVAS; t++) {
+      let j = null
+      try {
+        const res = $http.send({ url: urlStatus, method: 'GET', headers: auth, timeout: 25 })
+        if (res.statusCode === 200) {
+          try {
+            j = JSON.parse(texto(res))
+          } catch (_) {}
+        } else {
+          ultimoStatus = 'http ' + res.statusCode
+        }
+      } catch (_) {}
+
+      if (j) {
+        ultimoStatus = String(j.status || j.state || '')
+        const baixo = ultimoStatus.toLowerCase()
+
+        // MEDIDO 04/12: a URL vem em images[].url na RAIZ, não em result.
+        let candidato = ''
+        if (j.images && j.images.length > 0) {
+          const im0 = j.images[0]
+          candidato = typeof im0 === 'string' ? im0 : im0 && im0.url ? im0.url : ''
+        }
+        if (candidato === '' && j.result) {
+          candidato =
+            j.result.url ||
+            j.result.image_url ||
+            (j.result.images &&
+              j.result.images[0] &&
+              (j.result.images[0].url || j.result.images[0])) ||
+            ''
+        }
+        if (candidato === '') candidato = j.url || j.image_url || ''
+
+        if (candidato !== '') {
+          urlArquivo = String(candidato)
+          break
+        }
+        if (
+          baixo === 'failed' ||
+          baixo === 'error' ||
+          baixo === 'canceled' ||
+          baixo === 'nsfw' ||
+          baixo === 'completed' ||
+          baixo === 'succeeded' ||
+          baixo === 'done'
+        )
+          break
+      }
+
+      const alvo = new Date().getTime() + INTERVALO_MS
+      while (new Date().getTime() < alvo) {}
+    }
+
+    if (urlArquivo === '') {
+      item.erro = 'job nao devolveu arquivo'
+      item.ultimo_status = ultimoStatus
+      resultados.push(item)
+      continue
+    }
+    item.url = urlArquivo
+
+    // 3c. Baixar e guardar.
+    try {
+      const resArq = $http.send({ url: urlArquivo, method: 'GET', timeout: 60 })
+      if (resArq.statusCode < 200 || resArq.statusCode >= 300) {
+        item.erro = 'download falhou (' + resArq.statusCode + ')'
+        resultados.push(item)
+        continue
+      }
+      // O ordinal no nome garante a ORDEM que o pareamento da montagem usa.
+      const nome =
+        'cena-' + String(cena.indice).padStart(2, '0') + '-' + requestId.substring(0, 8) + '.png'
+      const arq = $filesystem.fileFromBytes(resArq.body, nome)
+      variante.set('arquivos_gerados+', [arq])
+      $app.save(variante)
+      item.arquivo = nome
+      item.ok = true
+      item.duracao_ms = new Date().getTime() - inicio
+      geradas++
+    } catch (err) {
+      item.erro = 'falha ao gravar: ' + String(err)
+    }
+
+    resultados.push(item)
+  }
+
+  // Reler os nomes REAIS: o PocketBase prefixa o arquivo com o id do registro.
+  let arquivosFinais = []
+  try {
+    const salvo = $app.findRecordById('variantes', varianteId)
+    arquivosFinais = salvo.getStringSlice('arquivos_gerados')
+  } catch (_) {}
+
+  // Registra a geração no histórico da variante (conta a cota e a origem).
+  try {
+    let historico = comoObjeto(variante.get('drive_arquivos')) || {}
+    if (typeof historico !== 'object' || Array.isArray(historico)) historico = {}
+    const lista = Array.isArray(historico.gerados_local) ? historico.gerados_local : []
+    lista.push({
+      tipo: 'imagem',
+      provedor: 'higgsfield',
+      modelo: modelo,
+      cenas_pedidas: cenas.length,
+      cenas_geradas: geradas,
+      estimativa_por_imagem: estimativa,
+      origem_chave: origemChave,
+      gerado_em: new Date().toISOString(),
+    })
+    historico.gerados_local = lista
+    variante.set('drive_arquivos', historico)
+    $app.save(variante)
+  } catch (_) {}
+
+  return e.json(200, {
+    ok: true,
+    variante: varianteId,
+    modelo: modelo,
+    origem_chave: origemChave,
+    cenas_pedidas: cenas.length,
+    geradas: geradas,
+    falhas: cenas.length - geradas,
+    estimativa_por_imagem: estimativa,
+    resultados: resultados,
+    arquivos: arquivosFinais,
+    mensagem: 'Cenas geradas e guardadas na variante. Nada foi publicado.',
+  })
+})

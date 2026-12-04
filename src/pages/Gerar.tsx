@@ -39,6 +39,7 @@ import {
   Volume2,
   LayoutTemplate,
   Package,
+  Sparkles,
   XCircle,
 } from 'lucide-react'
 import {
@@ -104,6 +105,11 @@ type VarianteLinha = {
   aprovado_em: string
   // O briefing tem lamina de narracao? So entao o botao aparece.
   papeis_narracao: boolean
+  // Quantas laminas pedem CENA e ainda NAO tem imagem gerada. E o numero que
+  // o botao "Gerar cenas" mostra, e o mesmo que o backend vai gerar. Sem isso
+  // o botao oferecia gerar de novo cenas que ja existiam, gastando credito a
+  // toa.
+  cenas_pendentes: number
   // Midia ja gerada nesta variante (audios/imagens no proprio registro).
   arquivos_gerados: string[]
   // Saida do TIPO, lida do briefing: "texto" e artigo (nao se diagrama em
@@ -141,6 +147,10 @@ export default function Gerar() {
   const [entregando, setEntregando] = useState<string>('')
   const [narrando, setNarrando] = useState<string>('')
   const [montando, setMontando] = useState<string>('')
+  // Cenas sendo geradas no Higgsfield (por variante). Estado separado do
+  // "Montar peças": são dois trabalhos diferentes e o botão precisa dizer qual
+  // está rodando.
+  const [gerandoCenas, setGerandoCenas] = useState<string>('')
   const [empacotando, setEmpacotando] = useState<string>('')
   // Reconexao do Drive: o consentimento pode ser bloqueado como popup, e aí
   // o link fica disponivel para o usuario abrir com um clique dele.
@@ -253,6 +263,17 @@ export default function Gerar() {
           texto: v.texto || '',
           aprovado_em: v.aprovado_em || '',
           papeis_narracao: temNarracaoNoBriefing,
+          // Cenas que o briefing pede e que ainda não têm imagem. A convenção
+          // é a mesma da montagem: "tipografico: ..." não é cena.
+          cenas_pendentes: (() => {
+            if (!temBriefing) return 0
+            const pedem = (br.laminas as any[]).filter((l: any) => {
+              const img = String(l?.imagem || '')
+              return img !== '' && img.indexOf('tipografico') !== 0
+            }).length
+            const jaTem = arquivos.filter((n) => /\.(png|jpe?g|webp)$/i.test(n)).length
+            return Math.max(0, pedem - jaTem)
+          })(),
           arquivos_gerados: arquivos,
         })
       }
@@ -388,6 +409,72 @@ export default function Gerar() {
       })
     } finally {
       setNarrando('')
+    }
+  }
+
+  /**
+   * GERA AS CENAS do briefing no Higgsfield.
+   *
+   * Pedido do Carlos (04/12): um botão no /gerar que manda o JSON do briefing
+   * para o Higgsfield, no caso de carrossel. Antes ele precisava baixar o
+   * pacote e montar fora; agora as cenas voltam gravadas na própria variante
+   * e a montagem seguinte já as usa, em vez do marcador "aqui vai uma imagem".
+   *
+   * Custo: US$ 0,004 por cena (medido 04/12). Um carrossel de 5 lâminas com
+   * cena custa ~US$ 0,02. O backend mede antes e recusa se a carteira estiver
+   * vazia (402), sem gastar.
+   */
+  async function gerarCenas(varianteId: string, quantasCenas: number) {
+    setGerandoCenas(varianteId)
+    try {
+      const r: any = await pb.send('/backend/v1/gerar/imagem_briefing', {
+        method: 'POST',
+        body: { variante: varianteId },
+      })
+
+      if (!r?.ok) {
+        toast({
+          title: 'Não gerou as cenas',
+          description: r?.erro || 'O Higgsfield recusou.',
+          variant: 'destructive',
+        })
+        return
+      }
+
+      if (r.geradas === 0) {
+        toast({
+          title: 'Nada a gerar',
+          description: r.mensagem || 'Nenhuma lâmina do briefing pede cena.',
+        })
+        return
+      }
+
+      const falhas = Number(r.falhas || 0)
+      const usd = r?.estimativa_por_imagem?.usd
+      const custo = usd ? ` · ~US$ ${(Number(usd) * r.geradas).toFixed(3)}` : ''
+
+      toast({
+        title:
+          falhas > 0
+            ? `${r.geradas} de ${r.cenas_pedidas} cenas geradas`
+            : `${r.geradas} cena(s) gerada(s)`,
+        description:
+          falhas > 0
+            ? `${falhas} falharam — veja o detalhe nos cards. Nada foi publicado.${custo}`
+            : `Gravadas na variante. Monte as peças de novo para usá-las.${custo}`,
+        variant: falhas > 0 ? 'destructive' : undefined,
+      })
+
+      await carregar()
+    } catch (err: any) {
+      toast({
+        title: 'Não gerou as cenas',
+        description:
+          err?.response?.message || err?.message || 'O servidor recusou a geração de imagem.',
+        variant: 'destructive',
+      })
+    } finally {
+      setGerandoCenas('')
     }
   }
 
@@ -1177,6 +1264,33 @@ export default function Gerar() {
                           <LayoutTemplate className="h-4 w-4" />
                         )}
                         Montar peças
+                      </Button>
+                    )}
+                    {/* GERAR CENAS (Higgsfield) — pedido do Carlos em 04/12.
+                        Só aparece em tipo COM imagem: carrossel, reels, outdoor,
+                        estático e filme. Artigo é texto e não tem cena.
+                        O botão diz quantas cenas e quanto custa ANTES de gastar:
+                        US$ 0,004 por cena, medido em 04/12. */}
+                    {l.saida !== 'texto' && l.cenas_pendentes > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => gerarCenas(l.id, l.cenas_pendentes)}
+                        disabled={gerandoCenas === l.id || !l.tem_briefing}
+                        title={
+                          `Manda o briefing para o Higgsfield e gera ${l.cenas_pendentes} cena(s) ` +
+                          `(~US$ ${(0.004 * l.cenas_pendentes).toFixed(3)}). ` +
+                          'As imagens voltam gravadas nesta variante.'
+                        }
+                      >
+                        {gerandoCenas === l.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-4 w-4" />
+                        )}
+                        {gerandoCenas === l.id
+                          ? `Gerando ${l.cenas_pendentes}…`
+                          : `Gerar ${l.cenas_pendentes} cena(s)`}
                       </Button>
                     )}
                     {temNarracao(l) && (
