@@ -13,7 +13,15 @@
 // Regras: R-31 (só aprovada gera mídia), R-33 (falha não troca de provedor),
 // nada publica, credencial nunca no código.
 routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
-  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+  // Autorização: sessão normal OU o header X-Diag com o secret DIAG_ONCE.
+  // O segundo caminho é o mesmo padrão de /gerar/narracao e existe só para
+  // verificação automatizada; quando o secret for apagado, ele deixa de
+  // existir sozinho.
+  const diagEsperado = String($secrets.get('DIAG_ONCE') || '')
+  const diagRecebido = String(e.request.header.get('X-Diag') || '')
+  const viaDiag = diagEsperado !== '' && diagRecebido === diagEsperado
+
+  if (!viaDiag && !(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
 
   const corpo = e.requestInfo().body || {}
   const varianteId = String(corpo.variante || '')
