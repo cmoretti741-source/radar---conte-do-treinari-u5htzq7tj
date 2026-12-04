@@ -60,11 +60,54 @@ routerAdd('POST', '/backend/v1/higgsfield/sonda', (e) => {
     return d
   }
 
+  // /estimate precifica sem cobrar nada. E o unico teste que revela a CARTEIRA
+  // da API sem gastar: 403 aqui e saldo, nao credencial (a credencial ja provou
+  // no teste 404 acima).
+  function estimar(modelo) {
+    const d = { modelo: modelo }
+    try {
+      const res = $http.send({
+        url: 'https://api.higgsfield.ai/estimate/' + modelo,
+        method: 'POST',
+        headers: {
+          Authorization: 'Key ' + keyId + ':' + keySecret,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: 'industrial factory floor, overcast light, documentary photo',
+        }),
+        timeout: 25,
+      })
+      d.status = res.statusCode
+      d.corpo = texto(res).substring(0, 400)
+      d.leitura =
+        res.statusCode === 200
+          ? 'CARTEIRA COM SALDO (consegue precificar)'
+          : res.statusCode === 403
+            ? 'CARTEIRA VAZIA / SEM CREDITO (403)'
+            : res.statusCode === 404
+              ? 'modelo nao existe na API (credencial ok)'
+              : 'status inesperado'
+    } catch (err) {
+      d.erro = String(err)
+    }
+    return d
+  }
+
   saida.testes = []
   if (keyId !== '' && keySecret !== '') {
     saida.testes.push(
       tentar('Key ID:Secret (formato da doc)', { Authorization: 'Key ' + keyId + ':' + keySecret }),
     )
+    if (corpo.estimar === true) {
+      const MODELOS = [
+        'higgsfield-ai/soul/v2/standard',
+        'bytedance/seedream/v4/text-to-image',
+        'higgsfield-ai/soul/v2',
+      ]
+      saida.estimativas = []
+      for (let m = 0; m < MODELOS.length; m++) saida.estimativas.push(estimar(MODELOS[m]))
+    }
   }
   if (legado !== '') {
     saida.testes.push(
