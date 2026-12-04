@@ -201,27 +201,30 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     regrasTextoTeste = []
   }
 
-  // A regra serve para o artigo? Escopo vazio serve para todo tipo; escopo com
-  // nomes casa por prefixo normalizado, como no motor.
-  function regraServeArtigo(r) {
+  // A regra serve para este tipo? Escopo vazio serve para todo tipo; escopo com
+  // nomes casa por prefixo normalizado, como no motor. Recebe a CHAVE do nome
+  // do tipo (chave(nomeTipo)) — antes estava presa ao artigo; com a bancada
+  // gerando texto de TODO formato quando não há rascunho da mesma notícia
+  // (v0.0.321), as regras do Carlos valem para todos.
+  function regraServeTipo(r, chaveTipo) {
     const escopo = String(r.getString('tipos') || '').trim()
     if (escopo === '') return true
     const partes = escopo.split(',')
     for (let p = 0; p < partes.length; p++) {
       const alvo = chave(partes[p].trim())
       if (alvo === '') continue
-      if ('artigo'.indexOf(alvo) >= 0 || alvo.indexOf('artigo') >= 0) return true
+      if (chaveTipo.indexOf(alvo) >= 0 || alvo.indexOf(chaveTipo) >= 0) return true
     }
     return false
   }
 
   // Bloco de regras de SITUAÇÃO para o prompt — mesma forma do motor
   // (regrasDoPrompt): [USE]/[PROIBIDO] + instrução (ou termo) + contexto.
-  function regrasDoArtigoPrompt() {
+  function regrasDoPromptTipo(chaveTipo) {
     let bloco = ''
     for (let i = 0; i < regrasTextoTeste.length; i++) {
       const r = regrasTextoTeste[i]
-      if (!regraServeArtigo(r)) continue
+      if (!regraServeTipo(r, chaveTipo)) continue
       if (String(r.getString('alvo') || '') !== 'situacao') continue
       const marca = String(r.getString('tipo') || '') === 'permitida' ? '[USE]' : '[PROIBIDO]'
       bloco += '\n' + marca + ' ' + String(r.getString('instrucao') || r.getString('termo') || '')
@@ -231,14 +234,15 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     return bloco === '' ? '' : '\nREGRAS DO CARLOS (obrigatorias):' + bloco
   }
 
-  // Aplica as regras de palavra/frase no texto gerado. DIFERENÇA DELIBERADA do
-  // motor: aqui NÃO se colapsa quebra de linha (`\s{2,}` viraria espaço e
-  // desmontaria os parágrafos do artigo). Só espaço/tab duplicado.
-  function aplicarRegrasTextoArtigo(t) {
+  // Aplica as regras de palavra/frase no texto gerado. Com `prosa` (artigo),
+  // DIFERENÇA DELIBERADA do motor: NÃO colapsa quebra de linha (`\s{2,}` viraria
+  // espaço e desmontaria os parágrafos do artigo). Nos demais formatos, igual
+  // ao motor: colapsa.
+  function aplicarRegrasTextoTipo(t, chaveTipo, prosa) {
     let s = String(t || '')
     for (let i = 0; i < regrasTextoTeste.length; i++) {
       const r = regrasTextoTeste[i]
-      if (!regraServeArtigo(r)) continue
+      if (!regraServeTipo(r, chaveTipo)) continue
       if (String(r.getString('alvo') || '') === 'situacao') continue
       const termo = String(r.getString('termo') || '').trim()
       if (termo === '' || String(r.getString('tipo') || '') === 'permitida') continue
@@ -261,6 +265,12 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
         }
         s = ficam.join(' ')
       }
+    }
+    if (!prosa) {
+      return s
+        .replace(/\s{2,}/g, ' ')
+        .replace(/[ \t]+([.,;])/g, '$1')
+        .trim()
     }
     return s
       .replace(/[ \t]{2,}/g, ' ')
@@ -300,13 +310,24 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     return s.trim()
   }
 
-  function gerarArtigoTeste(noticia, voz, angulo, objecao, tipo) {
+  // Geração de texto para QUALQUER formato no caminho de teste (v0.0.321).
+  // Antes só o artigo gerava aqui; os demais reaproveitavam texto de variante
+  // antiga DE OUTRA NOTÍCIA — e o card exibia uma notícia e falava de outra
+  // (bug do Reel: cabeçalho escala 6x1, texto ajuste fiscal). Agora o
+  // reaproveito é sempre da mesma notícia (textoDoTipo); sem ele, TODOS os
+  // formatos geram agora pela IA, com a notícia que vai no card. O artigo
+  // mantém exatamente o comportamento de v0.0.318-320.
+  function gerarTextoTeste(noticia, voz, angulo, objecao, tipo, formatoVar) {
+    const chaveTipo = chave(tipo.getString('nome'))
+    const ehArtigo = formatoVar === 'artigo'
     const sistema =
       'Voce e redator de conteudo B2B sobre industria e custo operacional.\n' +
-      'Formato pedido: Artigo\n' +
+      'Formato pedido: ' +
+      tipo.getString('nome') +
+      '\n' +
       'Skill do formato: ' +
       String(tipo.getString('skill') || '') +
-      regrasDoArtigoPrompt() +
+      regrasDoPromptTipo(chaveTipo) +
       '\n' +
       '\nNUNCA fale de pessoas, emprego, demissao, quadro, equipe, time ou ' +
       'headcount. Nem para negar ("sem reduzir o headcount" tambem e falar ' +
@@ -317,7 +338,7 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       'entrega o conteudo e termina. Se a fonte nao traz uma oferta, nao ' +
       'invete uma.' +
       '\n' +
-      INSTRUCAO_ARTIGO() +
+      (ehArtigo ? INSTRUCAO_ARTIGO() + '\n' : '') +
       '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":""}'
     const pedido =
       'NOTICIA\nTitulo: ' +
@@ -346,11 +367,13 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
             'demissao, quadro ou equipe (nem para negar: nao escreva "sem reduzir o ' +
             'headcount"), nao mencione "headcount", e trate o assunto sem citar data ' +
             'que nao esteja na noticia.' +
-            ' O texto do artigo e PROSA CORRIDA, em paragrafos, com no minimo ' +
-            PISO_ARTIGO +
-            ' palavras — nunca frases soltas entre aspas. Nao escreva rotulos ' +
-            'de estrutura (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO) nem ' +
-            'titulos em caixa alta: apenas prosa.'
+            (ehArtigo
+              ? ' O texto do artigo e PROSA CORRIDA, em paragrafos, com no minimo ' +
+                PISO_ARTIGO +
+                ' palavras — nunca frases soltas entre aspas. Nao escreva rotulos ' +
+                'de estrutura (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO) nem ' +
+                'titulos em caixa alta: apenas prosa.'
+              : '')
       try {
         const ai = $ai.chat({
           messages: [
@@ -374,7 +397,9 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
         let gancho = String(j.gancho || '')
           .split('\n')[0]
           .substring(0, 200)
-        const texto = aplicarRegrasTextoArtigo(limparProsa(String(j.texto || '')))
+        const texto = ehArtigo
+          ? aplicarRegrasTextoTipo(limparProsa(String(j.texto || '')), chaveTipo, true)
+          : aplicarRegrasTextoTipo(String(j.texto || ''), chaveTipo, false)
         if (gancho === '' || texto === '') {
           aviso = 'a resposta veio sem gancho ou sem texto'
           continue
@@ -382,16 +407,25 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
         const nPalavras = texto.split(/\s+/).filter(function (p) {
           return p.length > 0
         }).length
-        if (nPalavras < PISO_ARTIGO) {
+        // Piso por formato, como no motor: estático é UMA frase (4), outdoor
+        // uma fala curta (12), os demais 20; artigo 300 (prosa).
+        const piso = ehArtigo
+          ? PISO_ARTIGO
+          : formatoVar === 'estatico'
+            ? 4
+            : formatoVar === 'outdoor'
+              ? 12
+              : 20
+        if (nPalavras < piso) {
           aviso =
             'sobrou ' +
             nPalavras +
             ' de ' +
-            PISO_ARTIGO +
+            piso +
             ' palavras minimas apos remover invencao ou vocabulario proibido'
           continue
         }
-        return { gancho: gancho, texto: texto }
+        return { gancho: gancho, texto: texto, voz: voz }
       } catch (err) {
         aviso = 'erro ao chamar a IA: ' + String(err).substring(0, 100)
       }
@@ -399,17 +433,23 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     return null
   }
 
-  // Rascunhos do tipo: reaproveita o texto de uma variante já existente do
-  // mesmo tipo quando houver. Custa zero e mantém a voz que o Carlos aprovou.
-  // ARTIGO NÃO REAPROVEITA: o produto do artigo é o próprio texto (v0.0.314),
-  // então ele é sempre gerado agora com a instrução e o piso próprios.
+  // Rascunhos do tipo: reaproveita o texto de uma variante já existente DO
+  // MESMO TIPO E DA MESMA NOTÍCIA quando houver. Custa zero e mantém a voz que
+  // o Carlos aprovou.
+  //
+  // VAZAMENTO CORRIGIDO (v0.0.321 — bug do Reel, 04/12): antes este bloco
+  // buscava variante por tipo, depois por formato, e por fim "a mais recente de
+  // qualquer formato" — SEM filtrar pela notícia. O card era gravado com a
+  // notícia mais recente (escala 6x1) e o texto falava de outra (ajuste
+  // fiscal). Agora o reaproveito é sempre da mesma notícia; sem texto dela, o
+  // formato é gerado agora pela IA (gerarTextoTeste).
   function textoDoTipo(tipoId, formatoChave) {
     // ATENCAO: "variantes" nao aceita sort por "created" (devolve 400
     // "invalid sort field"). Por isso aqui a ordenacao vai vazia e pegamos o
     // primeiro que aparecer — para teste basta um texto de origem.
     const doTipo = $app.findRecordsByFilter(
       'variantes',
-      "tipo_criativo = '" + tipoId + "'",
+      "tipo_criativo = '" + tipoId + "' && noticia = '" + noticia.id + "'",
       '',
       1,
       0,
@@ -421,14 +461,14 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
           gancho: doTipo[0].getString('gancho'),
           texto: t,
           voz: doTipo[0].getString('voz') || 'eu',
-          origem: 'reaproveitado de variante do tipo',
+          origem: 'reaproveitado de variante do tipo (mesma notícia)',
         }
       }
     }
-    // Sem variante do tipo: usa a de mesmo formato (reel/carrossel/artigo).
+    // Sem variante do tipo NESTA notícia: usa a de mesmo formato NESTA notícia.
     const doFormato = $app.findRecordsByFilter(
       'variantes',
-      "formato = '" + formatoChave + "'",
+      "formato = '" + formatoChave + "' && noticia = '" + noticia.id + "'",
       '',
       1,
       0,
@@ -440,20 +480,13 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
           gancho: doFormato[0].getString('gancho'),
           texto: t,
           voz: doFormato[0].getString('voz') || 'eu',
-          origem: 'reaproveitado de variante do mesmo formato',
+          origem: 'reaproveitado de variante do mesmo formato (mesma notícia)',
         }
       }
     }
-    // Último recurso: a variante mais recente de qualquer formato.
-    const qualquer = $app.findRecordsByFilter('variantes', '', '', 1, 0)
-    if (qualquer.length > 0) {
-      return {
-        gancho: qualquer[0].getString('gancho'),
-        texto: qualquer[0].getString('texto'),
-        voz: qualquer[0].getString('voz') || 'eu',
-        origem: 'reaproveitado da variante mais recente',
-      }
-    }
+    // SEM fallback para variante de outra notícia — era isso que fazia o card
+    // exibir uma notícia e o texto falar de outra. Quem cobre este caso agora é
+    // a geração pela IA (gerarTextoTeste) com a notícia do próprio card.
     return null
   }
 
@@ -519,17 +552,11 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     else if (formaChave.indexOf('filme') === 0) formatoVar = 'filme'
     else if (formaChave.indexOf('outdoor') === 0) formatoVar = 'outdoor'
 
-    // ARTIGO (v0.0.318): NUNCA reaproveita texto antigo — o produto do artigo é
-    // o próprio texto (v0.0.314), e uma lâmina reaproveitada era o bug de 04/12
-    // (307 caracteres entre aspas). É gerado AGORA pela IA, com a instrução de
-    // prosa e o piso de 300 palavras — POR CONTA, porque a voz ("eu" x "nós")
-    // muda o texto. Os OUTROS formatos continuam exatamente como eram:
-    // reaproveitam texto existente via textoDoTipo (uma vez, fora do laço).
+    // TEXTO DO CARD (v0.0.321 — bug do Reel): só reaproveita rascunho DA MESMA
+    // NOTÍCIA (textoDoTipo). Artigo nunca reaproveita (v0.0.318) e sem
+    // reaproveito TODO formato gera agora pela IA, por conta, com a notícia
+    // que vai no cabeçalho do card — nunca texto de outra notícia.
     const basePronta = formatoVar === 'artigo' ? null : textoDoTipo(tipo.id, formatoVar)
-    if (formatoVar !== 'artigo' && !basePronta) {
-      erros.push(nomeTipo + ': sem texto de origem para montar o teste')
-      continue
-    }
 
     // Redes que a GRADE autoriza para este tipo. Se o tipo não estiver ligado
     // em nenhuma rede, nenhum card dele nasce — em conta nenhuma.
@@ -579,25 +606,29 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       // A voz vem do canal (e a marca da conta), nao do texto reaproveitado.
       const vozCanal = String(canal.getString('voz') || '').trim()
 
-      // ARTIGO: gerado POR CONTA — a voz ("eu" x "nos") muda o texto, e cada
-      // conta tem a sua. Angulo e objecao vem da rede escolhida, como no motor.
+      // SEM TEXTO DA MESMA NOTÍCIA: gera agora POR CONTA — a voz ("eu" x "nos")
+      // muda o texto, e cada conta tem a sua. Angulo e objecao vem da rede
+      // escolhida, como no motor. O artigo sempre passa por aqui (nunca
+      // reaproveita); os demais, só quando não há rascunho desta notícia.
       let base = basePronta
       let origemTexto = basePronta ? basePronta.origem : ''
-      if (formatoVar === 'artigo') {
-        base = gerarArtigoTeste(
+      if (!base) {
+        base = gerarTextoTeste(
           noticia,
           vozCanal !== '' ? vozCanal : 'eu',
           escolha.angulo,
           OBJ_POR_ANGULO[escolha.angulo] || OBJ_POR_ANGULO.opiniao,
           tipo,
+          formatoVar,
         )
         if (!base) {
-          erros.push(
-            nomeTipo + ' / ' + conta + ': a IA nao entregou artigo em prosa (3 tentativas)',
-          )
+          erros.push(nomeTipo + ' / ' + conta + ': a IA nao entregou texto (3 tentativas)')
           continue
         }
-        origemTexto = 'gerado agora pela IA (prosa corrida, piso ' + PISO_ARTIGO + ' palavras)'
+        origemTexto =
+          formatoVar === 'artigo'
+            ? 'gerado agora pela IA (prosa corrida, piso ' + PISO_ARTIGO + ' palavras)'
+            : 'gerado agora pela IA com a notícia do card'
       }
 
       const v = new Record($app.findCollectionByNameOrId('variantes'))
