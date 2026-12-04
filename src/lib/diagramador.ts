@@ -328,7 +328,10 @@ export async function montarLamina(opts: {
     ctx.fillStyle = rgb(ESCURO)
     ctx.fillRect(MARGEM, 72, 72, 7)
 
-    const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 96)
+    // O CTA também precisa caber na ALTURA. Não tem faixa, então o limite é a
+    // lâmina inteira menos a margem de cima e a linha da assinatura embaixo.
+    const alturaMaxCta = ALTURA - 96 - (opts.assinatura ? 120 : 72)
+    const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 96, 18, alturaMaxCta)
     const total = alturaDoBloco(linhas, tam)
     desenharBloco(ctx, linhas, tam, Math.round((ALTURA - total) / 2) - 10, ESCURO)
 
@@ -460,7 +463,11 @@ export async function montarLamina(opts: {
   ctx.fillStyle = rgb(LARANJA)
   ctx.fillRect(MARGEM, 72, 72, 8)
 
-  const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 104)
+  // Tipográfica: mesmo limite do CTA. Era o caso que faltava — lâmina só de
+  // texto (leitura, virada) não tinha faixa e não checava altura nenhuma,
+  // então um parágrafo de 165 caracteres também vazava da lâmina.
+  const alturaMaxTipo = ALTURA - 144 - (opts.assinatura ? 120 : 72)
+  const { linhas, tam } = prepararLinhas(ctx, texto, larguraTexto, 104, 18, alturaMaxTipo)
   const total = alturaDoBloco(linhas, tam)
   desenharBloco(ctx, linhas, tam, Math.round((ALTURA - total) / 2), BRANCO)
 
