@@ -88,7 +88,17 @@ export default function Disparar() {
   const pronto = resumo.fontes > 0 && resumo.termos > 0 && resumo.canais > 0
 
   async function disparar() {
-    if (!clienteId) return
+    if (rodando) {
+      toast({ title: 'Já está rodando', description: 'Espere o disparo atual terminar.' })
+      return
+    }
+    if (!clienteId) {
+      toast({
+        title: 'Não rodou',
+        description: 'Nenhum cliente próprio encontrado. Cadastre-o na Configuração.',
+      })
+      return
+    }
     setRodando(true)
     setResultado(null)
     try {
@@ -119,7 +129,17 @@ export default function Disparar() {
   // decide o formato pelo CANAL — então Reel e estático nunca saíam. Este
   // caminho existe para o Carlos ver como cada montagem fica.
   async function testarUmDeCada() {
-    if (!clienteId) return
+    if (!clienteId) {
+      toast({
+        title: 'Não gerou',
+        description: 'Nenhum cliente próprio encontrado. Cadastre-o na Configuração.',
+      })
+      return
+    }
+    if (gerandoTeste) {
+      toast({ title: 'Já está gerando', description: 'Espere a geração atual terminar.' })
+      return
+    }
     setGerandoTeste(true)
     setResultadoTeste(null)
     try {
@@ -249,7 +269,7 @@ export default function Disparar() {
 
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button disabled={!pronto || rodando} size="lg" className="w-full sm:w-auto">
+          <Button size="lg" className="w-full sm:w-auto">
             <Play className="h-4 w-4 mr-2" />
             {rodando ? 'Rodando… pode levar até um minuto' : 'Disparar agora'}
           </Button>
@@ -363,12 +383,7 @@ export default function Disparar() {
           </p>
 
           <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={testarUmDeCada}
-              disabled={gerandoTeste || !clienteId}
-              variant="outline"
-              size="sm"
-            >
+            <Button onClick={testarUmDeCada} variant="outline" size="sm">
               <FlaskConical className="h-3.5 w-3.5 mr-1.5" />
               {montando ? montando : gerandoTeste ? 'Gerando…' : 'Gerar um de cada'}
             </Button>
