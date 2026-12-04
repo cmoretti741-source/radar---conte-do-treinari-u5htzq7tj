@@ -1451,6 +1451,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         // escrita e piso proprio. Nenhum outro formato muda de forma.
         const EH_ARTIGO = formaCard === 'artigo'
         const PISO_ARTIGO = 300
+        // INSTRUCAO EXCLUSIVA DO ARTIGO (v0.0.317) — agora VALENDO no prompt e
+        // no piso: em v0.0.316 as duas constantes acima foram declaradas mas
+        // nunca usadas, e o artigo continuou saindo como antes. O mesmo bloco
+        // existe identico em teste_um_por_tipo.js (o JSVM nao deixa um hook
+        // importar outro): altere nos DOIS arquivos.
+        const INSTRUCAO_ARTIGO =
+          'ESTE FORMATO E UM ARTIGO — O PRODUTO E PROSA CORRIDA, NAO LAMINA.\n' +
+          'Escreva o artigo FINAL, pronto para publicar no LinkedIn, em prosa corrida,\n' +
+          'dividido em paragrafos de 2 a 4 frases, separados por linha em branco.\n' +
+          'PROIBIDO: frases soltas entre aspas; estilo de lamina de carrossel; uma ideia\n' +
+          'curta por linha; numeracao de lamina; bullets de uma frase. Cada paragrafo\n' +
+          'desenvolve a ideia com contexto e consequencia, na voz de quem opera a\n' +
+          'industria. Minimo 300 palavras. Sem titulo interno, sem marcacao markdown,\n' +
+          'sem emoji: apenas os paragrafos do artigo.'
         const formatoEfetivo = par.nomeTipo
         const voz = canal.getString('voz')
         // Angulo e publico continuam vindo da linha do dia/rede: o TIPO muda
@@ -1490,6 +1504,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           'entrega o conteudo e termina. Se a fonte nao traz uma oferta, nao ' +
           'invete uma.' +
           regrasDoPrompt(formatoEfetivo) +
+          // SÓ O ARTIGO recebe o pedido de prosa corrida. Os outros formatos
+          // (carrossel, estatico, reel, outdoor) sao laminas/frases curtas e
+          // continuam EXATAMENTE como eram.
+          (EH_ARTIGO ? '\n' + INSTRUCAO_ARTIGO : '') +
           '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
         const pedido =
           'NOTICIA\nTitulo: ' +
@@ -1529,7 +1547,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
                 'nao use emoji nem numeracao de lamina, nao fale de pessoas, emprego, ' +
                 'demissao, quadro ou equipe (nem para negar: nao escreva "sem reduzir o ' +
                 'headcount"), nao mencione "headcount", e trate o assunto sem citar data ' +
-                'que nao esteja na noticia.'
+                'que nao esteja na noticia.' +
+                (EH_ARTIGO
+                  ? ' O texto do artigo e PROSA CORRIDA, em paragrafos, com no minimo ' +
+                    PISO_ARTIGO +
+                    ' palavras — nunca frases soltas entre aspas.'
+                  : '')
           try {
             const ai = $ai.chat({
               messages: [
@@ -1590,8 +1613,9 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
                 .filter(function (p) {
                   return p.length > 0
                 }).length
-              const piso =
-                formatoDoTipo(tipoDoCanal) === 'estatico'
+              const piso = EH_ARTIGO
+                ? PISO_ARTIGO
+                : formatoDoTipo(tipoDoCanal) === 'estatico'
                   ? 4
                   : formatoDoTipo(tipoDoCanal) === 'outdoor'
                     ? 12

@@ -144,8 +144,142 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
     youtube: { angulo: 'opiniao', publico: 'dono_industria' },
   }
 
+  // ---------------------------------------------------------------------
+  // ARTIGO NO CAMINHO DE TESTE (v0.0.317 — "não funcionou", 04/12).
+  //
+  // O rascunho que o Carlos viu com frases soltas entre aspas veio DAQUI: o
+  // teste reaproveitava o texto de qualquer variante antiga (ultimo recurso:
+  // a mais recente de qualquer formato), e uma lamina de carrossel acabava
+  // gravada como texto de artigo. Até a v0.0.316 a correção existiu só no
+  // motor_disparar.js — e lá mesmo ficou pela metade (constantes declaradas,
+  // nunca aplicadas).
+  //
+  // O artigo é o unico formato cujo campo texto É o produto final (v0.0.314:
+  // aprovacao sem briefing, sem instrucoes de criativo). Então no teste ele
+  // nao pode nascer de texto reaproveitado: é gerado pela IA, com a MESMA
+  // instrução de escrita e o MESMO piso do motor. Copiado identico de lá —
+  // o JSVM nao deixa um hook importar outro (`require('./local')` não
+  // funciona); altere nos DOIS arquivos.
+  // ---------------------------------------------------------------------
+  function INSTRUCAO_ARTIGO() {
+    return (
+      'ESTE FORMATO E UM ARTIGO — O PRODUTO E PROSA CORRIDA, NAO LAMINA.\n' +
+      'Escreva o artigo FINAL, pronto para publicar no LinkedIn, em prosa corrida,\n' +
+      'dividido em paragrafos de 2 a 4 frases, separados por linha em branco.\n' +
+      'PROIBIDO: frases soltas entre aspas; estilo de lamina de carrossel; uma ideia\n' +
+      'curta por linha; numeracao de lamina; bullets de uma frase. Cada paragrafo\n' +
+      'desenvolve a ideia com contexto e consequencia, na voz de quem opera a\n' +
+      'industria. Minimo 300 palavras. Sem titulo interno, sem marcacao markdown,\n' +
+      'sem emoji: apenas os paragrafos do artigo.'
+    )
+  }
+  var PISO_ARTIGO = 300
+
+  // Geração do texto do artigo no teste. Retorna null quando a IA nao
+  // entrega nada utilizável — aí o teste nem cria o card (melhor nenhum
+  // card do que um card com lamina).
+  function gerarArtigoTeste(noticia, voz, angulo, objecao) {
+    const sistema =
+      'Voce e redator de conteudo B2B sobre industria e custo operacional.\n' +
+      'Regras: ' +
+      regras +
+      '\nFormato pedido: Artigo\n' +
+      'Skill do formato: ' +
+      skill +
+      '\n' +
+      '\nNUNCA fale de pessoas, emprego, demissao, quadro, equipe, time ou ' +
+      'headcount. Nem para negar ("sem reduzir o headcount" tambem e falar ' +
+      'do assunto). Se a noticia nao trata disso, nao trate.' +
+      '\nNAO OFERECA NADA. Nada de "comente tal palavra", nada de guia, ' +
+      'ebook, material gratis, diagnostico gratuito, planilha ou link na ' +
+      'bio. Nada de convite para conversar ou chamar no WhatsApp. O texto ' +
+      'entrega o conteudo e termina. Se a fonte nao traz uma oferta, nao ' +
+      'invete uma.' +
+      '\n' +
+      INSTRUCAO_ARTIGO() +
+      '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":""}'
+    const pedido =
+      'NOTICIA\nTitulo: ' +
+      noticia.getString('titulo') +
+      '\nFonte: ' +
+      noticia.getString('fonte') +
+      '\nResumo: ' +
+      String(noticia.getString('resumo') || '') +
+      '\n\nANGULO: ' +
+      angulo +
+      '\nOBJECAO A TRATAR: ' +
+      objecao +
+      '\nPUBLICO: dono_industria' +
+      '\nVOZ: ' +
+      (voz === 'nos' ? 'nos (empresa)' : 'eu (pessoa)')
+    let aviso = ''
+    for (let tent = 1; tent <= 3; tent++) {
+      const pedidoTentativa =
+        aviso === ''
+          ? pedido
+          : pedido +
+            '\n\nATENCAO: a tentativa anterior foi descartada porque ' +
+            aviso +
+            '. Escreva de novo SEM esse problema: nao invente experiencia pessoal, ' +
+            'nao use emoji nem numeracao de lamina, nao fale de pessoas, emprego, ' +
+            'demissao, quadro ou equipe (nem para negar: nao escreva "sem reduzir o ' +
+            'headcount"), nao mencione "headcount", e trate o assunto sem citar data ' +
+            'que nao esteja na noticia.' +
+            ' O texto do artigo e PROSA CORRIDA, em paragrafos, com no minimo ' +
+            PISO_ARTIGO +
+            ' palavras — nunca frases soltas entre aspas.'
+      try {
+        const ai = $ai.chat({
+          messages: [
+            { role: 'system', content: sistema },
+            { role: 'user', content: pedidoTentativa },
+          ],
+          model: 'fast',
+        })
+        let bruto = ''
+        if (ai && ai.choices && ai.choices[0] && ai.choices[0].message) {
+          bruto = String(ai.choices[0].message.content || '')
+        } else if (ai && ai.content) {
+          bruto = String(ai.content)
+        }
+        const m = bruto.match(/\{[\s\S]*\}/)
+        if (!m) {
+          aviso = 'a resposta nao tinha JSON'
+          continue
+        }
+        const j = JSON.parse(m[0])
+        let gancho = String(j.gancho || '')
+          .split('\n')[0]
+          .substring(0, 200)
+        let texto = limparTextoMotor(sanearMotor(String(j.texto || ''), noticia))
+        if (gancho === '' || texto === '') {
+          aviso = 'a resposta veio sem gancho ou sem texto'
+          continue
+        }
+        const nPalavras = texto.split(/\s+/).filter(function (p) {
+          return p.length > 0
+        }).length
+        if (nPalavras < PISO_ARTIGO) {
+          aviso =
+            'sobrou ' +
+            nPalavras +
+            ' de ' +
+            PISO_ARTIGO +
+            ' palavras minimas apos remover invencao ou vocabulario proibido'
+          continue
+        }
+        return { gancho: gancho, texto: texto }
+      } catch (err) {
+        aviso = 'erro ao chamar a IA: ' + String(err).substring(0, 100)
+      }
+    }
+    return null
+  }
+
   // Rascunhos do tipo: reaproveita o texto de uma variante já existente do
   // mesmo tipo quando houver. Custa zero e mantém a voz que o Carlos aprovou.
+  // ARTIGO NÃO REAPROVEITA: o produto do artigo é o próprio texto (v0.0.314),
+  // então ele é sempre gerado agora com a instrução e o piso próprios.
   function textoDoTipo(tipoId, formatoChave) {
     // ATENCAO: "variantes" nao aceita sort por "created" (devolve 400
     // "invalid sort field"). Por isso aqui a ordenacao vai vazia e pegamos o
