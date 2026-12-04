@@ -53,6 +53,7 @@ import { montarLamina, papelDaLamina, dataUrlParaBlob, type PapelDiagrama } from
 import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnectors'
 import { montarZip, baixarBlob, blobParaBytes, textoParaBytes } from '@/lib/zip'
 import { ehArtigo } from '@/lib/criativos'
+import { montarInstrucoesHiggsfield } from '@/lib/higgsfield'
 
 type Item = {
   variante: string
@@ -552,6 +553,18 @@ export default function Gerar() {
       const canalNome = v.expand?.canal?.nome || 'canal'
       const gancho = v.gancho || ''
 
+      // INSTRUÇÕES PARA O HIGGSFIELD. O carrossel é montado na ferramenta
+      // externa: o pacote tem que levar o JSON de cenas com os prompts de
+      // imagem, pronto para enviar — foi o que faltou no relato do Carlos.
+      // Sem briefing gravado, o pacote AVISA (não sai vazio em silêncio).
+      const instrucoes = montarInstrucoesHiggsfield(briefing, {
+        tipo: tipoNome,
+        canal: canalNome,
+        gancho,
+        veiculo: v.expand?.noticia?.fonte || '',
+        tituloNoticia: v.expand?.noticia?.titulo || '',
+      })
+
       const arquivos: Array<{ nome: string; dados: Uint8Array }> = []
 
       // ---------------------------------------------------------------------
@@ -632,6 +645,25 @@ export default function Gerar() {
         arquivos.push({ nome: `peca-${n}.txt`, dados: textoParaBytes(partes.join('\n')) })
       })
 
+      if (instrucoes) {
+        arquivos.push({
+          nome: 'instrucoes-higgsfield.json',
+          dados: textoParaBytes(JSON.stringify(instrucoes, null, 2)),
+        })
+      } else {
+        arquivos.push({
+          nome: 'ATENCAO-sem-instrucoes-higgsfield.txt',
+          dados: textoParaBytes(
+            [
+              'Este card ainda NÃO tem instruções de criativo geradas.',
+              '',
+              'O pacote sai sem o JSON do Higgsfield (instrucoes-higgsfield.json).',
+              'Gere as instruções de IA no card de aprovação e baixe o pacote de novo.',
+            ].join('\n'),
+          ),
+        })
+      }
+
       arquivos.push({
         nome: 'briefing.json',
         dados: textoParaBytes(JSON.stringify(briefing, null, 2)),
@@ -653,6 +685,9 @@ export default function Gerar() {
         '2. As peças .jpg estão prontas para publicar (1080x1350).',
         '3. O .mp3 é a narração, quando o tipo pede voz.',
         '4. briefing.json e os .txt são o registro do que foi aprovado.',
+        instrucoes
+          ? '5. instrucoes-higgsfield.json tem as cenas e os prompts de imagem para enviar ao Higgsfield.'
+          : '5. ATENCAO: SEM instruções-higgsfield.json — este card ainda não tem instruções geradas.',
         '',
         'Nada aqui foi publicado. A publicação é outra etapa.',
       ].join('\n')
@@ -684,8 +719,11 @@ export default function Gerar() {
       baixarBlob(zip, nome)
 
       toast({
-        title: 'Pacote baixado',
-        description: `${arquivos.length} arquivo(s) em ${nome}. Arraste para o Drive.`,
+        title: instrucoes ? 'Pacote baixado' : 'Pacote baixado, SEM instruções do Higgsfield',
+        description: instrucoes
+          ? `${arquivos.length} arquivo(s) em ${nome}, com o JSON de instruções das cenas. Arraste para o Drive.`
+          : `${arquivos.length} arquivo(s) em ${nome}. Este card ainda não tem instruções de criativo geradas — o JSON do Higgsfield não veio. Gere as instruções de IA no card de aprovação e baixe de novo.`,
+        variant: instrucoes ? undefined : 'destructive',
       })
     } catch (err: any) {
       toast({
@@ -1182,7 +1220,17 @@ export default function Gerar() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => baixarPacote(l.id)}
+                      onClick={() => {
+                        if (l.saida !== 'texto' && !l.tem_briefing) {
+                          toast({
+                            title: 'Sem instruções',
+                            description:
+                              'Este card ainda não tem instruções de criativo geradas — o pacote sairia sem o JSON do Higgsfield. Gere as instruções de IA no card de aprovação e baixe de novo.',
+                            variant: 'destructive',
+                          })
+                        }
+                        baixarPacote(l.id)
+                      }}
                       disabled={
                         empacotando === l.id ||
                         (l.saida === 'texto'
@@ -1192,7 +1240,9 @@ export default function Gerar() {
                       title={
                         l.saida === 'texto'
                           ? 'Baixa o texto do artigo em um arquivo .txt, pronto para colar no LinkedIn'
-                          : 'Baixa um .zip com as peças, a narração e o briefing para arrastar no Drive'
+                          : l.tem_briefing
+                            ? 'Baixa um .zip com as peças, a narração, o briefing e o JSON de instruções para o Higgsfield'
+                            : 'Sem instruções geradas — o pacote sai sem o JSON do Higgsfield'
                       }
                     >
                       {empacotando === l.id ? (
