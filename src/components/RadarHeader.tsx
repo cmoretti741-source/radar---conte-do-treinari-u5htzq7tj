@@ -3,6 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import versaoPacote from '../../package.json'
+
+const VERSAO: string = versaoPacote.version
 
 const ABAS = [
   { rota: '/painel', nome: 'Aprovar' },
@@ -36,6 +39,12 @@ export default function RadarHeader() {
             <span className="text-lg font-bold tracking-tight">Radar</span>
             <span className="text-xs text-primary-foreground/70 hidden sm:inline">
               Conteúdo Treinari
+            </span>
+            <span
+              className="text-[10px] text-primary-foreground/50 hidden sm:inline"
+              aria-label={`Versão do sistema ${VERSAO}`}
+            >
+              v{VERSAO}
             </span>
           </div>
           <div className="flex items-center gap-3">
