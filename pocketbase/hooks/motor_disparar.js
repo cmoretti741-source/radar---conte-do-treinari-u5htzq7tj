@@ -1437,6 +1437,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         const canal = par.canal
         const rede = par.rede
         const tipoDoCanal = par.tipo
+        // FORMA RESOLVIDA UMA VEZ POR CARD (v0.0.316). formatoDoTipo era
+        // chamado 3x espalhado; com o artigo entrando na conta do piso e do
+        // prompt, ele virou variável única — se um dia o select mudar,
+        // muda em UM lugar.
+        const formaCard = formatoDoTipo(tipoDoCanal)
+        // EXCECAO ARTIGO (reclamacao do Carlos, 04/12, v0.0.316): o card de
+        // artigo saia com frases soltas entre aspas, estilo lamina de
+        // carrossel, e com 20-30 palavras — o piso de carrossel/Reels
+        // aplicado a um formato cujo produto e PROSA. O artigo e o unico
+        // formato aqui cujo campo texto e o que vai ao ar (v0.0.314:
+        // aprovacao sem briefing), entao ele recebe pedido proprio de
+        // escrita e piso proprio. Nenhum outro formato muda de forma.
+        const EH_ARTIGO = formaCard === 'artigo'
+        const PISO_ARTIGO = 300
         const formatoEfetivo = par.nomeTipo
         const voz = canal.getString('voz')
         // Angulo e publico continuam vindo da linha do dia/rede: o TIPO muda
