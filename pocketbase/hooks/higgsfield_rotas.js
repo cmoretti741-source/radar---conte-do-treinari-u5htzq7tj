@@ -67,21 +67,33 @@ routerAdd('POST', '/backend/v1/higgsfield/rotas', (e) => {
   saida.gets = []
   saida.gets.push(tentar('GET', 'models', undefined))
 
-  // Parametros exatos do modelo: o schema diz o que a submissao aceita.
+  // Lista completa de slugs de imagem (o /models entrega 105 e pagina).
+  saida.imagem = []
   try {
-    const res = $http.send({
-      url: 'https://api.higgsfield.ai/models',
-      method: 'GET',
-      headers: auth,
-      timeout: 25,
-    })
-    const bruto = JSON.parse(texto(res))
-    const itens = bruto.items || []
-    for (let i = 0; i < itens.length; i++) {
-      if (String(itens[i].slug).indexOf('soul') >= 0) {
-        saida.modelo = itens[i]
-        break
+    let pagina = 1
+    let guarda = 0
+    while (pagina <= 5 && guarda < 5) {
+      guarda++
+      const res = $http.send({
+        url: 'https://api.higgsfield.ai/models?page=' + pagina + '&limit=100',
+        method: 'GET',
+        headers: auth,
+        timeout: 25,
+      })
+      const bruto = JSON.parse(texto(res))
+      const itens = bruto.items || []
+      for (let i = 0; i < itens.length; i++) {
+        const op = itens[i].operation_type || []
+        if (op.indexOf('text2image') >= 0) {
+          saida.imagem.push({
+            slug: itens[i].slug,
+            base_credits: itens[i].base_credits,
+            title: itens[i].title,
+          })
+        }
       }
+      if (itens.length < 100) break
+      pagina++
     }
   } catch (err) {
     saida.erroModelo = String(err)
