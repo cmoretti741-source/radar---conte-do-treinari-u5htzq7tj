@@ -1,27 +1,39 @@
 // PROVA DA M3 — fecha em 410 no mesmo turno.
 //
-// Cria um registro de variante de teste com um arquivo pequeno, devolve o
-// caminho do arquivo, e deixa eu testar por curl: sem sessão tem que dar 403;
-// com sessão do cliente dono, 200. Não altera dado real: cria e apaga o
-// próprio registro na limpeza (0071).
+// Cria um registro de variante de teste com um arquivo pequeno e devolve o
+// caminho, para eu testar por curl: sem sessão tem que recusar; com sessão do
+// dono do cliente, abrir. A limpeza apaga o registro (0071).
 routerAdd('POST', '/backend/v1/m3/prova', (e) => {
   const body = e.requestInfo().body || {}
   if (String(body.acao || '') !== 'criar') {
     return e.json(400, { ok: false, mensagem: 'acao invalida' })
   }
 
-  // precisa de uma notícia e um canal reais para satisfazer os obrigatórios
+  // notícia e canal reais para satisfazer os obrigatórios. Sem filtro por
+  // created porque as coleções criadas por migração não têm esse campo.
   let noticia = null
   let canal = null
   try {
-    noticia = $app.findFirstRecordByFilter('noticias', '', '-created')
+    const ns = $app.findRecordsByFilter('noticias', '', '', 1, 0)
+    noticia = ns.length > 0 ? ns[0] : null
   } catch (_) {
-    return e.json(200, { ok: false, mensagem: 'sem noticia' })
+    noticia = null
   }
   try {
-    canal = $app.findFirstRecordByFilter('canais', '', '')
+    const cs = $app.findRecordsByFilter('canais', '', '', 1, 0)
+    canal = cs.length > 0 ? cs[0] : null
   } catch (_) {
-    return e.json(200, { ok: false, mensagem: 'sem canal' })
+    canal = null
+  }
+  if (!noticia || !canal) {
+    return e.json(200, {
+      ok: false,
+      mensagem:
+        'sem noticia ou canal: noticia=' +
+        (noticia ? 'ok' : 'vazio') +
+        ' canal=' +
+        (canal ? 'ok' : 'vazio'),
+    })
   }
 
   const col = $app.findCollectionByNameOrId('variantes')
@@ -47,12 +59,10 @@ routerAdd('POST', '/backend/v1/m3/prova', (e) => {
     $app.save(rec)
   }
 
-  // grava um arquivo pequeno no campo protegido
-  const conteudo = 'arquivo de prova M3'
   let nome = ''
   try {
     const f = $filesystem.fileFromBytes(
-      Array.from(new TextEncoder().encode(conteudo)),
+      Array.from(new TextEncoder().encode('arquivo de prova M3')),
       'prova-m3.txt',
       'text/plain',
     )
