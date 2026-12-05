@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T19:13:09.870Z",
+  "generatedAt": "2026-12-05T19:29:59.360Z",
   "collections": [
     {
       "name": "users",
@@ -1838,11 +1838,11 @@
       "name": "rede_tipos",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && cliente.usuarios.id ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios.id ?= @request.auth.id",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "@request.auth.id != '' && cliente.usuarios.id ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios.id ?= @request.auth.id"
       },
       "fields": [
         {
