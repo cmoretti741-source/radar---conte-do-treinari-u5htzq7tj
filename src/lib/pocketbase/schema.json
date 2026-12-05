@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T18:51:51.353Z",
+  "generatedAt": "2026-12-05T18:56:25.876Z",
   "collections": [
     {
       "name": "users",
@@ -147,6 +147,13 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "usuarios",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
       "indexes": [
@@ -157,11 +164,11 @@
       "name": "termos",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -223,11 +230,11 @@
       "name": "fontes",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -332,11 +339,11 @@
       "name": "canais",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -424,11 +431,11 @@
       "name": "calendario_publicacao",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -528,11 +535,11 @@
       "name": "tipos_criativo",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -713,11 +720,11 @@
       "name": "marcas",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -853,11 +860,11 @@
       "name": "noticias",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -950,11 +957,11 @@
       "name": "variantes",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -1188,11 +1195,11 @@
       "name": "publicacoes",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -1273,11 +1280,11 @@
       "name": "metricas",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -1380,11 +1387,11 @@
       "name": "disparos",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -1694,11 +1701,11 @@
       "name": "provedor_acao_padrao",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -1743,11 +1750,11 @@
       "name": "geracoes",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
@@ -1885,11 +1892,11 @@
       "name": "regras_texto",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
       "fields": [
         {
