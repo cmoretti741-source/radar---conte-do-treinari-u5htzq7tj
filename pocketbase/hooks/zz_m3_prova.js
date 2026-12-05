@@ -63,8 +63,8 @@ routerAdd('POST', '/backend/v1/m3/prova', (e) => {
   try {
     const f = $filesystem.fileFromBytes(
       Array.from(new TextEncoder().encode('arquivo de prova M3')),
-      'prova-m3.txt',
-      'text/plain',
+      'prova-m3.png',
+      'image/png',
     )
     const rec2 = $app.findRecordById('variantes', rec.id)
     rec2.set('arquivos_gerados', [f])
