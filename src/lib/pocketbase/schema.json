@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T19:00:50.963Z",
+  "generatedAt": "2026-12-05T19:02:22.007Z",
   "collections": [
     {
       "name": "users",
@@ -59,11 +59,11 @@
       "name": "clientes",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && usuarios ?= @request.auth.id",
+        "view": "@request.auth.id != '' && usuarios ?= @request.auth.id",
+        "create": null,
+        "update": null,
+        "delete": null
       },
       "fields": [
         {
@@ -166,7 +166,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -232,7 +232,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -341,7 +341,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -433,7 +433,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -537,7 +537,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -722,7 +722,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -862,7 +862,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -959,7 +959,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && noticia.cliente.usuarios ?= @request.auth.id"
       },
@@ -1197,7 +1197,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && variante.noticia.cliente.usuarios ?= @request.auth.id"
       },
@@ -1282,7 +1282,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && publicacao.variante.noticia.cliente.usuarios ?= @request.auth.id"
       },
@@ -1389,7 +1389,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -1703,7 +1703,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -1752,7 +1752,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
@@ -1894,7 +1894,7 @@
       "apiRules": {
         "list": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "view": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
-        "create": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
+        "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id",
         "delete": "@request.auth.id != '' && cliente.usuarios ?= @request.auth.id"
       },
