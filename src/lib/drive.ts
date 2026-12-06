@@ -7,12 +7,15 @@
  *
  * Estrutura (spec §6.1):
  *   Radar/<cliente>/<AAAA-MM>/<dia>_<tipo>_<canal>_<gancho>/
- *     peca-01.jpg …       (peças diagramadas no navegador)
+ *     peca-01.txt …       (texto de cada lâmina, para conferência)
  *     narracao.mp3        (mídia já gerada pelo backend)
  *     briefing.json
  *     ficha.json
  *     leia-me.txt
  *     manifest.json
+ *
+ * As IMAGENS não nascem aqui: cada lâmina é composta no Higgsfield a partir
+ * do instrucoes-higgsfield.json do pacote baixado.
  *
  * Nada aqui publica. O manifest é o contrato com a spec de publicação.
  *
@@ -25,8 +28,8 @@ import { execute, listConnectors, connect } from './skipConnectors'
 export type ArquivoCriativo = { nome: string; mime: string; conteudo: string }
 
 /**
- * Arquivo binário pronto para subir: blob do navegador (peça diagramada) ou
- * URL servível (mídia gerada pelo backend).
+ * Arquivo binário pronto para subir: blob do navegador ou URL servível
+ * (mídia gerada pelo backend, como o áudio da narração).
  *
  * Antes desta mudança o Drive recebia apenas texto e a mídia ficava só no
  * sistema — o pacote chegava incompleto.
@@ -34,7 +37,7 @@ export type ArquivoCriativo = { nome: string; mime: string; conteudo: string }
 export type MidiaCriativo = {
   nome: string
   mime: string
-  /** Blob já em memória (peça diagramada) … */
+  /** Blob já em memória (áudio, vídeo, imagem já pronta) … */
   blob?: Blob
   /** … ou endereço para baixar (mídia que o backend gerou). */
   url?: string
@@ -249,7 +252,7 @@ export async function subirArquivoTexto(opts: {
 /**
  * Sobe um arquivo binário (imagem, vídeo, áudio).
  *
- * Aceita um Blob já em memória (a peça que o diagramador desenhou) ou uma URL
+ * Aceita um Blob já em memória ou uma URL
  * para baixar (o áudio que o backend gerou). O conector não aceita caminho
  * local nem URL direta para conteúdo binário: os bytes vão em base64.
  */
@@ -305,7 +308,7 @@ export async function entregarCriativo(opts: {
   ordem: number
   briefing: unknown
   pecas: ArquivoCriativo[]
-  /** Binários: peças diagramadas no navegador e mídia gerada pelo backend. */
+  /** Binários: mídia gerada pelo backend (áudio, cenas do Higgsfield). */
   midia?: MidiaCriativo[]
   quando?: Date
 }): Promise<{ caminho: string; folderId: string; arquivos: string[]; manifest: ManifestCriativo }> {
@@ -331,7 +334,7 @@ export async function entregarCriativo(opts: {
     arquivos.push(p.nome)
   }
 
-  // 1b. Binários: peça diagramada (blob) e mídia do backend (url).
+  // 1b. Binários: blob já em memória e mídia do backend (url).
   //     Cada arquivo é tentado sozinho: uma falha não derruba as outras e
   //     entra em `midia_falhou` no manifest, em vez de sumir calado.
   const midiaFalhou: Array<{ nome: string; erro: string }> = []

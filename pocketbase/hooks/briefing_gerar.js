@@ -14,7 +14,8 @@
 // cada montagem vai em "unidade" (lâminas, blocos, peças).
 //
 // Regras de montagem (agente Conteúdo, 28/11) que valem para todo tipo:
-//  - a IA de imagem gera SÓ a cena; o texto entra na diagramação
+//  - a IA de imagem gera a LÂMINA INTEIRA: cena + texto exato entre aspas +
+//    tipografia por atributos + posição no terço inferior
 //  - cena é objeto concreto + lugar + luz + enquadramento, nunca conceito
 //  - rosto de pessoa nunca é gerado por IA
 //  - nenhum número que não esteja na fonte
@@ -634,14 +635,14 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     saida: saida,
     total_laminas: pecasFinais.length,
     imagens_a_gerar: pecasFinais.filter(function (l) {
-      return l.imagem && l.imagem.indexOf('1080') >= 0
+      return l.imagem && l.imagem.indexOf('tipografico') !== 0
     }).length,
     cor_base: cores,
     angulo: angulo,
     voz: vozVar,
     fonte_noticia: { veiculo: fonteNoticia, titulo: tituloNoticia, resumo: resumoNoticia },
     regras: [
-      'A IA de imagem gera SO a cena. O texto entra na diagramacao.',
+      'A IA de imagem gera a lamina inteira: cena, texto exato entre aspas, tipografia e posicao.',
       'Nunca gerar rosto de pessoa por IA. Carlos, quando aparece, e foto real.',
       'Uma ideia por peca.',
       'Nenhum numero que nao esteja na noticia.',

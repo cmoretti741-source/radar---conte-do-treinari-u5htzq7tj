@@ -45,7 +45,7 @@ export type InstrucoesHiggsfield = {
 // Uma lâmina pede cena quando o campo imagem descreve uma cena (a convenção
 // do projeto: "tipografico: ..." é fundo sólido, sem IA de imagem). O detector
 // espelha o que o backend usa — texto que não começa com "tipografico" é
-// prompt, e também cobre o marcador "1080" que o briefing usa nas cenas.
+// prompt de cena.
 export function pedeCena(l: { imagem?: string }): boolean {
   const img = String(l?.imagem || '')
   if (img === '') return false

@@ -82,7 +82,11 @@ function ehTextoPuro(b: Briefing) {
 }
 
 function contarImagens(pecas: Peca[]) {
-  return pecas.filter((l) => (l.imagem || '').indexOf('1080') >= 0).length
+  // Convenção do projeto: "tipografico: ..." é fundo sólido, sem IA de imagem.
+  return pecas.filter((l) => {
+    const img = String(l.imagem || '')
+    return img !== '' && img.indexOf('tipografico') !== 0
+  }).length
 }
 
 // Briefing do criativo: leitura E edição, para qualquer tipo de criativo.
@@ -170,11 +174,11 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
   function trocarTipo(indice: number, tipografico: boolean) {
     if (tipografico) {
       mudar(indice, 'imagem', 'tipografico: frase de impacto sobre fundo solido')
-    } else if ((pecas[indice].imagem || '').indexOf('1080') < 0) {
+    } else if ((pecas[indice].imagem || '').indexOf('tipografico') !== 0) {
       mudar(
         indice,
         'imagem',
-        'Corredor de galpao industrial com estrutura metalica ao fundo. Luz industrial fria, sem sol direto. Plano medio, camera na altura do olho. Sem pessoas, sem logo, sem texto. 1080x1350.',
+        'Corredor de galpao industrial com estrutura metalica ao fundo. Luz industrial fria, sem sol direto. Plano medio, camera na altura do olho. Sem pessoas, sem logo, sem texto.',
       )
     }
   }
@@ -216,7 +220,10 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
   }
 
   const soCenas = pecas
-    .filter((l) => (l.imagem || '').indexOf('1080') >= 0)
+    .filter((l) => {
+      const img = String(l.imagem || '')
+      return img !== '' && img.indexOf('tipografico') !== 0
+    })
     .map((l) => `${unidade.toUpperCase()} ${l.n} (${l.papel}): ${l.imagem}`)
     .join('\n\n')
 
@@ -365,8 +372,8 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
               </>
             ) : (
               <>
-                A IA de imagem gera <strong>só a cena</strong>. O texto de cada{' '}
-                {unidade.slice(0, -1)} entra na diagramação. Tudo aqui é editável.
+                A IA de imagem gera <strong>a lâmina inteira</strong>: cena, texto exato entre
+                aspas, tipografia e posição. Tudo aqui é editável.
               </>
             )}
           </p>
@@ -434,7 +441,10 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
 
           <div className="space-y-2.5">
             {pecas.map((l, i) => {
-              const temCena = (l.imagem || '').indexOf('1080') >= 0
+              const temCena = (() => {
+                const img = String(l.imagem || '')
+                return img !== '' && img.indexOf('tipografico') !== 0
+              })()
               return (
                 <div key={i} className="rounded border bg-white p-2 space-y-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -541,7 +551,7 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
                         onChange={(e) => mudar(i, 'texto', e.target.value)}
                         className="min-h-[60px] text-xs leading-snug"
                         placeholder={
-                          video ? 'O que aparece na tela' : 'O texto que vai diagramado nesta peça'
+                          video ? 'O que aparece na tela' : 'O texto que vai escrito nesta lâmina'
                         }
                       />
                     ) : (
@@ -570,7 +580,7 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
                           value={l.imagem}
                           onChange={(e) => mudar(i, 'imagem', e.target.value)}
                           className="min-h-[70px] text-[11px] leading-snug"
-                          placeholder="Objeto concreto + lugar + luz + enquadramento + o que NÃO aparece"
+                          placeholder="Cena vertical 4:5: objeto concreto + lugar + luz + enquadramento + o que NÃO aparece"
                         />
                       ) : (
                         <p className="text-[11px] text-muted-foreground leading-snug">{l.imagem}</p>

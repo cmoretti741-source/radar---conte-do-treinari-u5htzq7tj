@@ -110,8 +110,8 @@ type VarianteLinha = {
   cenas_pendentes: number
   // Midia ja gerada nesta variante (audios/imagens no proprio registro).
   arquivos_gerados: string[]
-  // Saida do TIPO, lida do briefing: "texto" e artigo (o produto é o texto,
-  // sem peça), "1080x1350" e feed (as imagens nascem no Higgsfield).
+  // Saida do TIPO, lida do briefing: "texto" e artigo (o produto é o texto);
+  // saída de imagem (feed) tem as imagens nascidas no Higgsfield.
   saida: string
   unidade: string
   // O texto aprovado. Só é usado nos tipos com saída "texto": ali o produto
@@ -253,8 +253,8 @@ export default function Gerar() {
           texto: v.texto || '',
           aprovado_em: v.aprovado_em || '',
           papeis_narracao: temNarracaoNoBriefing,
-          // Cenas que o briefing pede e que ainda não têm imagem. A convenção
-          // é a mesma da montagem: "tipografico: ..." não é cena.
+          // Cenas que o briefing pede e que ainda não têm imagem. A convenção:
+          // "tipografico: ..." não é cena.
           cenas_pendentes: (() => {
             if (!temBriefing) return 0
             const pedem = (br.laminas as any[]).filter((l: any) => {
@@ -418,9 +418,8 @@ export default function Gerar() {
    * GERA AS CENAS do briefing no Higgsfield.
    *
    * Pedido do Carlos (04/12): um botão no /gerar que manda o JSON do briefing
-   * para o Higgsfield, no caso de carrossel. Antes ele precisava baixar o
-   * pacote e montar fora; agora as cenas voltam gravadas na própria variante
-   * e a montagem seguinte já as usa, em vez do marcador "aqui vai uma imagem".
+   * para o Higgsfield, no caso de carrossel. As cenas voltam gravadas na
+   * própria variante e entram no pacote baixado.
    *
    * Custo: US$ 0,004 por cena (medido 04/12). Um carrossel de 5 lâminas com
    * cena custa ~US$ 0,02. O backend mede antes e recusa se a carteira estiver
@@ -504,7 +503,7 @@ export default function Gerar() {
       const canalNome = v.expand?.canal?.nome || 'canal'
       const gancho = v.gancho || ''
 
-      // INSTRUÇÕES PARA O HIGGSFIELD. O carrossel é montado na ferramenta
+      // INSTRUÇÕES PARA O HIGGSFIELD. As lâminas são montadas na ferramenta
       // externa: o pacote tem que levar o JSON de cenas com os prompts de
       // imagem no formato cena + texto entre aspas + tipografia + posição,
       // além do modelo de renderização de texto recomendado.

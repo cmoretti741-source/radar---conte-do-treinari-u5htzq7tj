@@ -83,6 +83,48 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   }
 
   // ------------------------------------------------------------------
+  // Prompt no formato v0.0.322+ (espelho de montarPromptImagem em
+  // src/lib/higgsfield.ts): cena vertical 4:5 com a identidade Treinari,
+  // texto EXATO da lâmina entre aspas para ser escrito dentro da imagem,
+  // tipografia por atributos (sem nome de fonte) e posição no terço
+  // inferior com área calma e contraste alto. Sem faixa preta, sem filete.
+  // ------------------------------------------------------------------
+  function montarPromptImagem(cena, textoLamina) {
+    const partes = []
+    if (cena !== '') {
+      partes.push(
+        'Cena da lâmina, em post vertical 4:5, identidade Treinari ' +
+          '(preto #1a1a1a, dourado #c8a165 e off-white): ' +
+          cena,
+      )
+    } else {
+      partes.push(
+        'Cena da lâmina, em post vertical 4:5, identidade Treinari: superfície lisa em ' +
+          'preto #1a1a1a, iluminação suave e uniforme, composição minimalista e elegante.',
+      )
+    }
+    partes.push(
+      'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar ' +
+        'nenhuma palavra: "' +
+        textoLamina +
+        '"',
+    )
+    partes.push(
+      'Tipografia: sans-serif bold condensed, caixa alta, grande, em off-white com leve ' +
+        'sombra para contraste; acentuação correta, palavras completas e nítidas, sem cortes.',
+    )
+    partes.push(
+      'Posição: texto posicionado no terço inferior da composição, com a área calma da ' +
+        'cena reservada para o texto e contraste alto entre o texto e o fundo.',
+    )
+    partes.push(
+      "Nenhum outro texto na imagem: sem logotipo, sem números, sem marca d'água, sem " +
+        'endereço, sem telefone, sem link, sem assinatura.',
+    )
+    return partes.join(' ')
+  }
+
+  // ------------------------------------------------------------------
   // 1) Credencial: provedor cadastrado tem prioridade; sem ele, usa as
   //    chaves do Higgsfield nos secrets (estado medido em 04/12).
   // ------------------------------------------------------------------
@@ -128,7 +170,7 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     cenas.push({
       indice: i + 1,
       papel: String(laminas[i].papel || laminas[i].nome || ''),
-      prompt: String(laminas[i].imagem || ''),
+      prompt: montarPromptImagem(String(laminas[i].imagem || ''), String(laminas[i].texto || '')),
     })
   }
 
