@@ -1552,6 +1552,23 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
           // (carrossel, estatico, reel, outdoor) sao laminas/frases curtas e
           // continuam EXATAMENTE como eram.
           (EH_ARTIGO ? '\n' + INSTRUCAO_ARTIGO : '') +
+          // NOMES DE BLOCO NAO SAO TEXTO (medido 06/12 — o Carlos viu num
+          // card de estatico "B1 – DEVE MUDAR A DÍVIDA..." e "B2 – O DADO: A
+          // matéria não traz número específico", e num card de Reels
+          // "Problema: ... Virada: ...". A IA copiava para o texto os rotulos
+          // internos da skill, inclusive comentando sobre a materia-fonte).
+          // VALE PARA TODO FORMATO NAO-PROSA: carrossel, estatico, reel,
+          // outdoor e filme. O artigo tem a propria instrucao acima.
+          (EH_ARTIGO
+            ? ''
+            : '\nOs nomes de bloco da skill (B1, B2, B3, CAPA, CONTEXTO, LEITURA,\n' +
+              'CONSEQUENCIA, VIRADA, GANCHO, PROBLEMA, FECHAMENTO, ASSINATURA, CTA) sao\n' +
+              'APENAS o guia do que cada lamina/fala deve dizer. NUNCA escreva esses\n' +
+              'nomes no texto: nenhuma linha comecando com "B1 -", "B2:", "Problema:",\n' +
+              '"Virada:", "O DADO:", "A LEITURA:" ou qualquer rotulo de bloco. E\n' +
+              'PROIBIDO comentar sobre a materia-fonte dentro do texto ("A materia nao\n' +
+              'traz numero" e meta-comentario: nao vai ao ar). Cada linha e o conteudo\n' +
+              'final da lamina, pronto para publicar.') +
           '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":"..."}'
         const pedido =
           'NOTICIA\nTitulo: ' +
@@ -1598,7 +1615,10 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
                     ' palavras — nunca frases soltas entre aspas. Nao escreva rotulos ' +
                     'de estrutura (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO) nem ' +
                     'titulos em caixa alta: apenas prosa.'
-                  : '')
+                  : ' Nao escreva nomes de bloco da skill (B1, B2, B3, CAPA, PROBLEMA, ' +
+                    'VIRADA, GANCHO, FECHAMENTO) no texto nem linhas comecando com ' +
+                    '"B1 -", "Problema:", "Virada:", "O DADO:" — cada linha e o conteudo ' +
+                    'final da lamina, pronto para publicar.')
           try {
             const ai = $ai.chat({
               messages: [
