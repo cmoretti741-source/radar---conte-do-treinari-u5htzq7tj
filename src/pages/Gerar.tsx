@@ -53,6 +53,8 @@ import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnect
 import { montarZip, baixarBlob, textoParaBytes } from '@/lib/zip'
 import { ehArtigo } from '@/lib/criativos'
 import { montarInstrucoesHiggsfield } from '@/lib/higgsfield'
+import { GradeMidias } from '@/components/gerar/GradeMidias'
+import { tokenArquivos, baixarMidia, urlMidia } from '@/lib/midias'
 
 type Item = {
   variante: string
@@ -117,6 +119,9 @@ type VarianteLinha = {
   // O texto aprovado. Só é usado nos tipos com saída "texto": ali o produto
   // final é o texto, e ele precisa ser lido e copiado no próprio card.
   texto: string
+  // Id da coleção do registro (pbc_...): o endereço do arquivo protegido
+  // precisa dele junto com o id do registro.
+  collectionId: string
 }
 
 const ESTADO_ROTULO: Record<string, string> = {
@@ -277,6 +282,7 @@ export default function Gerar() {
             return Math.max(0, pedem - jaNomeadas.size)
           })(),
           arquivos_gerados: arquivos,
+          collectionId: v.collectionId || '',
         })
       }
       const ordenada = Array.from(mapa.values()).sort((a, b) =>
@@ -563,20 +569,36 @@ export default function Gerar() {
         return
       }
 
-      // 1. Mídia gerada pelo backend (áudio da narração), baixada do Radar
+      // 1. Mídia gerada pelo backend (cenas do Higgsfield, áudio da narração).
+      //
+      // Por que o token: a migração 0069 tornou arquivos_gerados PROTEGIDO —
+      // /api/files/... devolve 404 sem token de arquivo, mesmo logado. Era
+      // isso que enchia o zip de FALHOU-*.txt: a mídia EXISTIA, o fetch é que
+      // levava 404. O token vem da sessão (pb.files.getToken) e vale poucos
+      // minutos, então pego na hora do pacote.
       const gerados: string[] = Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []
-      for (const nome of gerados) {
+      let falhaMidia = ''
+      if (gerados.length > 0) {
+        let token = ''
         try {
-          const url = pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, nome)
-          const resp = await fetch(url)
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-          arquivos.push({ nome, dados: new Uint8Array(await resp.arrayBuffer()) })
+          token = await tokenArquivos()
         } catch (_) {
-          // Só avisa depois: um áudio que não desceu não pode matar o pacote.
-          arquivos.push({
-            nome: `FALHOU-${nome}.txt`,
-            dados: textoParaBytes('Este arquivo não pôde ser baixado do Radar.'),
-          })
+          // Sem sessão não há token; as URLs seguem sem ele e falham, mas o
+          // aviso do leia-me explica o que aconteceu.
+        }
+        for (const nome of gerados) {
+          try {
+            arquivos.push({ nome, dados: await baixarMidia(v, nome, token) })
+          } catch (err: any) {
+            // Só avisa depois: uma cena que não desceu não pode matar o pacote.
+            falhaMidia = falhaMidia ? `${falhaMidia}, ${nome}` : nome
+            arquivos.push({
+              nome: `FALHOU-${nome}.txt`,
+              dados: textoParaBytes(
+                `Este arquivo não pôde ser baixado do Radar (${err?.message || 'erro'}).`,
+              ),
+            })
+          }
         }
       }
 
@@ -623,7 +645,7 @@ export default function Gerar() {
         `Gerado em: ${new Date().toLocaleString('pt-BR')}`,
         '',
         `Mídia gerada no backend: ${gerados.length}`,
-        '',
+        falhaMidia ? `Mídia que falhou no download: ${falhaMidia}` : '',
         'COMO USAR',
         '1. instrucoes-higgsfield.json é o que monta as lâminas: envia cada prompt de imagem ao Higgsfield.',
         '2. O texto exato de cada lâmina já vai entre aspas no prompt, com tipografia e posição.',
@@ -784,15 +806,30 @@ export default function Gerar() {
         ordem: 1,
         briefing,
         pecas: pecasTexto,
-        // Binários que sobem junto: a mídia que o backend gerou (áudio da
-        // narração), baixada pela URL. collectionId vem do REGISTRO (pbc_...).
-        midia: [
-          ...(Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []).map((nome: string) => ({
-            nome,
-            mime: mimeDeExt(String(nome).split('.').pop() || ''),
-            url: pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, nome),
-          })),
-        ],
+        // Binários que sobem junto: a mídia que o backend gerou (cenas do
+        // Higgsfield, áudio da narração), baixada pela URL. collectionId vem
+        // do REGISTRO (pbc_...).
+        //
+        // Mesmo defeito do pacote: o campo é PROTEGIDO (migração 0069), então
+        // a URL sem token devolve 404 e a mídia não chegava ao Drive. O token
+        // de arquivo da sessão vai anexado, como no pacote.
+        midia: await Promise.all(
+          (Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []).map(
+            async (nome: string) => {
+              let token = ''
+              try {
+                token = await tokenArquivos()
+              } catch (_) {
+                // segue sem token: a entrega mostra a falha no manifest
+              }
+              return {
+                nome,
+                mime: mimeDeExt(String(nome).split('.').pop() || ''),
+                url: urlMidia({ id: v.id, collectionId: v.collectionId }, nome, token),
+              }
+            },
+          ),
+        ),
       })
 
       // Registra no sistema: sem isso a tela sabe, o sistema não.
@@ -1017,6 +1054,18 @@ export default function Gerar() {
                       {l.veiculo ? `${l.veiculo} · ` : ''}
                       {l.noticia_titulo}
                     </div>
+
+                    {/* MINIATURAS das mídias geradas (pedido do Carlos): a
+                        contagem virou rosto. Cada uma abre no lightbox e tem
+                        download individual. O artigo (saída texto) não tem
+                        mídia, e a grade some sozinha quando não há arquivos. */}
+                    {l.arquivos_gerados.length > 0 && (
+                      <GradeMidias
+                        varianteId={l.id}
+                        collectionId={l.collectionId}
+                        nomes={l.arquivos_gerados}
+                      />
+                    )}
 
                     {item && (
                       <div className="mt-2 space-y-1">
