@@ -74,11 +74,13 @@ export default function Aprovados() {
   const [carregando, setCarregando] = useState(true)
   const [ocupado, setOcupado] = useState('')
   const [filtro, setFiltro] = useState<FiltroAprovados>('esperando')
+  const [tipos, setTipos] = useState<{ id: string; nome: string }[]>([])
+  const [filtroTipo, setFiltroTipo] = useState('')
 
   async function carregar() {
     setCarregando(true)
     try {
-      const [v, c, p] = await Promise.all([
+      const [v, c, p, t] = await Promise.all([
         pb.collection('variantes').getFullList<Variante>({
           filter: 'status = "aprovado"',
           expand: 'noticia,canal,tipo_criativo',
@@ -89,10 +91,15 @@ export default function Aprovados() {
           expand: 'variante,variante.noticia,variante.tipo_criativo,canal',
           sort: '-publicado_em',
         }),
+        pb.collection('tipos_criativo').getFullList<{ id: string; nome: string }>({
+          sort: 'nome',
+          requestKey: null,
+        }),
       ])
       setVariantes(v)
       setCal(c)
       setPublicadas(p)
+      setTipos(t)
     } catch {
       toast({ title: 'Não consegui carregar a fila' })
     } finally {
@@ -146,13 +153,37 @@ export default function Aprovados() {
 
   const proximoEmGeral = useMemo(() => proximaJanela(cal, 'carrossel'), [cal])
 
+  // Filtro por tipo de criativo: '' = todos. O campo tipo_criativo da variante
+  // guarda o id da relacao, presente tanto na fila quanto no expand da publicacao.
+  const variantesFiltradas = useMemo(
+    () => (filtroTipo ? variantes.filter((v) => v.tipo_criativo === filtroTipo) : variantes),
+    [variantes, filtroTipo],
+  )
+
+  const publicadasFiltradas = useMemo(
+    () =>
+      filtroTipo
+        ? publicadas.filter(
+            (p) => (p.expand?.variante as Variante | undefined)?.tipo_criativo === filtroTipo,
+          )
+        : publicadas,
+    [publicadas, filtroTipo],
+  )
+
+  const contarPorTipo = (tipoId: string) =>
+    variantes.filter((v) => v.tipo_criativo === tipoId).length +
+    publicadas.filter((p) => (p.expand?.variante as Variante | undefined)?.tipo_criativo === tipoId)
+      .length
+
   const renderPublicadas = () => {
     if (carregando) return <p className="text-sm text-muted-foreground">Carregando…</p>
-    if (publicadas.length === 0)
+    if (publicadasFiltradas.length === 0)
       return (
         <Card>
           <CardContent className="py-10 text-center space-y-2">
-            <p className="text-sm text-foreground font-medium">Nada publicado ainda.</p>
+            <p className="text-sm text-foreground font-medium">
+              {filtroTipo ? 'Nada publicado desse tipo.' : 'Nada publicado ainda.'}
+            </p>
             <p className="text-sm text-muted-foreground">
               Quando você clicar em "Já publiquei" na fila, o post aparece aqui com o texto
               completo.
@@ -162,7 +193,7 @@ export default function Aprovados() {
       )
     return (
       <div className="space-y-3">
-        {publicadas.map((p) => {
+        {publicadasFiltradas.map((p) => {
           const v = p.expand?.variante as Variante | undefined
           if (!v) return null
           return <CardPublicado key={p.id} publicacao={p} variante={v} />
@@ -221,7 +252,7 @@ export default function Aprovados() {
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          Esperando ({variantes.length})
+          Esperando ({variantesFiltradas.length})
         </button>
         <button
           type="button"
@@ -234,9 +265,45 @@ export default function Aprovados() {
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
-          Publicados ({publicadas.length})
+          Publicados ({publicadasFiltradas.length})
         </button>
       </div>
+
+      {tipos.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filtrar por tipo de criativo"
+        >
+          <button
+            type="button"
+            aria-pressed={filtroTipo === ''}
+            onClick={() => setFiltroTipo('')}
+            className={`px-2.5 py-1 rounded-full border text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+              filtroTipo === ''
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-background text-muted-foreground hover:text-foreground hover:border-foreground/40'
+            }`}
+          >
+            Todos os tipos
+          </button>
+          {tipos.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={filtroTipo === t.id}
+              onClick={() => setFiltroTipo(filtroTipo === t.id ? '' : t.id)}
+              className={`px-2.5 py-1 rounded-full border text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                filtroTipo === t.id
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-background text-muted-foreground hover:text-foreground hover:border-foreground/40'
+              }`}
+            >
+              {t.nome} <span className="opacity-70 tabular-nums">{contarPorTipo(t.id)}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {filtro === 'publicados' && renderPublicadas()}
 
@@ -244,10 +311,12 @@ export default function Aprovados() {
         <>
           {carregando && <p className="text-sm text-muted-foreground">Carregando…</p>}
 
-          {!carregando && variantes.length === 0 && (
+          {!carregando && variantesFiltradas.length === 0 && (
             <Card>
               <CardContent className="py-10 text-center space-y-2">
-                <p className="text-sm text-foreground font-medium">Nada aprovado esperando.</p>
+                <p className="text-sm text-foreground font-medium">
+                  {filtroTipo ? 'Nada aprovado desse tipo.' : 'Nada aprovado esperando.'}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   Quando você aprovar um rascunho, ele aparece aqui até ser publicado.
                 </p>
@@ -256,7 +325,7 @@ export default function Aprovados() {
           )}
 
           <div className="space-y-3">
-            {variantes.map((v) => {
+            {variantesFiltradas.map((v) => {
               const janela = proximaJanela(cal, v.formato)
               return (
                 <Card key={v.id}>
