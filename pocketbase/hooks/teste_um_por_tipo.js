@@ -280,27 +280,60 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       .trim()
   }
 
-  // Limpador proprio do artigo de teste: preserva PARAGRAFOS (linhas em branco
-  // permanecem), tira so marcacao markdown, numeracao/bullet de lamina e aspas
-  // que sobraram envolvendo uma linha inteira. NAO junta linhas: quem manda na
-  // divisao em paragrafos e a instrucao de escrita + o piso de 300 palavras.
-  function limparProsa(t) {
+  // Limpador do caminho de teste (v0.0.358): antes era EXCLUSIVO do artigo —
+  // os demais formatos iam direto para as regras de texto, sem limpeza alguma,
+  // e foi por ai que o rótulo de bloco da skill chegou ao card de teste. Agora
+  // roda para TODO formato, com a MESMA flag `prosa` do motor:
+  //  - prosa (artigo): preserva PARAGRAFOS (linhas em branco permanecem), tira
+  //    só marcacao markdown, numeracao/bullet de lamina, aspas que sobraram
+  //    envolvendo uma linha inteira e rótulo estrutural em caixa alta — NAO
+  //    junta linhas: quem manda na divisao em paragrafos e a instrucao de
+  //    escrita + o piso de 300 palavras.
+  //  - fora da prosa: mesmas remocoes, e as linhas descem quando ficam vazias
+  //    (lamina e uma linha), exatamente como limparTextoMotor faz no motor.
+  function limparProsa(t, prosa) {
     let s = String(t || '')
     s = s.replace(/^#{1,6}\s+/gm, '')
     s = s.replace(/\*\*([^*]+)\*\*/g, '$1')
     s = s.replace(/^\s*[-*]\s+/gm, '')
     s = s.replace(/^\s*\d+[.)]\s+/gm, '')
     s = s.replace(/^\s*["\u201c\u201d]\s*(.*?)\s*["\u201c\u201d]\s*\.?\s*$/gm, '$1')
+    // PREFIXO DE BLOCO DA SKILL (v0.0.358 — espelho do motor): "B1 -", "B2 –",
+    // "B3:" no começo da linha — a IA copia a numeração de bloco da skill para
+    // o texto (medido 06/12: "B1 – DEVE MUDAR A DÍVIDA..."). Sai o prefixo, fica
+    // o conteúdo; se a linha inteira for só o rótulo, ROTULO_ALTO abaixo a remove.
+    s = s.replace(/^\s*B\d{1,2}\s*[:\u2013\-]\s*/gim, '')
     // RÓTULO ESTRUTURAL EM CAIXA ALTA (v0.0.320 — espelho do motor): linha que
     // é SÓ rótulo em caixa alta (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO,
     // até 3 palavras, ":"/"–" opcional) não é conteúdo: sai inteira, e a linha
     // em branco dos parágrafos em volta permanece.
+    // v0.0.358 — VALE TAMBÉM FORA DA PROSA (espelho do motor): os mesmos
+    // rótulos apareceram em estático, carrossel e Reels ("LEITURA", "MECANISMO",
+    // "CONTRAPONTO" como linha própria). Linha que é SÓ rótulo em caixa alta
+    // nunca é lâmina publicável; a lâmina de verdade tem conteúdo no meio e
+    // continua, porque aqui sai apenas a linha pura de rótulo. A preservação de
+    // \n\n segue exclusiva do artigo (modo prosa).
     const ROTULO_ALTO = /^[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}){0,2}\s*[:\u2013\-]?\s*$/
     const linhas = s.split('\n')
     const ficam = []
+    let vazioSeguido = 0
     for (let i = 0; i < linhas.length; i++) {
       const l = linhas[i].replace(/[ \t]+/g, ' ').trim()
-      if (ROTULO_ALTO.test(l)) continue
+      if (ROTULO_ALTO.test(l)) {
+        vazioSeguido = 0
+        continue
+      }
+      if (l === '' || l === ':' || l === '-' || l === '\u2013') {
+        // PROSA: uma linha em branco separa paragrafos e sobrevive (uma só —
+        // em excesso colapsa). FORA DA PROSA: linha vazia some (lamina e uma
+        // linha); resíduo que e so pontuacao sai nos dois casos.
+        if (prosa && l === '') {
+          vazioSeguido++
+          if (vazioSeguido === 1) ficam.push('')
+        }
+        continue
+      }
+      vazioSeguido = 0
       ficam.push(l)
     }
     s = ficam.join('\n')
@@ -337,6 +370,21 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
       'bio. Nada de convite para conversar ou chamar no WhatsApp. O texto ' +
       'entrega o conteudo e termina. Se a fonte nao traz uma oferta, nao ' +
       'invete uma.' +
+      // NOMES DE BLOCO NAO SAO TEXTO (v0.0.358 — espelho do motor, 06/12): a IA
+      // copiava para o texto os rotulos internos da skill (num estatico, "B1 –
+      // DEVE MUDAR A DÍVIDA..." e "B2 – O DADO: ..."; num Reels, "Problema:
+      // ... Virada: ..."). SÓ O ARTIGO tem instrucao propria acima; os demais
+      // formatos (carrossel, estatico, reel, outdoor e filme) recebem este bloco.
+      (ehArtigo
+        ? ''
+        : '\nOs nomes de bloco da skill (B1, B2, B3, CAPA, CONTEXTO, LEITURA,\n' +
+          'CONSEQUENCIA, VIRADA, GANCHO, PROBLEMA, FECHAMENTO, ASSINATURA, CTA) sao\n' +
+          'APENAS o guia do que cada lamina/fala deve dizer. NUNCA escreva esses\n' +
+          'nomes no texto: nenhuma linha comecando com "B1 -", "B2:", "Problema:",\n' +
+          '"Virada:", "O DADO:", "A LEITURA:" ou qualquer rotulo de bloco. E\n' +
+          'PROIBIDO comentar sobre a materia-fonte dentro do texto ("A materia nao\n' +
+          'traz numero" e meta-comentario: nao vai ao ar). Cada linha e o conteudo\n' +
+          'final da lamina, pronto para publicar.') +
       '\n' +
       (ehArtigo ? INSTRUCAO_ARTIGO() + '\n' : '') +
       '\nResponda SO com JSON: {"gancho":"...","texto":"...","hashtags":""}'
@@ -373,7 +421,10 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
                 ' palavras — nunca frases soltas entre aspas. Nao escreva rotulos ' +
                 'de estrutura (CONTEXTO, CONSEQUENCIA, CAMINHO, FECHAMENTO) nem ' +
                 'titulos em caixa alta: apenas prosa.'
-              : '')
+              : ' Nao escreva nomes de bloco da skill (B1, B2, B3, CAPA, PROBLEMA, ' +
+                'VIRADA, GANCHO, FECHAMENTO) no texto nem linhas comecando com ' +
+                '"B1 -", "Problema:", "Virada:", "O DADO:" — cada linha e o conteudo ' +
+                'final da lamina, pronto para publicar.')
       try {
         const ai = $ai.chat({
           messages: [
@@ -397,9 +448,24 @@ routerAdd('POST', '/backend/v1/teste/um_por_tipo', (e) => {
         let gancho = String(j.gancho || '')
           .split('\n')[0]
           .substring(0, 200)
-        const texto = ehArtigo
-          ? aplicarRegrasTextoTipo(limparProsa(String(j.texto || '')), chaveTipo, true)
-          : aplicarRegrasTextoTipo(String(j.texto || ''), chaveTipo, false)
+        // TODO FORMATO passa pelo limpador, não só o artigo (v0.0.358 — espelho
+        // do motor, onde limparTextoMotor roda em gancho e texto de todo card):
+        // as laminas de carrossel/estatico/Reels tambem vinham com rótulo de
+        // bloco da skill e numeracao. Artigo roda em MODO PROSA (preserva \n\n
+        // entre paragrafos); os demais, fora da prosa, como no motor.
+        const texto = aplicarRegrasTextoTipo(
+          limparProsa(String(j.texto || ''), ehArtigo),
+          chaveTipo,
+          ehArtigo,
+        )
+        const ganchoLimpo = aplicarRegrasTextoTipo(
+          limparProsa(gancho, ehArtigo),
+          chaveTipo,
+          ehArtigo,
+        )
+          .split('\n')[0]
+          .substring(0, 200)
+        if (ganchoLimpo !== '') gancho = ganchoLimpo
         if (gancho === '' || texto === '') {
           aviso = 'a resposta veio sem gancho ou sem texto'
           continue

@@ -878,6 +878,12 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // e maiúscula, para não comer "2.500 peças por turno".
     s = s.replace(new RegExp('^[ \\t]*\\d{1,2}[.)]\\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])', 'gm'), '')
 
+    // PREFIXO DE BLOCO DA SKILL (v0.0.357): "B1 -", "B2 –", "B3:" no começo da
+    // linha — a IA copia a numeração de bloco da skill para o texto (medido
+    // 06/12: "B1 – DEVE MUDAR A DÍVIDA..."). Sai o prefixo, fica o conteúdo;
+    // se a linha inteira for só o rótulo, ROTULO_ALTO abaixo a remove.
+    s = s.replace(/^\s*B\d{1,2}\s*[:\u2013\-]\s*/gim, '')
+
     // RÓTULO NO MEIO DO TEXTO (medido 02/12): "Slide 2 – O erro que...",
     // "Gancho (0-3s): Se o motor...", "Problema (3-10s): ...". A limpeza acima
     // só olhava o COMEÇO DA LINHA, e o texto vem em bloco único — então o
@@ -912,15 +918,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // do artigo). A skill do artigo descreve a estrutura por nome de bloco e a
     // IA copiava os cabeçalhos para a prosa. Em PROSA, linha que é SÓ rótulo em
     // caixa alta (1 a 3 palavras, ":"/"–" opcional) não é conteúdo: sai
-    // inteira, e os parágrafos em volta permanecem. Nos demais formatos a
-    // linha da lâmina pode ser legítima — aqui nada muda.
+    // inteira, e os parágrafos em volta permanecem.
+    // v0.0.357 — VALE TAMBÉM FORA DA PROSA: os mesmos rótulos apareceram em
+    // estático, carrossel e Reels ("LEITURA", "MECANISMO", "CONTRAPONTO" como
+    // linha própria). Linha que é SÓ rótulo em caixa alta nunca é lâmina
+    // publicável; a lâmina de verdade tem conteúdo no meio e continua, porque
+    // aqui sai apenas a linha pura de rótulo. A preservação de \n\n segue
+    // exclusiva do artigo (modo prosa).
     const ROTULO_ALTO = /^[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇÜ]{2,}){0,2}\s*[:\u2013\-]?\s*$/
     const linhas = s.split('\n')
     const saida = []
     let vazioSeguido = 0
     for (let i = 0; i < linhas.length; i++) {
       const l = linhas[i].replace(/[ \t]+/g, ' ').trim()
-      if (prosa && ROTULO_ALTO.test(l)) {
+      if (ROTULO_ALTO.test(l)) {
         vazioSeguido = 0
         continue
       }
