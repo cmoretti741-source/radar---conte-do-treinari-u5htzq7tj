@@ -104,6 +104,11 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     return img !== '' && img.indexOf('tipografico') !== 0
   }
   function geraImagem(l) {
+    // DEFAULT DO CARLOS (09/12): o briefing nasce com gera_imagem=true em TODAS
+    // as lâminas — inclusive as tipográficas. A flag gravada manda (deixa o
+    // Carlos desligar uma lâmina na edição); nos briefings antigos, sem a flag,
+    // vale o critério de conteúdo (texto ou imagem), exceto narração (áudio).
+    if (l && typeof l.gera_imagem === 'boolean') return l.gera_imagem
     const papel = String((l && (l.papel || l.nome)) || '').toLowerCase()
     if (papel.indexOf('narracao') === 0) return false
     return String((l && l.texto) || '') !== '' || String((l && l.imagem) || '') !== ''

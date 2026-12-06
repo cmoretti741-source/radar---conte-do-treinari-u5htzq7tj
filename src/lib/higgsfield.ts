@@ -58,12 +58,17 @@ export function pedeCena(l: { imagem?: string }): boolean {
 
 // Toda lâmina do carrossel vira imagem (cena ou tipográfica), exceto as de
 // narração (áudio). Espelho de geraImagem em gerar_imagem_briefing.js.
+// DEFAULT DO CARLOS (09/12): o briefing nasce com gera_imagem=true em TODAS as
+// lâminas — inclusive as tipográficas. A flag gravada na lâmina manda; nos
+// briefings antigos, sem a flag, vale o critério de conteúdo (texto ou imagem).
 export function geraImagem(l: {
   papel?: string
   nome?: string
   texto?: string
   imagem?: string
+  gera_imagem?: boolean
 }): boolean {
+  if (typeof l?.gera_imagem === 'boolean') return l.gera_imagem
   const papel = String(l?.papel || l?.nome || '').toLowerCase()
   if (papel.indexOf('narracao') === 0) return false
   return String(l?.texto || '') !== '' || String(l?.imagem || '') !== ''

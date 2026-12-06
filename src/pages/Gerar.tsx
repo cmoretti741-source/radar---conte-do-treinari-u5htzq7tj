@@ -52,7 +52,7 @@ import {
 import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnectors'
 import { montarZip, baixarBlob, textoParaBytes } from '@/lib/zip'
 import { ehArtigo } from '@/lib/criativos'
-import { geraImagem, montarInstrucoesHiggsfield } from '@/lib/higgsfield'
+import { geraImagem, pedeCena, montarInstrucoesHiggsfield } from '@/lib/higgsfield'
 import { GradeMidias } from '@/components/gerar/GradeMidias'
 import { tokenArquivos, baixarMidia, urlMidia } from '@/lib/midias'
 
@@ -105,8 +105,12 @@ type VarianteLinha = {
   aprovado_em: string
   // O briefing tem lamina de narracao? So entao o botao aparece.
   papeis_narracao: boolean
-  // Quantas laminas pedem CENA e ainda NAO tem imagem gerada. E o numero que
-  // o botao "Gerar cenas" mostra, e o mesmo que o backend vai gerar. Sem isso
+  // Total de laminas do briefing que geram imagem (DEFAULT DO CARLOS: todas,
+  // inclusive as tipograficas — exceto narracao). E o total que o botao
+  // "Gerar cenas" mostra antes de gerar.
+  total_laminas_imagem: number
+  // Quantas dessas ainda NAO tem imagem gravada. E o numero que o botao
+  // "Gerar cenas" mostra, e o mesmo que o backend vai gerar. Sem isso
   // o botao oferecia gerar de novo cenas que ja existiam, gastando credito a
   // toa.
   cenas_pendentes: number
@@ -258,6 +262,11 @@ export default function Gerar() {
           texto: v.texto || '',
           aprovado_em: v.aprovado_em || '',
           papeis_narracao: temNarracaoNoBriefing,
+          // TOTAL de lâminas que geram imagem. DEFAULT DO CARLOS (09/12):
+          // todas — inclusive as tipográficas, exceto narração (ver geraImagem).
+          total_laminas_imagem: temBriefing
+            ? (br.laminas as any[]).filter((l: any) => geraImagem(l)).length
+            : 0,
           // Cenas que o briefing pede e que ainda não têm imagem. Toda lâmina
           // vira imagem (cena ou tipográfica), exceto narração — ver geraImagem.
           cenas_pendentes: (() => {
@@ -1138,15 +1147,17 @@ Agora o card traz o texto, para ler e copiar. */}
                         estático e filme. Artigo é texto e não tem cena.
                         O botão diz quantas cenas e quanto custa ANTES de gastar:
                         US$ 0,004 por cena, medido em 04/12. */}
-                    {l.saida !== 'texto' && l.cenas_pendentes > 0 && (
+                    {l.saida !== 'texto' && l.total_laminas_imagem > 0 && (
                       <Button
                         variant="secondary"
                         size="sm"
                         onClick={() => gerarCenas(l.id, l.cenas_pendentes)}
                         disabled={gerandoCenas === l.id || !l.tem_briefing}
                         title={
-                          `Manda o briefing para o Higgsfield e gera ${l.cenas_pendentes} cena(s) ` +
+                          `Manda o briefing para o Higgsfield e gera ${l.cenas_pendentes} de ` +
+                          `${l.total_laminas_imagem} cena(s) ` +
                           `(~US$ ${(0.004 * l.cenas_pendentes).toFixed(3)}). ` +
+                          'Todas as lâminas geram imagem (default), a tipográfica inclusive. ' +
                           'As imagens voltam gravadas nesta variante.'
                         }
                       >
@@ -1157,7 +1168,7 @@ Agora o card traz o texto, para ler e copiar. */}
                         )}
                         {gerandoCenas === l.id
                           ? `Gerando ${l.cenas_pendentes}…`
-                          : `Gerar ${l.cenas_pendentes} cena(s)`}
+                          : `Gerar ${l.cenas_pendentes} de ${l.total_laminas_imagem} cena(s)`}
                       </Button>
                     )}
                     {l.saida !== 'texto' && (

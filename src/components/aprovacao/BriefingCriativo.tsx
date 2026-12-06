@@ -26,6 +26,7 @@ type Peca = {
   texto: string
   imagem: string
   instrucao: string
+  gera_imagem?: boolean
   fala?: string
   duracao?: number
 }
@@ -82,10 +83,15 @@ function ehTextoPuro(b: Briefing) {
 }
 
 function contarImagens(pecas: Peca[]) {
-  // Convenção do projeto: "tipografico: ..." é fundo sólido, sem IA de imagem.
+  // DEFAULT DO CARLOS (09/12): toda lâmina gera imagem — inclusive a
+  // tipográfica (fundo sólido + texto), exceto narração. A flag gravada manda;
+  // sem ela (briefing antigo), vale o critério de conteúdo. Espelho de
+  // geraImagem em src/lib/higgsfield.ts.
   return pecas.filter((l) => {
-    const img = String(l.imagem || '')
-    return img !== '' && img.indexOf('tipografico') !== 0
+    if (typeof l.gera_imagem === 'boolean') return l.gera_imagem
+    const papel = String(l.papel || '').toLowerCase()
+    if (papel.indexOf('narracao') === 0 || papel.indexOf('narração') === 0) return false
+    return String(l.texto || '') !== '' || String(l.imagem || '') !== ''
   }).length
 }
 
@@ -172,6 +178,8 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
   }
 
   function trocarTipo(indice: number, tipografico: boolean) {
+    // A troca de tipo muda a CENA, não a flag "gera imagem": com o default do
+    // Carlos (09/12), tipográfica também gera — só muda o prompt (fundo liso).
     if (tipografico) {
       mudar(indice, 'imagem', 'tipografico: frase de impacto sobre fundo solido')
     } else if ((pecas[indice].imagem || '').indexOf('tipografico') !== 0) {
@@ -192,6 +200,7 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
         papel: 'leitura',
         texto: '',
         imagem: textoPuro ? '' : 'tipografico: frase de impacto sobre fundo solido',
+        gera_imagem: !textoPuro,
         instrucao: 'Uma ideia por peça.',
       })
       return { ...b, laminas: ls.map((l, i) => ({ ...l, n: i + 1 })) }
@@ -219,12 +228,10 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
     })
   }
 
+  // Cenas para copiar: Toda lâmina que gera imagem (cena OU tipográfica) entra.
   const soCenas = pecas
-    .filter((l) => {
-      const img = String(l.imagem || '')
-      return img !== '' && img.indexOf('tipografico') !== 0
-    })
-    .map((l) => `${unidade.toUpperCase()} ${l.n} (${l.papel}): ${l.imagem}`)
+    .filter((l) => contarImagens([l]) > 0)
+    .map((l) => `${unidade.toUpperCase()} ${l.n} (${l.papel}): ${l.imagem || 'tipografico'}`)
     .join('\n\n')
 
   // Para vídeo, o que ele leva para a ferramenta é o roteiro falado.
@@ -441,10 +448,14 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
 
           <div className="space-y-2.5">
             {pecas.map((l, i) => {
+              // "Tem cena" = a imagem descreve cena fotográfica. "Gera" = a
+              // lâmina vai para o Higgsfield (default do Carlos: todas, a
+              // tipográfica inclusive — ver contarImagens).
               const temCena = (() => {
                 const img = String(l.imagem || '')
                 return img !== '' && img.indexOf('tipografico') !== 0
               })()
+              const gera = contarImagens([l]) > 0
               return (
                 <div key={i} className="rounded border bg-white p-2 space-y-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -471,15 +482,19 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
                     {!textoPuro && (
                       <button
                         type="button"
-                        onClick={() => editando && trocarTipo(i, temCena)}
+                        onClick={() => editando && mudar(i, 'gera_imagem', !gera)}
                         disabled={!editando}
                         className={`text-[10px] px-1.5 py-0 rounded ${
-                          temCena
+                          gera
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
                             : 'bg-muted text-muted-foreground'
                         } ${editando ? 'underline cursor-pointer' : ''}`}
                       >
-                        {temCena ? 'gera imagem' : 'tipográfico'}
+                        {gera
+                          ? temCena
+                            ? 'gera imagem (cena)'
+                            : 'gera imagem (tipográfica)'
+                          : 'não gera imagem'}
                       </button>
                     )}
 
@@ -565,10 +580,15 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
                         <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
                           Cena para a IA
                         </div>
-                        {!editando && temCena && (
+                        {!editando && gera && (
                           <button
                             type="button"
-                            onClick={() => copiar(l.imagem, String(i))}
+                            onClick={() =>
+                              copiar(
+                                temCena ? l.imagem : 'Fundo liso, texto grande e legível',
+                                String(i),
+                              )
+                            }
                             className="text-[10px] text-muted-foreground underline"
                           >
                             {copiado === String(i) ? 'copiado' : 'copiar'}

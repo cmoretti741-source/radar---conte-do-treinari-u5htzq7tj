@@ -532,6 +532,18 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     }
   }
 
+  // A lâmina gera imagem? DEFAULT DO CARLOS (09/12): TODA lâmina gera —
+  // inclusive a tipográfica, que vira peça tipográfica no Higgsfield (fundo
+  // liso + texto, prompt já implementado). Exceções: narracao/fala (são
+  // ÁUDIO, não imagem) e texto corrido (artigo, cujo produto é o texto).
+  // Precisa ter conteúdo (texto ou imagem) — é o mesmo critério dos espelhos
+  // geraImagem em src/lib/higgsfield.ts e gerar_imagem_briefing.js.
+  function geraImagemLaminaDe(papel, texto, imagem) {
+    const k = chave(papel)
+    if (ehTexto || k === 'narracao' || k === 'fala') return false
+    return String(texto || '') !== '' || String(imagem || '') !== ''
+  }
+
   const pecas = []
   let conteudoUsado = 0
   for (let i = 0; i < papeis.length; i++) {
@@ -577,11 +589,18 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
         'tipografico: frase de impacto sobre fundo solido' + (cores ? ' na cor ' + cores : '')
     }
 
+    // DEFAULT DO CARLOS (09/12): TODA lamina gera imagem no Higgsfield —
+    // inclusive a tipografica, que vira peca tipografica (fundo liso + texto,
+    // prompt ja implementado). Excecoes: narracao/fala (e AUDIO, nao imagem) e
+    // texto corrido (artigo, cujo produto e o proprio texto).
+    const geraImagemLamina = geraImagemLaminaDe(papel, texto, imagem)
+
     const peca = {
       n: i + 1,
       papel: papel,
       texto: texto,
       imagem: imagem,
+      gera_imagem: geraImagemLamina,
       instrucao: INSTRUCAO_POR_PAPEL[k] || '',
     }
 
@@ -605,12 +624,18 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       const atual = ls[i]
       const antiga = mapaPreservado[String(atual.n)]
       if (antiga) {
+        const papelJunta = antiga.papel || atual.papel
+        const textoJunta = antiga.texto !== undefined ? antiga.texto : atual.texto
+        const imagemJunta = antiga.imagem !== undefined ? antiga.imagem : atual.imagem
+        // A peça preservada segue o MESMO default: também vira imagem
+        // (mesmo que o texto/imagem dela tenham vindo do Carlos).
         const junta = {
           n: atual.n,
-          papel: antiga.papel || atual.papel,
-          texto: antiga.texto !== undefined ? antiga.texto : atual.texto,
-          imagem: antiga.imagem !== undefined ? antiga.imagem : atual.imagem,
+          papel: papelJunta,
+          texto: textoJunta,
+          imagem: imagemJunta,
           instrucao: antiga.instrucao !== undefined ? antiga.instrucao : atual.instrucao,
+          gera_imagem: geraImagemLaminaDe(papelJunta, textoJunta, imagemJunta),
           preservada: true,
         }
         if (atual.fala !== undefined)
@@ -634,8 +659,10 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     unidade: unidade,
     saida: saida,
     total_laminas: pecasFinais.length,
+    // Com o novo default, a tipográfica TAMBÉM gera — a contagem segue a
+    // própria flag de cada lâmina, não mais a convenção "tipografico:".
     imagens_a_gerar: pecasFinais.filter(function (l) {
-      return l.imagem && l.imagem.indexOf('tipografico') !== 0
+      return l.gera_imagem === true
     }).length,
     cor_base: cores,
     angulo: angulo,
