@@ -3,6 +3,8 @@ import pb from '@/lib/pocketbase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
@@ -17,7 +19,15 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
-import { AlertTriangle, CheckCircle2, FlaskConical, Play, Trash2, XCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FlaskConical,
+  Link2,
+  Play,
+  Trash2,
+  XCircle,
+} from 'lucide-react'
 
 type Resumo = {
   fontes: number
@@ -57,6 +67,11 @@ export default function Disparar() {
   const [gerandoTeste, setGerandoTeste] = useState(false)
   const [limparTeste, setLimparTeste] = useState(false)
   const [resultadoTeste, setResultadoTeste] = useState<any | null>(null)
+  // Teste por LINK: o usuário cola a URL da notícia e a bancada usa ELA em vez
+  // da mais recente. O hook /teste/por_link só resolve a origem (valida, lê a
+  // página, grava a notícia) — a geração continua sendo a rota de bancada.
+  const [linkTeste, setLinkTeste] = useState('')
+  const [gerandoLink, setGerandoLink] = useState(false)
   // Busca de notícias no clique: roda antes do disparo/geração. Os botões
   // continuam soberanos — nunca ficam disabled, muda só o rótulo.
   const [capturando, setCapturando] = useState(false)
@@ -229,6 +244,60 @@ export default function Disparar() {
     } finally {
       setMontando('')
       setGerandoTeste(false)
+    }
+  }
+
+  // Teste a partir de um link colado. Mesmo caminho da bancada ("um de cada"):
+  // primeiro lê/valida a notícia pelo link, depois gera um criativo de cada
+  // tipo ativo a partir DELA — rascunho em Aprovar, marcado como teste.
+  async function testarPorLink() {
+    if (!clienteId) {
+      toast({
+        title: 'Não gerou',
+        description: 'Nenhum cliente próprio encontrado. Cadastre-o na Configuração.',
+      })
+      return
+    }
+    if (gerandoLink) {
+      toast({ title: 'Já está gerando', description: 'Espere a geração atual terminar.' })
+      return
+    }
+    const link = linkTeste.trim()
+    if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(link)) {
+      toast({
+        title: 'Link inválido',
+        description: 'Cole o endereço completo da notícia, começando com http:// ou https://.',
+      })
+      return
+    }
+    setGerandoLink(true)
+    setResultadoTeste(null)
+    try {
+      // Lê a notícia do link (valida, extrai título e texto, grava ou reutiliza).
+      const leitura: any = await pb.send('/backend/v1/teste/por_link', {
+        method: 'POST',
+        body: { cliente: clienteId, link },
+      })
+      // Mesma rota do "Gerar um de cada", agora apontando para a notícia do link.
+      const r: any = await pb.send('/backend/v1/teste/um_por_tipo', {
+        method: 'POST',
+        body: { cliente: clienteId, noticia: leitura.noticia_id },
+      })
+      setResultadoTeste(r)
+      const criados = r?.criados || []
+      if (r.ok) {
+        toast({
+          title: 'Teste gerado',
+          description: `${criados.length} criativo(s) a partir da notícia do link. Estão em Aprovar, marcados como teste.`,
+        })
+      } else {
+        toast({ title: 'Não gerou', description: r.mensagem || 'Veja o detalhe abaixo.' })
+      }
+    } catch (err: any) {
+      const msg = err?.response?.message || 'Não consegui ler a notícia desse link.'
+      toast({ title: 'Falhou', description: msg })
+    } finally {
+      setGerandoLink(false)
     }
   }
 
@@ -439,6 +508,40 @@ export default function Disparar() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
+          {/* TESTE POR LINK (antes de "Limpar testes", pedido do Carlos): cola a
+             URL da notícia e a bancada gera os criativos a partir dela. */}
+          <div className="space-y-1.5">
+            <Label htmlFor="link-noticia-teste" className="text-xs">
+              Gerar teste a partir de um link
+            </Label>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                id="link-noticia-teste"
+                type="url"
+                inputMode="url"
+                placeholder="https://… cole aqui o link da notícia"
+                value={linkTeste}
+                onChange={(e) => setLinkTeste(e.target.value)}
+                className="h-9 max-w-md flex-1"
+                autoComplete="off"
+              />
+              <Button
+                onClick={testarPorLink}
+                variant="outline"
+                size="sm"
+                className="h-9"
+                disabled={gerandoLink || linkTeste.trim() === ''}
+              >
+                <Link2 className="h-3.5 w-3.5 mr-1.5" />
+                {gerandoLink ? 'Lendo a notícia e gerando…' : 'Gerar do link'}
+              </Button>
+            </div>
+            <p className="text-[11px]">
+              Cola o link de uma notícia e gera um criativo de cada tipo a partir dela, igual ao
+              &quot;Gerar um de cada&quot;. Não coleta, não publica e não consome o limite do dia.
+            </p>
+          </div>
+
           <p className="text-xs leading-relaxed">
             Gera <strong>um criativo de cada tipo ativo</strong> a partir da notícia mais recente,
             cada um com a montagem do seu tipo. O disparo normal decide o formato pelo canal — então
