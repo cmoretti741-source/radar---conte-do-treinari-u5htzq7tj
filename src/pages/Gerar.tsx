@@ -457,26 +457,40 @@ export default function Gerar() {
       const usd = r?.estimativa_por_imagem?.usd
       const custo = usd ? ` · ~US$ ${(Number(usd) * r.geradas).toFixed(3)}` : ''
 
-      toast({
-        title:
-          falhas > 0
-            ? `${r.geradas} de ${r.cenas_pedidas} cenas geradas`
-            : `${r.geradas} cena(s) gerada(s)`,
-        description:
-          falhas > 0
-            ? `${falhas} falharam — veja o detalhe nos cards. Nada foi publicado.${custo}`
-            : `Gravadas na variante — entram no pacote baixado e no Higgsfield.${custo}`,
-        variant: falhas > 0 ? 'destructive' : undefined,
-      })
+      if (falhas > 0) {
+        // O motivo REAL de cada falha, em português, vem do hook
+        // (motivos_falha) — não mais um "veja o detalhe" genérico.
+        const motivos: string[] = Array.isArray(r.motivos_falha) ? r.motivos_falha : []
+        toast({
+          title: `${r.geradas} de ${r.cenas_pedidas} cenas geradas`,
+          description: motivos.slice(0, 3).join(' · ') || 'Falha na geração — tente de novo.',
+          variant: 'destructive',
+        })
+      } else {
+        toast({
+          title: `${r.geradas} cena(s) gerada(s)`,
+          description: `Gravadas na variante — entram no pacote baixado e no Higgsfield.${custo}`,
+        })
+      }
 
       await carregar()
     } catch (err: any) {
+      // "Something went wrong." é a mensagem PADRÃO do SDK do PocketBase para
+      // erro de rede sem corpo — acontecia quando o hook passava do prazo da
+      // conexão (7 cenas em série levavam 140s). O hook agora responde em
+      // tempo; se ainda cair, o aviso orienta sem culpar o usuário.
+      const bruta = String(err?.response?.message || err?.message || '')
+      const generica = bruta === '' || bruta === 'Something went wrong.'
       toast({
         title: 'Não gerou as cenas',
-        description:
-          err?.response?.message || err?.message || 'O servidor recusou a geração de imagem.',
+        description: generica
+          ? 'A geração demorou mais do que a conexão aceita e caiu. As cenas podem TER SIDO geradas — recarregue a página e confira as miniaturas antes de tentar de novo (cada tentativa custa crédito).'
+          : bruta || 'O servidor recusou a geração de imagem.',
         variant: 'destructive',
       })
+      // Se a conexão caiu mas o hook terminou do outro lado, as cenas estão
+      // gravadas — recarregar mostra as miniaturas sem gastar crédito de novo.
+      if (generica) await carregar()
     } finally {
       setGerandoCenas('')
     }

@@ -10,18 +10,22 @@
 //
 // Preço medido 04/12 via /estimate: 0.050 crédito = US$ 0.004 por imagem.
 //
-// PROMPT E MODELO NOVOS (correção do texto "maluco"): o soul/v2/standard é
+// PROMPT E MODELO (correção do texto "maluco"): o soul/v2/standard é
 // fotográfico e não sabe escrever — rendia letras inventadas e acentos
-// trocados. Toda lâmina vai agora para o Ideogram 4.0 (ideogram/v4.0), o
-// modelo de texto-em-cena disponível na API (verificado na doc oficial
-// docs.higgsfield.ai: endpoint POST /ideogram/v4.0, aceita 4:5 e
-// rendering_speed QUALITY/DEFAULT). GPT Image 2.5 e Nano Banana Pro não
-// existem como endpoints diretos nessa API (GPT Image 2.5 só dentro do fluxo
-// de brief do Ads Studio), então a alternativa prevista no pedido — "ou
-// Ideogram 4.0" — é a que vale.
+// trocados. Toda lâmina vai para o Ideogram 4.0 (ideogram/v4.0), o modelo de
+// texto-em-cena disponível na API (verificado na doc oficial docs.higgsfield.ai:
+// endpoint POST /ideogram/v4.0, aceita 4:5 e rendering_speed QUALITY/DEFAULT).
+// GPT Image 2.5 e Nano Banana Pro não existem como endpoints diretos nessa API.
 //
 // O prompt estrutural é TODO em inglês; a ÚNICA coisa em português é o texto
 // EXATO da lâmina entre aspas — é o que deve ser escrito dentro da imagem.
+//
+// POR QUE NÃO É "SUBMETER E ESPERAR" CENA POR CENA: medido 06/12, sete cenas
+// em série levavam 136-148s dentro do hook — a conexão caía no caminho antes
+// da resposta chegar ao navegador e o SDK do PocketBase mostrava a mensagem
+// genérica "Something went wrong." (erro de rede sem corpo). Agora TODAS as
+// cenas são submetidas de uma vez e consultadas em rodízio: o total cai para
+// a duração da cena mais lenta (~20-40s), dentro do prazo da conexão.
 //
 // Espelho obrigatório: src/lib/higgsfield.ts (frontend) — altere os DOIS.
 //
@@ -225,41 +229,76 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       timeout: 25,
     })
     if (resEst.statusCode === 403) {
-      return e.json(402, { ok: false, erro: 'carteira da API sem saldo (403)' })
+      return e.json(402, {
+        ok: false,
+        // `message` é o campo que o SDK do PocketBase mostra no toast;
+        // `erro` repete para quem lê o corpo cru.
+        message:
+          'A carteira da API do Higgsfield está sem saldo — recarregue os créditos e tente de novo.',
+        erro: 'A carteira da API do Higgsfield está sem saldo — recarregue os créditos e tente de novo.',
+      })
     }
     if (resEst.statusCode === 200) {
       try {
         estimativa = JSON.parse(texto(resEst))
       } catch (_) {}
     }
-  } catch (_) {}
+  } catch (errEst) {
+    console.log('imagem_briefing: estimate falhou: ' + String(errEst))
+  }
 
   // ------------------------------------------------------------------
-  // 3) Gerar cena por cena.
+  // 3) GERAR TODAS AS CENAS EM RODÍZIO (não mais cena por cena).
+  //
+  // Medido 06/12: sete cenas em série levavam 136-148s e a conexão caía no
+  // caminho antes da resposta chegar ao navegador ("Something went wrong.").
+  // Submetendo todas de uma vez e consultando em rodízio, o total cai para a
+  // duração da cena mais lenta (~20-40s).
   // ------------------------------------------------------------------
-  const TENTATIVAS = Number(corpo.tentativas || 25)
-  const INTERVALO_MS = Number(corpo.intervalo_ms || 2500)
+  const TENTATIVAS = Number(corpo.tentativas || 30)
+  const INTERVALO_MS = Number(corpo.intervalo_ms || 3000)
+  const PRAZO_MS = Number(corpo.prazo_ms || 150000)
+
+  // Motivos de erro em PORTUGUÊS — o que o Higgsfield devolve de errado vira
+  // uma frase que o usuário entende no toast (critério 3 do pedido).
+  function motivoEmPortugues(statusHttp, corpoResposta) {
+    const corpo = String(corpoResposta || '')
+    let motivo = ''
+    try {
+      const j = JSON.parse(corpo)
+      motivo = String((j && (j.message || j.error || j.detail)) || '')
+    } catch (_) {}
+    if (motivo === '') motivo = corpo.substring(0, 200)
+    if (statusHttp === 401 || statusHttp === 403)
+      return 'Credencial do Higgsfield recusada (HTTP ' + statusHttp + '). ' + motivo
+    if (statusHttp === 402) return 'Carteira do Higgsfield sem saldo ou limite atingido. ' + motivo
+    if (statusHttp === 429)
+      return (
+        'O Higgsfield recusou por excesso de chamadas (HTTP 429). Aguarde um pouco e tente de novo. ' +
+        motivo
+      )
+    if (statusHttp >= 500)
+      return (
+        'O Higgsfield está com erro interno (HTTP ' + statusHttp + '). Tente mais tarde. ' + motivo
+      )
+    return 'O Higgsfield recusou a cena (HTTP ' + statusHttp + '). ' + motivo
+  }
 
   const resultados = []
   let geradas = 0
 
+  // 3a. Submeter TODAS as cenas de uma vez.
   for (let c = 0; c < cenas.length; c++) {
     const cena = cenas[c]
     const item = { lamina: cena.indice, papel: cena.papel, ok: false }
-    const inicio = new Date().getTime()
-
-    // 3a. Submeter
-    let requestId = ''
-    let statusUrl = ''
     try {
       const res = $http.send({
         url: 'https://api.higgsfield.ai/' + modelo,
         method: 'POST',
         headers: { ...auth, 'Content-Type': 'application/json' },
         // Ideogram 4.0 (doc oficial): {prompt, aspect_ratio, rendering_speed}.
-        // A velocidade de renderização é o que diferencia a lâmina tipográfica
-        // (fundo liso, texto é todo o conteúdo) da lâmina com cena: QUALITY
-        // rende o texto com mais fidelidade, DEFAULT basta quando a cena
+        // QUALITY rende o texto com mais fidelidade na lâmina tipográfica
+        // (fundo liso, texto é todo o conteúdo); DEFAULT basta quando a cena
         // fotográfica domina a lâmina.
         body: JSON.stringify({
           prompt: cena.prompt,
@@ -270,8 +309,7 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       })
       item.submit = res.statusCode
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        item.erro = 'submissao recusada (' + res.statusCode + ')'
-        item.corpo = texto(res).substring(0, 300)
+        item.erro = motivoEmPortugues(res.statusCode, texto(res))
         resultados.push(item)
         continue
       }
@@ -280,118 +318,113 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
         j = JSON.parse(texto(res))
       } catch (_) {}
       if (!j) {
-        item.erro = 'resposta de submissao nao e JSON'
+        item.erro = 'A resposta de submissão do Higgsfield não é um JSON válido.'
         resultados.push(item)
         continue
       }
-      requestId = String(j.request_id || j.id || '')
-      statusUrl = String(j.status_url || '')
+      item.request_id = String(j.request_id || j.id || '')
+      item.status_url = String(j.status_url || '')
+      if (item.request_id === '') {
+        item.erro = 'A submissão do Higgsfield não devolveu request_id.'
+      }
     } catch (err) {
-      item.erro = 'falha ao submeter: ' + String(err)
-      resultados.push(item)
-      continue
+      item.erro = 'Falha de rede ao submeter a cena ao Higgsfield: ' + String(err)
     }
+    resultados.push(item)
+  }
 
-    if (requestId === '') {
-      item.erro = 'submissao sem request_id'
-      resultados.push(item)
-      continue
-    }
-    item.request_id = requestId
-
-    // 3b. Consultar até ficar pronto.
-    const urlStatus =
-      statusUrl !== '' && statusUrl.indexOf('https://api.higgsfield.ai') === 0
-        ? statusUrl
-        : 'https://api.higgsfield.ai/requests/' + requestId + '/status'
-
-    let urlArquivo = ''
-    let ultimoStatus = ''
-    for (let t = 0; t < TENTATIVAS; t++) {
+  // 3b. Consultar TODAS em rodízio até cada uma ter URL (ou o prazo acabar).
+  const inicio = new Date().getTime()
+  for (let t = 0; t < TENTATIVAS; t++) {
+    let pendentes = 0
+    for (let c = 0; c < resultados.length; c++) {
+      const item = resultados[c]
+      if (item.ok || item.erro || item.request_id === undefined || item.request_id === '') continue
+      pendentes++
       let j = null
       try {
+        const urlStatus =
+          item.status_url !== '' && item.status_url.indexOf('https://api.higgsfield.ai') === 0
+            ? item.status_url
+            : 'https://api.higgsfield.ai/requests/' + item.request_id + '/status'
         const res = $http.send({ url: urlStatus, method: 'GET', headers: auth, timeout: 25 })
         if (res.statusCode === 200) {
           try {
             j = JSON.parse(texto(res))
           } catch (_) {}
         } else {
-          ultimoStatus = 'http ' + res.statusCode
+          item.ultimo_status = 'http ' + res.statusCode
         }
       } catch (_) {}
 
-      if (j) {
-        ultimoStatus = String(j.status || j.state || '')
-        const baixo = ultimoStatus.toLowerCase()
+      if (!j) continue
+      item.ultimo_status = String(j.status || j.state || '')
+      const baixo = item.ultimo_status.toLowerCase()
 
-        // MEDIDO 04/12: a URL vem em images[].url na RAIZ, não em result.
-        let candidato = ''
-        if (j.images && j.images.length > 0) {
-          const im0 = j.images[0]
-          candidato = typeof im0 === 'string' ? im0 : im0 && im0.url ? im0.url : ''
-        }
-        if (candidato === '' && j.result) {
-          candidato =
-            j.result.url ||
-            j.result.image_url ||
-            (j.result.images &&
-              j.result.images[0] &&
-              (j.result.images[0].url || j.result.images[0])) ||
-            ''
-        }
-        if (candidato === '') candidato = j.url || j.image_url || ''
-
-        if (candidato !== '') {
-          urlArquivo = String(candidato)
-          break
-        }
-        if (
-          baixo === 'failed' ||
-          baixo === 'error' ||
-          baixo === 'canceled' ||
-          baixo === 'nsfw' ||
-          baixo === 'completed' ||
-          baixo === 'succeeded' ||
-          baixo === 'done'
-        )
-          break
+      // MEDIDO 04/12: a URL vem em images[].url na RAIZ, não em result.
+      let candidato = ''
+      if (j.images && j.images.length > 0) {
+        const im0 = j.images[0]
+        candidato = typeof im0 === 'string' ? im0 : im0 && im0.url ? im0.url : ''
       }
+      if (candidato === '' && j.result) {
+        candidato =
+          j.result.url ||
+          j.result.image_url ||
+          (j.result.images &&
+            j.result.images[0] &&
+            (j.result.images[0].url || j.result.images[0])) ||
+          ''
+      }
+      if (candidato === '') candidato = j.url || j.image_url || ''
 
+      if (candidato !== '') {
+        item.url = String(candidato)
+        continue // baixa e grava depois, na seção 3c
+      }
+      if (baixo === 'failed' || baixo === 'error' || baixo === 'canceled' || baixo === 'nsfw') {
+        item.erro =
+          'O Higgsfield não conseguiu gerar esta cena (status "' + item.ultimo_status + '").'
+        item.ultimo_status = ''
+      }
+    }
+    const faltam = resultados.filter((r) => !r.ok && !r.erro && r.url === undefined).length
+    if (faltam === 0 || new Date().getTime() - inicio > PRAZO_MS) break
+    if (pendentes > 0) {
       const alvo = new Date().getTime() + INTERVALO_MS
       while (new Date().getTime() < alvo) {}
     }
+  }
 
-    if (urlArquivo === '') {
-      item.erro = 'job nao devolveu arquivo'
-      item.ultimo_status = ultimoStatus
-      resultados.push(item)
-      continue
-    }
-    item.url = urlArquivo
-
-    // 3c. Baixar e guardar.
+  // 3c. Baixar e guardar, NA ORDEM das lâminas (o pareamento da montagem usa).
+  for (let c = 0; c < resultados.length; c++) {
+    const item = resultados[c]
+    if (item.erro || item.url === undefined || item.url === '') continue
+    const inicioCena = new Date().getTime()
     try {
-      const resArq = $http.send({ url: urlArquivo, method: 'GET', timeout: 60 })
+      const resArq = $http.send({ url: item.url, method: 'GET', timeout: 60 })
       if (resArq.statusCode < 200 || resArq.statusCode >= 300) {
-        item.erro = 'download falhou (' + resArq.statusCode + ')'
-        resultados.push(item)
+        item.erro = 'O download da cena falhou (HTTP ' + resArq.statusCode + ').'
         continue
       }
+      const cena = cenas[c]
       // O ordinal no nome garante a ORDEM que o pareamento da montagem usa.
       const nome =
-        'cena-' + String(cena.indice).padStart(2, '0') + '-' + requestId.substring(0, 8) + '.png'
+        'cena-' +
+        String(cena.indice).padStart(2, '0') +
+        '-' +
+        String(item.request_id).substring(0, 8) +
+        '.png'
       const arq = $filesystem.fileFromBytes(resArq.body, nome)
       variante.set('arquivos_gerados+', [arq])
       $app.save(variante)
       item.arquivo = nome
       item.ok = true
-      item.duracao_ms = new Date().getTime() - inicio
+      item.duracao_ms = new Date().getTime() - inicioCena
       geradas++
     } catch (err) {
-      item.erro = 'falha ao gravar: ' + String(err)
+      item.erro = 'Falha ao gravar a cena na variante: ' + String(err)
     }
-
-    resultados.push(item)
   }
 
   // Reler os nomes REAIS: o PocketBase prefixa o arquivo com o id do registro.
@@ -421,6 +454,9 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     $app.save(variante)
   } catch (_) {}
 
+  const motivosFalha = resultados
+    .filter((r) => !r.ok && r.erro)
+    .map((r) => 'lâmina ' + String(r.lamina) + ': ' + r.erro)
   return e.json(200, {
     ok: true,
     variante: varianteId,
@@ -429,6 +465,9 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     cenas_pedidas: cenas.length,
     geradas: geradas,
     falhas: cenas.length - geradas,
+    // Motivo REAL de cada falha, em português — o toast lê daqui quando a
+    // rodada termina com falhas (critério 3 do pedido).
+    motivos_falha: motivosFalha,
     estimativa_por_imagem: estimativa,
     resultados: resultados,
     arquivos: arquivosFinais,

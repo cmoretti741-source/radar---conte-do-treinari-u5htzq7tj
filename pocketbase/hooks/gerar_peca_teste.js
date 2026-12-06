@@ -43,6 +43,31 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
     }
   }
 
+  // Motivos de erro em PORTUGUÊS (mesmo padrão do gerar_imagem_briefing.js):
+  // o que o Higgsfield devolver de errado vira frase que o usuário entende.
+  function motivoEmPortugues(statusHttp, corpoResposta) {
+    const corpo2 = String(corpoResposta || '')
+    let motivo = ''
+    try {
+      const j = JSON.parse(corpo2)
+      motivo = String((j && (j.message || j.error || j.detail)) || '')
+    } catch (_) {}
+    if (motivo === '') motivo = corpo2.substring(0, 200)
+    if (statusHttp === 401 || statusHttp === 403)
+      return 'Credencial do Higgsfield recusada (HTTP ' + statusHttp + '). ' + motivo
+    if (statusHttp === 402) return 'Carteira do Higgsfield sem saldo ou limite atingido. ' + motivo
+    if (statusHttp === 429)
+      return (
+        'O Higgsfield recusou por excesso de chamadas (HTTP 429). Aguarde um pouco e tente de novo. ' +
+        motivo
+      )
+    if (statusHttp >= 500)
+      return (
+        'O Higgsfield está com erro interno (HTTP ' + statusHttp + '). Tente mais tarde. ' + motivo
+      )
+    return 'O Higgsfield recusou a lâmina (HTTP ' + statusHttp + '). ' + motivo
+  }
+
   // O prompt da peça inteira: cena + texto exato + composição.
   // Formato novo (ordem do Carlos, 04/12): descrição da cena (identidade
   // Treinari: preto #1a1a1a, dourado #c8a165, off-white), o texto EXATO entre
@@ -122,7 +147,7 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
       })
       item.submit = res.statusCode
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        item.erro = 'submissao ' + res.statusCode
+        item.erro = motivoEmPortugues(res.statusCode, texto(res))
         item.corpo = texto(res).substring(0, 300)
         resultados.push(item)
         continue
@@ -134,12 +159,12 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
       requestId = j ? String(j.request_id || j.id || '') : ''
       statusUrl = j ? String(j.status_url || '') : ''
     } catch (err) {
-      item.erro = 'rede: ' + String(err)
+      item.erro = 'Falha de rede ao submeter a lâmina ao Higgsfield: ' + String(err)
       resultados.push(item)
       continue
     }
     if (requestId === '') {
-      item.erro = 'sem request_id'
+      item.erro = 'A submissão do Higgsfield não devolveu request_id.'
       resultados.push(item)
       continue
     }
@@ -180,7 +205,7 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
     }
 
     if (urlArquivo === '') {
-      item.erro = 'sem arquivo'
+      item.erro = 'A lâmina não ficou pronta no prazo no Higgsfield.'
       resultados.push(item)
       continue
     }
