@@ -36,9 +36,10 @@ routerAdd('POST', '/backend/v1/gerar/imagem', (e) => {
     }
   }
 
-  // Slugs que aceitam text2image, do mais barato/rapido ao mais caro.
-  // soul/v2/standard e o medido: 0.05 credito.
-  const MODELO = String(corpo.modelo || 'higgsfield-ai/soul/v2/standard')
+  // Modelo padrao: ideogram/v4.0 (texto-em-cena). O soul/v2/standard e
+  // fotografico e nao sabe escrever — era a causa do texto "maluco" nas
+  // laminas; so pode entrar aqui se alguem pedir corpo.modelo explicito.
+  const MODELO = String(corpo.modelo || 'ideogram/v4.0')
   const prompt = String(corpo.prompt || '').trim()
   if (prompt === '') return e.json(400, { ok: false, erro: 'prompt vazio' })
 
@@ -57,7 +58,7 @@ routerAdd('POST', '/backend/v1/gerar/imagem', (e) => {
       url: 'https://api.higgsfield.ai/estimate/' + MODELO,
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: prompt }),
+      body: JSON.stringify({ prompt: prompt, aspect_ratio: '4:5', rendering_speed: 'DEFAULT' }),
       timeout: 25,
     })
     passos.push({ passo: 'estimate', status: resEst.statusCode })
@@ -81,7 +82,11 @@ routerAdd('POST', '/backend/v1/gerar/imagem', (e) => {
       url: 'https://api.higgsfield.ai/' + MODELO,
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: prompt }),
+      body: JSON.stringify({
+        prompt: prompt,
+        aspect_ratio: '4:5',
+        rendering_speed: 'DEFAULT',
+      }),
       timeout: 40,
     })
     passos.push({ passo: 'submit', status: res.statusCode })

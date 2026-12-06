@@ -100,11 +100,9 @@ routerAdd('POST', '/backend/v1/higgsfield/sonda', (e) => {
       tentar('Key ID:Secret (formato da doc)', { Authorization: 'Key ' + keyId + ':' + keySecret }),
     )
     if (corpo.estimar === true) {
-      const MODELOS = [
-        'higgsfield-ai/soul/v2/standard',
-        'bytedance/seedream/v4/text-to-image',
-        'higgsfield-ai/soul/v2',
-      ]
+      // O fluxo real usa ideogram/v4.0 (texto-em-cena); soul/v2/standard só
+      // fica aqui como referência de preço, para comparar a carteira.
+      const MODELOS = ['ideogram/v4.0', 'higgsfield-ai/soul/v2/standard']
       saida.estimativas = []
       for (let m = 0; m < MODELOS.length; m++) saida.estimativas.push(estimar(MODELOS[m]))
     }

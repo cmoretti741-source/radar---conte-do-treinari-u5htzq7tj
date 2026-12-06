@@ -4,17 +4,21 @@
 // pronto para enviar ao Higgsfield — com as cenas/lâminas e os prompts de
 // imagem. Este módulo monta esse JSON a partir do briefing gravado na variante.
 //
-// NOVO FORMATO DO PROMPT (pedido do Carlos): cada prompt de imagem traz
-// (a) a descrição da cena da lâmina (vertical 4:5, identidade Treinari:
-// preto #1a1a1a, dourado #c8a165, off-white), (b) o texto EXATO da lâmina
-// entre aspas, para ser escrito dentro da imagem, (c) a tipografia descrita
-// por atributos — nunca pelo nome da fonte — e (d) posição e contraste
-// declarados. Nenhuma menção a faixa preta com filete dourado (a montagem
-// local de imagens foi eliminada; quem compõe a lâmina é o modelo).
+// PROMPT ESTRUTURAL EM INGLÊS (correção do texto "maluco"): o modelo de
+// imagem misturava a instrução com o texto a renderizar e inventava letras
+// ("Essa sungraoarg io dimtuin..."). A partir daqui a instrução estrutural é
+// toda em inglês e a ÚNICA coisa em português no prompt é o texto EXATO da
+// lâmina, entre aspas — é o que deve ser escrito dentro da imagem.
 //
-// Cada item indica também o modelo de renderização de texto recomendado:
-// GPT Image 2.5 para lâmina tipográfica, Nano Banana Pro quando o texto cai
-// dentro de uma cena fotográfica.
+// MODELO: nada mais vai para o soul/v2/standard (fotográfico, não sabe
+// escrever). Toda lâmina vai para o Ideogram 4.0 (ideogram/v4.0), o modelo de
+// texto-em-cena disponível na API da conta — verificado na doc oficial
+// (docs.higgsfield.ai, endpoint POST /ideogram/v4.0, aceita 4:5). GPT Image 2.5
+// e Nano Banana Pro não existem como endpoints diretos nessa API (GPT Image 2.5
+// só aparece dentro do fluxo de brief do Ads Studio), então a alternativa
+// prevista no pedido — "ou Ideogram 4.0" — é a que vale.
+//
+// Espelho obrigatório: gerar_imagem_briefing.js (backend) — altere os DOIS.
 
 export type ItemHiggsfield = {
   lamina: number
@@ -23,6 +27,7 @@ export type ItemHiggsfield = {
   prompt_imagem: string
   gera_imagem: boolean
   modelo_renderizacao_texto: string
+  modelo_endpoint: string
   fala?: string
   duracao_segundos?: number
 }
@@ -64,53 +69,47 @@ export function geraImagem(l: {
   return String(l?.texto || '') !== '' || String(l?.imagem || '') !== ''
 }
 
-// Modelo de renderização de texto recomendado: texto dentro de cena
-// fotográfica pede Nano Banana Pro; lâmina tipográfica (fundo liso) rende
-// melhor no GPT Image 2.5.
-const MODELO_TEXTO_CENA = 'Nano Banana Pro'
-const MODELO_TEXTO_TIPOGRAFICO = 'GPT Image 2.5'
+// Modelo de renderização de texto: o mesmo para tipográfica e cena, porque é
+// o único de texto-em-cena exposto na API da conta. O nome legível fica no
+// instrucoes-higgsfield.json; o endpoint vai junto, pronto para enviar.
+export const MODELO_TEXTO_CENA = 'Ideogram 4.0'
+export const MODELO_TEXTO_TIPOGRAFICO = 'Ideogram 4.0'
+export const ENDPOINT_IMAGEM = 'ideogram/v4.0'
 
-// Monta o prompt da lâmina no formato do Carlos: cena + texto exato entre
-// aspas + tipografia por atributos + posição/contraste. Sem faixa preta,
-// sem filete, sem logotipo, sem números, sem marca d'água.
+// Monta o prompt da lâmina: instrução estrutural em INGLÊS, com o texto EXATO
+// da lâmina entre aspas em português — e nada mais em português. Cena vertical
+// 4:5 com a identidade Treinari, tipografia por atributos (sem nome de fonte),
+// lower third, contraste alto. Sem faixa preta, sem filete, sem logo, sem
+// marca d'água. Espelho de montarPromptImagem em gerar_imagem_briefing.js.
 export function montarPromptImagem(cena: string, textoLamina: string, temCena: boolean): string {
   const partes: string[] = []
 
   if (temCena && cena !== '') {
     partes.push(
-      'Cena da lâmina, em post vertical 4:5, identidade Treinari ' +
-        '(preto #1a1a1a, dourado #c8a165 e off-white): ' +
-        cena,
+      'Editorial vertical 4:5 Instagram post. Scene: ' +
+        cena +
+        '. Brand palette: deep black #1a1a1a, warm gold #c8a165 and off-white; cinematic soft light.',
     )
   } else {
     partes.push(
-      'Peça tipográfica, em post vertical 4:5, identidade Treinari: fundo liso em ' +
-        'preto #1a1a1a, iluminação suave e uniforme, sem cena fotográfica.',
+      'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
+        'smooth even lighting, no photographic scene, minimal subtle warm gold #c8a165 accents.',
     )
   }
 
   if (textoLamina !== '') {
     partes.push(
-      'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar ' +
-        'nenhuma palavra: "' +
+      'Render the exact Portuguese text "' +
         textoLamina +
-        '"',
-    )
-
-    partes.push(
-      'Tipografia: sans-serif bold condensed, caixa alta, grande, em off-white com leve ' +
-        'sombra para contraste; acentuação correta, palavras completas e nítidas, sem cortes.',
-    )
-
-    partes.push(
-      'Posição: texto posicionado no terço inferior da composição, com a área calma da ' +
-        'cena reservada para o texto e contraste alto entre o texto e o fundo.',
+        '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
+        'high contrast against a calm area of the background. Spell every word and accent ' +
+        'exactly as written, complete words, sharp and legible, no cropped text.',
     )
   }
 
   partes.push(
-    "Nenhum outro texto na imagem: sem logotipo, sem números, sem marca d'água, sem " +
-      'endereço, sem telefone, sem link, sem assinatura.',
+    'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
+      'no phone, no link, no signature.',
   )
 
   return partes.join(' ')
@@ -142,6 +141,7 @@ export function montarInstrucoesHiggsfield(
         : '',
       gera_imagem: gera,
       modelo_renderizacao_texto: comCena ? MODELO_TEXTO_CENA : MODELO_TEXTO_TIPOGRAFICO,
+      modelo_endpoint: ENDPOINT_IMAGEM,
       ...(l?.fala ? { fala: String(l.fala) } : {}),
       ...(l?.duracao ? { duracao_segundos: Number(l.duracao) } : {}),
     }

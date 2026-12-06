@@ -26,7 +26,10 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
     return e.badRequestError('Credencial do Higgsfield ausente.')
   }
   const auth = { Authorization: 'Key ' + keyId + ':' + keySecret }
-  const MODELO = String(corpo.modelo || 'higgsfield-ai/soul/v2/standard')
+  // Ideogram 4.0: modelo de texto-em-cena (o soul/v2/standard é fotográfico e
+  // não sabe escrever — era a causa do texto "maluco"). Verificado na doc
+  // oficial: POST /ideogram/v4.0 aceita {prompt, aspect_ratio, rendering_speed}.
+  const MODELO = String(corpo.modelo || 'ideogram/v4.0')
 
   function texto(res) {
     try {
@@ -48,33 +51,32 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
   // com filete dourado: essa instrução foi removida de todos os códigos.
   // Sem contato escrito (número/link/@), sem logo, sem marca d'água.
   function montarPrompt(cena, textoLamina, temCena, papel) {
+    // Espelho do prompt estrutural em inglês de montarPromptImagem
+    // (src/lib/higgsfield.ts e gerar_imagem_briefing.js): instrução toda em
+    // inglês, a ÚNICA coisa em português é o texto EXATO da lâmina entre aspas.
     const partes = []
     if (temCena) {
-      partes.push('Cena: ' + cena)
+      partes.push(
+        'Editorial vertical 4:5 Instagram post. Scene: ' +
+          cena +
+          '. Brand palette: deep black #1a1a1a, warm gold #c8a165 and off-white; cinematic soft light.',
+      )
     } else {
       partes.push(
-        'Cena: composição vertical 4:5 com identidade Treinari — superfície escura lisa ' +
-          'na cor preta #1a1a1a, iluminação suave e uniforme, detalhes discretos em dourado ' +
-          '#c8a165 e off-white, sem rostos e sem objetos chamando atenção',
+        'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
+          'smooth even lighting, no photographic scene, minimal subtle warm gold #c8a165 accents.',
       )
     }
     partes.push(
-      'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar uma palavra: "' +
+      'Render the exact Portuguese text "' +
         textoLamina +
-        '"',
+        '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
+        'high contrast against a calm area of the background. Spell every word and accent ' +
+        'exactly as written, complete words, sharp and legible, no cropped text.',
     )
     partes.push(
-      'Tipografia do texto: sans-serif bold condensed, caixa alta, grande, em off-white ' +
-        'com leve sombra para contraste, acentuação correta, alinhado à esquerda.',
-    )
-    partes.push(
-      'Posição do texto: posicionada no terço inferior da composição, com a área calma ' +
-        'da cena reservada para o texto; o texto deve estar nítido, completo, sem cortar ' +
-        'palavras e sem erro de ortografia.',
-    )
-    partes.push(
-      'Não escreva nenhum outro texto na imagem: sem logotipo, sem números, sem marca ' +
-        "d'água, sem endereço, sem telefone, sem link, sem assinatura.",
+      'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
+        'no phone, no link, no signature.',
     )
     return partes.join(' ')
   }
@@ -111,7 +113,11 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
         url: 'https://api.higgsfield.ai/' + MODELO,
         method: 'POST',
         headers: { ...auth, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt }),
+        body: JSON.stringify({
+          prompt: prompt,
+          aspect_ratio: '4:5',
+          rendering_speed: temCena ? 'DEFAULT' : 'QUALITY',
+        }),
         timeout: 40,
       })
       item.submit = res.statusCode

@@ -57,10 +57,10 @@ routerAdd('POST', '/backend/v1/higgsfield/rotas', (e) => {
 
   const saida = {}
   saida.submit = []
-  // Candidatos de submissao. Corpo vazio: nao gera nada em nenhum caso.
+  // Candidatos de submissao. Corpo vazio (ou prompt inofensivo, no Ideogram,
+  // que valida o campo): nao gera nada em nenhum caso.
+  saida.submit.push(tentar('POST', 'ideogram/v4.0', { prompt: 'x' }))
   saida.submit.push(tentar('POST', 'higgsfield-ai/soul/v2/standard', {}))
-  saida.submit.push(tentar('POST', 'v1/higgsfield-ai/soul/v2/standard', {}))
-  saida.submit.push(tentar('POST', 'generate/higgsfield-ai/soul/v2/standard', {}))
   saida.submit.push(tentar('POST', 'requests', {}))
 
   // GETs conhecidos, so para confirmar que a base responde.

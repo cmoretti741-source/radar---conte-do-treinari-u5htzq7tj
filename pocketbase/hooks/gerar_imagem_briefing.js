@@ -10,6 +10,21 @@
 //
 // Preço medido 04/12 via /estimate: 0.050 crédito = US$ 0.004 por imagem.
 //
+// PROMPT E MODELO NOVOS (correção do texto "maluco"): o soul/v2/standard é
+// fotográfico e não sabe escrever — rendia letras inventadas e acentos
+// trocados. Toda lâmina vai agora para o Ideogram 4.0 (ideogram/v4.0), o
+// modelo de texto-em-cena disponível na API (verificado na doc oficial
+// docs.higgsfield.ai: endpoint POST /ideogram/v4.0, aceita 4:5 e
+// rendering_speed QUALITY/DEFAULT). GPT Image 2.5 e Nano Banana Pro não
+// existem como endpoints diretos nessa API (GPT Image 2.5 só dentro do fluxo
+// de brief do Ads Studio), então a alternativa prevista no pedido — "ou
+// Ideogram 4.0" — é a que vale.
+//
+// O prompt estrutural é TODO em inglês; a ÚNICA coisa em português é o texto
+// EXATO da lâmina entre aspas — é o que deve ser escrito dentro da imagem.
+//
+// Espelho obrigatório: src/lib/higgsfield.ts (frontend) — altere os DOIS.
+//
 // Regras: R-31 (só aprovada gera mídia), R-33 (falha não troca de provedor),
 // nada publica, credencial nunca no código.
 routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
@@ -91,45 +106,38 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   }
 
   // ------------------------------------------------------------------
-  // Prompt no formato v0.0.322+ (espelho de montarPromptImagem em
+  // Prompt estrutural em INGLÊS (espelho de montarPromptImagem em
   // src/lib/higgsfield.ts): cena vertical 4:5 com a identidade Treinari,
-  // texto EXATO da lâmina entre aspas para ser escrito dentro da imagem,
-  // tipografia por atributos (sem nome de fonte) e posição no terço
-  // inferior com área calma e contraste alto. Sem faixa preta, sem filete.
+  // o texto EXATO da lâmina entre aspas em português — a ÚNICA coisa em
+  // português no prompt — tipografia por atributos (sem nome de fonte),
+  // lower third, contraste alto. Sem faixa preta, sem filete.
   // ------------------------------------------------------------------
   function montarPromptImagem(cena, textoLamina) {
     const partes = []
     if (cena !== '') {
       partes.push(
-        'Cena da lâmina, em post vertical 4:5, identidade Treinari ' +
-          '(preto #1a1a1a, dourado #c8a165 e off-white): ' +
-          cena,
+        'Editorial vertical 4:5 Instagram post. Scene: ' +
+          cena +
+          '. Brand palette: deep black #1a1a1a, warm gold #c8a165 and off-white; cinematic soft light.',
       )
     } else {
       partes.push(
-        'Peça tipográfica, em post vertical 4:5, identidade Treinari: fundo liso em ' +
-          'preto #1a1a1a, iluminação suave e uniforme, sem cena fotográfica.',
+        'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
+          'smooth even lighting, no photographic scene, minimal subtle warm gold #c8a165 accents.',
       )
     }
     if (textoLamina !== '') {
       partes.push(
-        'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar ' +
-          'nenhuma palavra: "' +
+        'Render the exact Portuguese text "' +
           textoLamina +
-          '"',
-      )
-      partes.push(
-        'Tipografia: sans-serif bold condensed, caixa alta, grande, em off-white com leve ' +
-          'sombra para contraste; acentuação correta, palavras completas e nítidas, sem cortes.',
-      )
-      partes.push(
-        'Posição: texto posicionado no terço inferior da composição, com a área calma da ' +
-          'cena reservada para o texto e contraste alto entre o texto e o fundo.',
+          '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
+          'high contrast against a calm area of the background. Spell every word and accent ' +
+          'exactly as written, complete words, sharp and legible, no cropped text.',
       )
     }
     partes.push(
-      "Nenhum outro texto na imagem: sem logotipo, sem números, sem marca d'água, sem " +
-        'endereço, sem telefone, sem link, sem assinatura.',
+      'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
+        'no phone, no link, no signature.',
     )
     return partes.join(' ')
   }
@@ -166,7 +174,10 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   if (keyId === '' || keySecret === '') {
     return e.badRequestError('Nenhuma credencial do Higgsfield disponível (provedor ou secrets).')
   }
-  if (modelo === '') modelo = 'higgsfield-ai/soul/v2/standard'
+  // Modelo ÚNICO de texto-em-cena exposto na API da conta (verificado na doc
+  // oficial): Ideogram 4.0. O provedor cadastrado ainda pode sobrescrever via
+  // cfg.modelo / corpo.modelo, mas o padrão nunca volta a ser o soul/v2.
+  if (modelo === '') modelo = 'ideogram/v4.0'
 
   const auth = { Authorization: 'Key ' + keyId + ':' + keySecret }
 
@@ -181,6 +192,9 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     cenas.push({
       indice: i + 1,
       papel: String(laminas[i].papel || laminas[i].nome || ''),
+      // tem_cena separa lâmina com cena fotográfica de lâmina tipográfica
+      // (fundo liso): só o payload de submissão usa isso (rendering_speed).
+      tem_cena: cenaDescrita !== '',
       prompt: montarPromptImagem(cenaDescrita, String(laminas[i].texto || '')),
     })
   }
@@ -207,7 +221,7 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       url: 'https://api.higgsfield.ai/estimate/' + modelo,
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: cenas[0].prompt }),
+      body: JSON.stringify({ prompt: cenas[0].prompt, aspect_ratio: '4:5' }),
       timeout: 25,
     })
     if (resEst.statusCode === 403) {
@@ -242,7 +256,16 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
         url: 'https://api.higgsfield.ai/' + modelo,
         method: 'POST',
         headers: { ...auth, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: cena.prompt }),
+        // Ideogram 4.0 (doc oficial): {prompt, aspect_ratio, rendering_speed}.
+        // A velocidade de renderização é o que diferencia a lâmina tipográfica
+        // (fundo liso, texto é todo o conteúdo) da lâmina com cena: QUALITY
+        // rende o texto com mais fidelidade, DEFAULT basta quando a cena
+        // fotográfica domina a lâmina.
+        body: JSON.stringify({
+          prompt: cena.prompt,
+          aspect_ratio: '4:5',
+          rendering_speed: cena.tem_cena ? 'DEFAULT' : 'QUALITY',
+        }),
         timeout: 40,
       })
       item.submit = res.statusCode
