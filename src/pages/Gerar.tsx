@@ -37,7 +37,6 @@ import {
   RefreshCw,
   Upload,
   Volume2,
-  LayoutTemplate,
   Package,
   Sparkles,
   XCircle,
@@ -50,9 +49,8 @@ import {
   mimeDeExt,
   type ArquivoCriativo,
 } from '@/lib/drive'
-import { montarLamina, papelDaLamina, dataUrlParaBlob, type PapelDiagrama } from '@/lib/diagramador'
 import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnectors'
-import { montarZip, baixarBlob, blobParaBytes, textoParaBytes } from '@/lib/zip'
+import { montarZip, baixarBlob, textoParaBytes } from '@/lib/zip'
 import { ehArtigo } from '@/lib/criativos'
 import { montarInstrucoesHiggsfield } from '@/lib/higgsfield'
 
@@ -112,9 +110,8 @@ type VarianteLinha = {
   cenas_pendentes: number
   // Midia ja gerada nesta variante (audios/imagens no proprio registro).
   arquivos_gerados: string[]
-  // Saida do TIPO, lida do briefing: "texto" e artigo (nao se diagrama em
-  // peca), "1080x1350" e feed. Sem isso o card oferecia "Montar peças" para
-  // artigo e entregava 7 JPEGs de 1080x1350 no lugar de um texto.
+  // Saida do TIPO, lida do briefing: "texto" e artigo (o produto é o texto,
+  // sem peça), "1080x1350" e feed (as imagens nascem no Higgsfield).
   saida: string
   unidade: string
   // O texto aprovado. Só é usado nos tipos com saída "texto": ali o produto
@@ -146,10 +143,8 @@ export default function Gerar() {
   const [resultado, setResultado] = useState<any | null>(null)
   const [entregando, setEntregando] = useState<string>('')
   const [narrando, setNarrando] = useState<string>('')
-  const [montando, setMontando] = useState<string>('')
-  // Cenas sendo geradas no Higgsfield (por variante). Estado separado do
-  // "Montar peças": são dois trabalhos diferentes e o botão precisa dizer qual
-  // está rodando.
+  // Cenas sendo geradas no Higgsfield (por variante). Estado separado dos
+  // demais botões: o botão precisa dizer qual trabalho está rodando.
   const [gerandoCenas, setGerandoCenas] = useState<string>('')
   const [empacotando, setEmpacotando] = useState<string>('')
   // Reconexao do Drive: o consentimento pode ser bloqueado como popup, e aí
@@ -157,11 +152,6 @@ export default function Gerar() {
   const [driveBusy, setDriveBusy] = useState(false)
   const [driveLink, setDriveLink] = useState<string | null>(null)
   const [driveErro, setDriveErro] = useState<string | null>(null)
-  // Peças montadas nesta sessão, por variante: o blob é o que sobe no Drive e
-  // o preview é só o que aparece na tela.
-  const [pecas, setPecasMap] = useState<
-    Record<string, Array<{ blob: Blob; preview: string; nome: string }>>
-  >({})
   // Id da variante cujo texto acabou de ser copiado: vira "Copiado" por 2 s.
   const [copiado, setCopiado] = useState('')
 
@@ -473,7 +463,7 @@ export default function Gerar() {
         description:
           falhas > 0
             ? `${falhas} falharam — veja o detalhe nos cards. Nada foi publicado.${custo}`
-            : `Gravadas na variante. Monte as peças de novo para usá-las.${custo}`,
+            : `Gravadas na variante — entram no pacote baixado e no Higgsfield.${custo}`,
         variant: falhas > 0 ? 'destructive' : undefined,
       })
 
@@ -491,185 +481,16 @@ export default function Gerar() {
   }
 
   /**
-   * Monta as PEÇAS a partir do briefing — a diagramação.
-   *
-   * Aqui está a diferença entre ter imagem e ter criativo: o texto do briefing
-   * vira JPEG 1080×1350 com fonte real, na mesma sessão, sem provedor novo.
-   * A imagem da cena só é usada se já existir em `arquivos_gerados`.
-   */
-  async function montarPecas(varianteId: string) {
-    setMontando(varianteId)
-    try {
-      const v: any = await pb.collection('variantes').getOne(varianteId)
-
-      // ARTIGO E TEXTO, NAO PECA. O tipo declara saida "texto": diagramar isso
-      // em JPEG 1080x1350 picava o paragrafo e entregava um carrossel
-      // disfarcado de artigo. Aqui a peca e o proprio texto.
-      if (String(v.briefing?.saida || '') === 'texto') {
-        toast({
-          title: 'Artigo é texto, não peça',
-          description:
-            'Este tipo entrega texto corrido e não se diagrama em lâmina. Use Entregar ou Baixar pacote.',
-        })
-        return
-      }
-
-      const laminas: any[] = v.briefing?.laminas || []
-      if (laminas.length === 0) {
-        toast({
-          title: 'Sem instruções',
-          description: 'Gere as instruções de IA no card de aprovação antes de montar.',
-        })
-        return
-      }
-
-      // CENAS DISPONÍVEIS.
-      //
-      // A lâmina diz o que quer em `l.imagem` (a cena descrita), mas a cena
-      // precisa existir como arquivo. `arquivos_gerados` é uma lista achatada,
-      // então o pareamento é por ORDEM: a n-ésima imagem encontrada é a cena
-      // da n-ésima lâmina que pede imagem.
-      //
-      // Se não houver imagem gerada, nenhuma lâmina recebe cena e o resultado é
-      // tipográfico — e a tela precisa AVISAR isso, em vez de dizer "7 peças
-      // montadas" como se estivesse tudo certo (foi o que aconteceu em 01/12).
-      const arquivos: string[] = Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []
-      const imagensGeradas = arquivos.filter((n) => /\.(png|jpe?g|webp)$/i.test(n))
-      const urlDaImagem = (nome: string) =>
-        pb.files.getURL({ id: v.id, collectionId: v.collectionId } as any, nome)
-
-      // PAREAMENTO POR NOME, NÃO POR ORDEM.
-      //
-      // Defeito medido em 04/12: o adaptador grava "cena-NN-<id>.png", onde NN
-      // é o número da LÂMINA. Mas o pareamento era por ordem na lista, e a
-      // lista acumula entre chamadas — na segunda geração, a lâmina 6 recebeu
-      // a imagem da lâmina 1. A foto ia para a peça errada, em silêncio.
-      //
-      // Agora: se o arquivo tem "cena-NN", ele pertence à lâmina NN. Arquivo
-      // sem esse padrão (imagem antiga, gerada por outra via) entra na fila
-      // por ordem, depois dos nomeados.
-      const cenaDaLamina = new Map<number, string>()
-      const semNome: string[] = []
-      for (const nome of imagensGeradas) {
-        const m = /cena[-_](\d{1,2})[-_]/i.exec(nome)
-        if (m) {
-          const n = Number(m[1])
-          // Se a lâmina já tem uma cena, mantém a PRIMEIRA: a variante pode ter
-          // gerações repetidas, e a primeira é a que o usuário viu.
-          if (!cenaDaLamina.has(n)) cenaDaLamina.set(n, nome)
-        } else {
-          semNome.push(nome)
-        }
-      }
-
-      // Quais lâminas o briefing marcou com cena (não tipográfica).
-      const pedeCena = (l: any) => {
-        const img = String(l?.imagem || '')
-        return img !== '' && img.indexOf('tipografico') !== 0
-      }
-      const laminasComCena = laminas.filter(pedeCena).length
-
-      const assinatura = 'Carlos Moretti'
-      const geradas: Array<{ nome: string; blob: Blob }> = []
-      let indiceCena = 0
-      let laminasComFoto = 0
-      let laminasComMarcador = 0
-
-      for (let i = 0; i < laminas.length; i++) {
-        const l = laminas[i]
-        // A cena desta lâmina: só existe se ela pede e há arquivo para ela.
-        // Primeiro pelo NOME (cena-NN), que é o pareamento correto; depois,
-        // por ordem, para imagem que não veio do adaptador.
-        let imagemUrl: string | null = null
-        if (pedeCena(l)) {
-          const porNome = cenaDaLamina.get(i + 1)
-          if (porNome) {
-            imagemUrl = urlDaImagem(porNome)
-          } else if (indiceCena < semNome.length) {
-            imagemUrl = urlDaImagem(semNome[indiceCena])
-            indiceCena++
-          }
-        }
-        // MARCADOR DE CENA (ordem do Carlos, 01/12): a lâmina que PEDE imagem e
-        // não tem foto recebe o lugar marcado — nada de tipográfico, que
-        // esconderia a falta. Não gasta crédito: é desenho no canvas.
-        const pediuCena = pedeCena(l)
-        let papel: PapelDiagrama = papelDaLamina(
-          l.papel || l.nome || '',
-          i,
-          laminas.length,
-          !!imagemUrl,
-        )
-        if (pediuCena && !imagemUrl && papel !== 'cta') papel = 'capa_sem_foto'
-        if (papel === 'capa') laminasComFoto++
-        if (papel === 'capa_sem_foto') laminasComMarcador++
-        const { dataUrl } = await montarLamina({
-          texto: String(l.texto || ''),
-          papel,
-          imagemUrl: papel === 'capa' ? imagemUrl : null,
-          assinatura,
-          // O formato vem do briefing (saida do tipo). Sem isso o Reels saía
-          // 1080×1350 e o outdoor também — proporção errada nos dois.
-          saida: String(v.briefing?.saida || v.saida || ''),
-        })
-        geradas.push({
-          nome: `peca-${String(i + 1).padStart(2, '0')}.jpg`,
-          blob: dataUrlParaBlob(dataUrl),
-        })
-      }
-
-      // Mostra na tela e deixa pronto para o Entregar.
-      setPecasMap((m) => ({
-        ...m,
-        [varianteId]: geradas.map((g) => ({
-          blob: g.blob,
-          preview: URL.createObjectURL(g.blob),
-          nome: g.nome,
-        })),
-      }))
-
-      // AVISO HONESTO (correção do Carlos, 01/12).
-      //
-      // Ele abriu o card vendo "7 peça(s) montada(s)" e nenhuma imagem, com o
-      // briefing pedindo três. O toast dizia "peças montadas" como se estivesse
-      // tudo certo. Agora, quando o briefing pede cena e não há cena gerada,
-      // a tela DIZ isso — montar tipográfico é o comportamento certo, o
-      // silêncio é que era o defeito.
-      // O marcador "aqui vai uma imagem" é o comportamento pedido nesta fase
-      // (sem gastar crédito). O toast só informa quantas lâminas o levaram —
-      // não é erro, é estado conhecido.
-      if (laminasComMarcador > 0) {
-        toast({
-          title: `Montado com ${laminasComMarcador} marcador(es) de imagem`,
-          description:
-            `${geradas.length} lâmina(s) prontas. ${laminasComMarcador} trazem "aqui vai uma imagem" ` +
-            'no lugar da foto. Nenhum crédito gasto.',
-        })
-      } else {
-        toast({
-          title: 'Peças montadas',
-          description: `${geradas.length} peça(s) ${String(v.briefing?.saida || v.saida || '1080×1350')} prontas. Use Entregar para gravar no Drive.`,
-        })
-      }
-    } catch (err: any) {
-      toast({
-        title: 'Não montou',
-        description: err?.message || 'Falha ao desenhar as peças.',
-      })
-    } finally {
-      setMontando('')
-    }
-  }
-
-  /**
    * BAIXA O PACOTE (.zip) do criativo — o caminho que funciona sem conector.
    *
    * O Drive dentro do app está bloqueado pela plataforma ("Connectors are not
-   * enabled for this app."). Em vez de travar o trabalho, junta as peças
-   * montadas, o áudio da narração, o briefing e um leia-me num arquivo único
-   * para o usuário baixar e arrastar no Drive.
+   * enabled for this app."). Em vez de travar o trabalho, junta os textos das
+   * lâminas, a mídia gerada no backend (áudio), o briefing e o leia-me num
+   * arquivo único para o usuário baixar e arrastar no Drive.
    *
-   * Nada aqui publica. O pacote é o mesmo conteúdo que o Drive receberia.
+   * As IMAGENS não vêm daqui: a lâmina inteira é composta no Higgsfield a
+   * partir do instrucoes-higgsfield.json (ordem do Carlos, 04/12). Nada aqui
+   * desenha imagem — e nada aqui publica.
    */
   async function baixarPacote(varianteId: string) {
     setEmpacotando(varianteId)
@@ -685,7 +506,8 @@ export default function Gerar() {
 
       // INSTRUÇÕES PARA O HIGGSFIELD. O carrossel é montado na ferramenta
       // externa: o pacote tem que levar o JSON de cenas com os prompts de
-      // imagem, pronto para enviar — foi o que faltou no relato do Carlos.
+      // imagem no formato cena + texto entre aspas + tipografia + posição,
+      // além do modelo de renderização de texto recomendado.
       // Sem briefing gravado, o pacote AVISA (não sai vazio em silêncio).
       const instrucoes = montarInstrucoesHiggsfield(briefing, {
         tipo: tipoNome,
@@ -742,13 +564,7 @@ export default function Gerar() {
         return
       }
 
-      // 1. Peças montadas nesta sessão (JPEG)
-      const montadas = pecas[v.id] || []
-      for (const p of montadas) {
-        arquivos.push({ nome: p.nome, dados: await blobParaBytes(p.blob) })
-      }
-
-      // 2. Mídia gerada pelo backend (áudio da narração), baixada do Radar
+      // 1. Mídia gerada pelo backend (áudio da narração), baixada do Radar
       const gerados: string[] = Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []
       for (const nome of gerados) {
         try {
@@ -807,16 +623,15 @@ export default function Gerar() {
         `Gancho: ${gancho}`,
         `Gerado em: ${new Date().toLocaleString('pt-BR')}`,
         '',
-        `Peças montadas nesta sessão: ${montadas.length}`,
         `Mídia gerada no backend: ${gerados.length}`,
         '',
         'COMO USAR',
-        '1. Arraste esta pasta para o seu Google Drive.',
-        '2. As peças .jpg estão prontas para publicar (1080x1350).',
+        '1. instrucoes-higgsfield.json é o que monta as lâminas: envia cada prompt de imagem ao Higgsfield.',
+        '2. O texto exato de cada lâmina já vai entre aspas no prompt, com tipografia e posição.',
         '3. O .mp3 é a narração, quando o tipo pede voz.',
-        '4. briefing.json e os .txt são o registro do que foi aprovado.',
+        '4. briefing.json e os peca-*.txt são o registro do que foi aprovado.',
         instrucoes
-          ? '5. instrucoes-higgsfield.json tem as cenas e os prompts de imagem para enviar ao Higgsfield.'
+          ? '5. Envie os prompts ao Higgsfield no modelo indicado em modelo_renderizacao_texto de cada lâmina.'
           : '5. ATENCAO: SEM instruções-higgsfield.json — este card ainda não tem instruções geradas.',
         '',
         'Nada aqui foi publicado. A publicação é outra etapa.',
@@ -880,9 +695,8 @@ export default function Gerar() {
   /**
    * Copia o texto do artigo.
    *
-   * O artigo não tem peça para montar: o produto final é o texto, e o destino
-   * é o LinkedIn. Copiar é a ação que ele realmente faz depois de aprovar —
-   * antes o card só tinha "Montar peças" desabilitado sem dizer o porquê.
+   * O artigo não tem peça: o produto final é o texto, e o destino é o
+   * LinkedIn. Copiar é a ação que ele realmente faz depois de aprovar.
    */
   async function copiarTexto(l: VarianteLinha) {
     try {
@@ -905,8 +719,8 @@ export default function Gerar() {
    * Entrega o criativo no Drive.
    *
    * Grava o que já existe de forma definitiva: o texto de cada peça, o
-   * briefing, a ficha e o manifest. As peças diagramadas nesta sessão e a
-   * mídia que o backend gerou (áudio da narração) entram como binário.
+   * briefing, a ficha e o manifest. A mídia que o backend gerou (áudio da
+   * narração, cenas do Higgsfield) entra como binário.
    */
   async function entregar(varianteId: string) {
     setEntregando(varianteId)
@@ -971,15 +785,9 @@ export default function Gerar() {
         ordem: 1,
         briefing,
         pecas: pecasTexto,
-        // Binários que sobem junto: 1) as peças diagramadas nesta sessão
-        // (blob já em memória) e 2) a mídia que o backend gerou (baixada
-        // pela URL). collectionId vem do REGISTRO (pbc_...).
+        // Binários que sobem junto: a mídia que o backend gerou (áudio da
+        // narração), baixada pela URL. collectionId vem do REGISTRO (pbc_...).
         midia: [
-          ...(pecas[v.id] || []).map((p) => ({
-            nome: p.nome,
-            mime: 'image/jpeg',
-            blob: p.blob,
-          })),
           ...(Array.isArray(v.arquivos_gerados) ? v.arquivos_gerados : []).map((nome: string) => ({
             nome,
             mime: mimeDeExt(String(nome).split('.').pop() || ''),
@@ -1233,10 +1041,9 @@ export default function Gerar() {
                       </div>
                     )}
 
-                    {/* ARTIGO: o produto final é o TEXTO. Antes o card mostrava
-                        "Montar peças" desabilitado, sem explicar por quê, e o
-                        texto aprovado não aparecia em lugar nenhum desta tela.
-                        Agora o card traz o texto, para ler e copiar. */}
+                    {/* ARTIGO: o produto final é o TEXTO. Antes o card não dava
+acesso ao texto aprovado em lugar nenhum desta tela.
+Agora o card traz o texto, para ler e copiar. */}
                     {l.saida === 'texto' && (
                       <details className="mt-2 rounded-md border bg-secondary/40 p-2">
                         <summary className="cursor-pointer text-xs font-medium text-foreground select-none">
@@ -1246,29 +1053,6 @@ export default function Gerar() {
                           {l.texto || '(sem texto)'}
                         </p>
                       </details>
-                    )}
-
-                    {(pecas[l.id] || []).length > 0 && (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
-                        {(pecas[l.id] || []).map((p, i) => (
-                          <img
-                            key={i}
-                            src={p.preview}
-                            alt={`Peça ${i + 1}`}
-                            className="h-28 w-auto rounded border"
-                          />
-                        ))}
-                        <span className="text-xs text-muted-foreground">
-                          {(pecas[l.id] || []).length} peça(s) montada(s) — {l.saida || '1080×1350'}
-                          {/* Sem imagem gerada, a lâmina que pede cena leva o
-                              marcador "aqui vai uma imagem". O selo avisa antes
-                              de montar (caso de 01/12). */}
-                          {l.arquivos_gerados.filter((n) => /\.(png|jpe?g|webp)$/i.test(n))
-                            .length === 0 && (
-                            <span className="text-amber-600"> — marcador de imagem</span>
-                          )}
-                        </span>
-                      </div>
                     )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">
@@ -1289,26 +1073,7 @@ export default function Gerar() {
                         )}
                         {copiado === l.id ? 'Copiado' : 'Copiar texto'}
                       </Button>
-                    ) : (
-                      <Button
-                        variant="default"
-                        size="sm"
-                        onClick={() => montarPecas(l.id)}
-                        disabled={montando === l.id || !l.tem_briefing}
-                        title={
-                          l.tem_briefing
-                            ? 'Desenhar as peças a partir do briefing'
-                            : 'Gere as instruções de IA antes'
-                        }
-                      >
-                        {montando === l.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <LayoutTemplate className="h-4 w-4" />
-                        )}
-                        Montar peças
-                      </Button>
-                    )}
+                    ) : null}
                     {/* GERAR CENAS (Higgsfield) — pedido do Carlos em 04/12.
                         Só aparece em tipo COM imagem: carrossel, reels, outdoor,
                         estático e filme. Artigo é texto e não tem cena.
@@ -1334,24 +1099,6 @@ export default function Gerar() {
                         {gerandoCenas === l.id
                           ? `Gerando ${l.cenas_pendentes}…`
                           : `Gerar ${l.cenas_pendentes} cena(s)`}
-                      </Button>
-                    )}
-                    {temNarracao(l) && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => montarPecas(l.id)}
-                        disabled={!l.tem_briefing}
-                        title={
-                          l.tem_briefing ? 'Diagramar as peças' : 'Gere as instruções de IA antes'
-                        }
-                      >
-                        {montando === l.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <LayoutTemplate className="h-4 w-4" />
-                        )}
-                        Montar peças
                       </Button>
                     )}
                     {l.saida !== 'texto' && (

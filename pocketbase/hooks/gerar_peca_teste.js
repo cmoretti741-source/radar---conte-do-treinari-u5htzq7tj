@@ -41,30 +41,40 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
   }
 
   // O prompt da peça inteira: cena + texto exato + composição.
-  // Regras que vêm do projeto: texto ocupa ~1/3 de baixo, fundo preto sólido,
-  // filete dourado #c8a165, sem contato escrito (número/link/@), sem logo.
+  // Formato novo (ordem do Carlos, 04/12): descrição da cena (identidade
+  // Treinari: preto #1a1a1a, dourado #c8a165, off-white), o texto EXATO entre
+  // aspas para ser escrito dentro da imagem, tipografia por ATRIBUTOS (nunca
+  // pelo nome da fonte) e posição/contraste declarados. Nada de faixa preta
+  // com filete dourado: essa instrução foi removida de todos os códigos.
+  // Sem contato escrito (número/link/@), sem logo, sem marca d'água.
   function montarPrompt(cena, textoLamina, temCena, papel) {
     const partes = []
     if (temCena) {
       partes.push('Cena: ' + cena)
     } else {
-      partes.push('Fundo: superfície escura lisa, cor #1a1a1a, iluminação suave e uniforme')
+      partes.push(
+        'Cena: composição vertical 4:5 com identidade Treinari — superfície escura lisa ' +
+          'na cor preta #1a1a1a, iluminação suave e uniforme, detalhes discretos em dourado ' +
+          '#c8a165 e off-white, sem rostos e sem objetos chamando atenção',
+      )
     }
     partes.push(
-      'Composição de post vertical 4:5 para Instagram. A parte de baixo da imagem, ' +
-        'cerca de um terço da altura, tem uma faixa preta sólida com um filete fino dourado ' +
-        'no alto da faixa.',
-    )
-    partes.push(
-      'Dentro da faixa preta, escreva EXATAMENTE este texto em português, em letras brancas ' +
-        'grandes e legíveis, acentuação correta, fonte sem serifa, alinhado à esquerda: "' +
+      'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar uma palavra: "' +
         textoLamina +
         '"',
     )
     partes.push(
-      'O texto deve estar nítido, completo, sem cortar palavras e sem erro de ortografia. ' +
-        'Não escreva nenhum outro texto na imagem: sem marca, sem logotipo, sem endereço, ' +
-        'sem telefone, sem link, sem número, sem assinatura.',
+      'Tipografia do texto: sans-serif bold condensed, caixa alta, grande, em off-white ' +
+        'com leve sombra para contraste, acentuação correta, alinhado à esquerda.',
+    )
+    partes.push(
+      'Posição do texto: posicionada no terço inferior da composição, com a área calma ' +
+        'da cena reservada para o texto; o texto deve estar nítido, completo, sem cortar ' +
+        'palavras e sem erro de ortografia.',
+    )
+    partes.push(
+      'Não escreva nenhum outro texto na imagem: sem logotipo, sem números, sem marca ' +
+        "d'água, sem endereço, sem telefone, sem link, sem assinatura.",
     )
     return partes.join(' ')
   }
