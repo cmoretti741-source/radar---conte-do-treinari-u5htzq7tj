@@ -42,14 +42,26 @@ export type InstrucoesHiggsfield = {
   gerado_em: string
 }
 
-// Uma lâmina pede cena quando o campo imagem descreve uma cena (a convenção
-// do projeto: "tipografico: ..." é fundo sólido, sem IA de imagem). O detector
-// espelha o que o backend usa — texto que não começa com "tipografico" é
-// prompt de cena.
+// Uma lâmina tem cena descrita quando o campo imagem descreve uma cena (a
+// convenção do projeto: "tipografico: ..." é fundo sólido, sem cena). Lâmina
+// tipográfica também vira imagem no Higgsfield — só que como peça tipográfica.
 export function pedeCena(l: { imagem?: string }): boolean {
   const img = String(l?.imagem || '')
   if (img === '') return false
   return img.indexOf('tipografico') !== 0
+}
+
+// Toda lâmina do carrossel vira imagem (cena ou tipográfica), exceto as de
+// narração (áudio). Espelho de geraImagem em gerar_imagem_briefing.js.
+export function geraImagem(l: {
+  papel?: string
+  nome?: string
+  texto?: string
+  imagem?: string
+}): boolean {
+  const papel = String(l?.papel || l?.nome || '').toLowerCase()
+  if (papel.indexOf('narracao') === 0) return false
+  return String(l?.texto || '') !== '' || String(l?.imagem || '') !== ''
 }
 
 // Modelo de renderização de texto recomendado: texto dentro de cena
@@ -72,27 +84,29 @@ export function montarPromptImagem(cena: string, textoLamina: string, temCena: b
     )
   } else {
     partes.push(
-      'Cena da lâmina, em post vertical 4:5, identidade Treinari: superfície lisa em ' +
-        'preto #1a1a1a, iluminação suave e uniforme, composição minimalista e elegante.',
+      'Peça tipográfica, em post vertical 4:5, identidade Treinari: fundo liso em ' +
+        'preto #1a1a1a, iluminação suave e uniforme, sem cena fotográfica.',
     )
   }
 
-  partes.push(
-    'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar ' +
-      'nenhuma palavra: "' +
-      textoLamina +
-      '"',
-  )
+  if (textoLamina !== '') {
+    partes.push(
+      'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar ' +
+        'nenhuma palavra: "' +
+        textoLamina +
+        '"',
+    )
 
-  partes.push(
-    'Tipografia: sans-serif bold condensed, caixa alta, grande, em off-white com leve ' +
-      'sombra para contraste; acentuação correta, palavras completas e nítidas, sem cortes.',
-  )
+    partes.push(
+      'Tipografia: sans-serif bold condensed, caixa alta, grande, em off-white com leve ' +
+        'sombra para contraste; acentuação correta, palavras completas e nítidas, sem cortes.',
+    )
 
-  partes.push(
-    'Posição: texto posicionado no terço inferior da composição, com a área calma da ' +
-      'cena reservada para o texto e contraste alto entre o texto e o fundo.',
-  )
+    partes.push(
+      'Posição: texto posicionado no terço inferior da composição, com a área calma da ' +
+        'cena reservada para o texto e contraste alto entre o texto e o fundo.',
+    )
+  }
 
   partes.push(
     "Nenhum outro texto na imagem: sem logotipo, sem números, sem marca d'água, sem " +
@@ -116,16 +130,18 @@ export function montarInstrucoesHiggsfield(
   if (laminas.length === 0) return null
 
   const cenas: ItemHiggsfield[] = laminas.map((l: any, i: number) => {
-    const prompt = String(l?.imagem || '')
-    const cena = pedeCena(l)
+    const gera = geraImagem(l)
+    const comCena = pedeCena(l)
     const texto = String(l?.texto || '')
     return {
       lamina: i + 1,
       papel: String(l?.papel || ''),
       texto,
-      prompt_imagem: cena ? montarPromptImagem(prompt, texto, cena) : '',
-      gera_imagem: cena,
-      modelo_renderizacao_texto: cena ? MODELO_TEXTO_CENA : MODELO_TEXTO_TIPOGRAFICO,
+      prompt_imagem: gera
+        ? montarPromptImagem(comCena ? String(l.imagem) : '', texto, comCena)
+        : '',
+      gera_imagem: gera,
+      modelo_renderizacao_texto: comCena ? MODELO_TEXTO_CENA : MODELO_TEXTO_TIPOGRAFICO,
       ...(l?.fala ? { fala: String(l.fala) } : {}),
       ...(l?.duracao ? { duracao_segundos: Number(l.duracao) } : {}),
     }

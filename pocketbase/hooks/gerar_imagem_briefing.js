@@ -76,10 +76,18 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     return e.badRequestError('A variante não tem briefing com lâminas.')
   }
 
-  // Convenção do projeto: "tipografico: ..." é fundo sólido, não gera cena.
+  // Convenção do projeto: "tipografico: ..." é fundo sólido, sem cena — mas
+  // a lâmina tipográfica TAMBÉM vira imagem (peça tipográfica no Higgsfield).
+  // Espelho de geraImagem em src/lib/higgsfield.ts: toda lâmina com texto ou
+  // imagem gera, exceto narração (áudio).
   function pedeCena(l) {
     const img = String((l && l.imagem) || '')
     return img !== '' && img.indexOf('tipografico') !== 0
+  }
+  function geraImagem(l) {
+    const papel = String((l && (l.papel || l.nome)) || '').toLowerCase()
+    if (papel.indexOf('narracao') === 0) return false
+    return String((l && l.texto) || '') !== '' || String((l && l.imagem) || '') !== ''
   }
 
   // ------------------------------------------------------------------
@@ -99,24 +107,26 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       )
     } else {
       partes.push(
-        'Cena da lâmina, em post vertical 4:5, identidade Treinari: superfície lisa em ' +
-          'preto #1a1a1a, iluminação suave e uniforme, composição minimalista e elegante.',
+        'Peça tipográfica, em post vertical 4:5, identidade Treinari: fundo liso em ' +
+          'preto #1a1a1a, iluminação suave e uniforme, sem cena fotográfica.',
       )
     }
-    partes.push(
-      'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar ' +
-        'nenhuma palavra: "' +
-        textoLamina +
-        '"',
-    )
-    partes.push(
-      'Tipografia: sans-serif bold condensed, caixa alta, grande, em off-white com leve ' +
-        'sombra para contraste; acentuação correta, palavras completas e nítidas, sem cortes.',
-    )
-    partes.push(
-      'Posição: texto posicionado no terço inferior da composição, com a área calma da ' +
-        'cena reservada para o texto e contraste alto entre o texto e o fundo.',
-    )
+    if (textoLamina !== '') {
+      partes.push(
+        'Escreva dentro da imagem, EXATAMENTE este texto em português, sem alterar ' +
+          'nenhuma palavra: "' +
+          textoLamina +
+          '"',
+      )
+      partes.push(
+        'Tipografia: sans-serif bold condensed, caixa alta, grande, em off-white com leve ' +
+          'sombra para contraste; acentuação correta, palavras completas e nítidas, sem cortes.',
+      )
+      partes.push(
+        'Posição: texto posicionado no terço inferior da composição, com a área calma da ' +
+          'cena reservada para o texto e contraste alto entre o texto e o fundo.',
+      )
+    }
     partes.push(
       "Nenhum outro texto na imagem: sem logotipo, sem números, sem marca d'água, sem " +
         'endereço, sem telefone, sem link, sem assinatura.',
@@ -165,12 +175,13 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   // ------------------------------------------------------------------
   const cenas = []
   for (let i = 0; i < laminas.length; i++) {
-    if (!pedeCena(laminas[i])) continue
+    if (!geraImagem(laminas[i])) continue
     if (soLaminas.length > 0 && soLaminas.indexOf(i + 1) < 0) continue
+    const cenaDescrita = pedeCena(laminas[i]) ? String(laminas[i].imagem) : ''
     cenas.push({
       indice: i + 1,
       papel: String(laminas[i].papel || laminas[i].nome || ''),
-      prompt: montarPromptImagem(String(laminas[i].imagem || ''), String(laminas[i].texto || '')),
+      prompt: montarPromptImagem(cenaDescrita, String(laminas[i].texto || '')),
     })
   }
 

@@ -52,7 +52,7 @@ import {
 import { ConnectPopupBlockedError, connect, disconnect } from '@/lib/skipConnectors'
 import { montarZip, baixarBlob, textoParaBytes } from '@/lib/zip'
 import { ehArtigo } from '@/lib/criativos'
-import { montarInstrucoesHiggsfield } from '@/lib/higgsfield'
+import { geraImagem, montarInstrucoesHiggsfield } from '@/lib/higgsfield'
 import { GradeMidias } from '@/components/gerar/GradeMidias'
 import { tokenArquivos, baixarMidia, urlMidia } from '@/lib/midias'
 
@@ -258,14 +258,11 @@ export default function Gerar() {
           texto: v.texto || '',
           aprovado_em: v.aprovado_em || '',
           papeis_narracao: temNarracaoNoBriefing,
-          // Cenas que o briefing pede e que ainda não têm imagem. A convenção:
-          // "tipografico: ..." não é cena.
+          // Cenas que o briefing pede e que ainda não têm imagem. Toda lâmina
+          // vira imagem (cena ou tipográfica), exceto narração — ver geraImagem.
           cenas_pendentes: (() => {
             if (!temBriefing) return 0
-            const pedem = (br.laminas as any[]).filter((l: any) => {
-              const img = String(l?.imagem || '')
-              return img !== '' && img.indexOf('tipografico') !== 0
-            }).length
+            const pedem = (br.laminas as any[]).filter((l: any) => geraImagem(l)).length
             // Conta só cenas NOMEADAS por lâmina (cena-NN). Contar qualquer
             // imagem subestimava o que falta: em 04/12, 3 imagens nomeadas
             // fizeram o botão anunciar "3 cenas" quando faltavam 4 — a de
