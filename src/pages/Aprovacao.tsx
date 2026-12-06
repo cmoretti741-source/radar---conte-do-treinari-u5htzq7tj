@@ -76,6 +76,8 @@ export default function Aprovacao() {
 
   const [canal, setCanal] = useState('todos')
   const [angulo, setAngulo] = useState('todos')
+  const [tipo, setTipo] = useState('todos')
+  const [tipos, setTipos] = useState<{ id: string; nome: string }[]>([])
 
   useEffect(() => {
     if (!pb.authStore.isValid) {
@@ -84,8 +86,25 @@ export default function Aprovacao() {
     }
     carregar()
     carregarMotivos()
+    carregarTipos()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Tipos de criativo cadastrados, na mesma convenção das outras telas
+  // (Aprovados/Motores): getFullList ordenado por nome.
+  async function carregarTipos() {
+    try {
+      const lista = await pb
+        .collection('tipos_criativo')
+        .getFullList<{ id: string; nome: string }>({
+          sort: 'nome',
+          requestKey: null,
+        })
+      setTipos(lista)
+    } catch {
+      setTipos([])
+    }
+  }
 
   // Motivos de descarte cadastrados na configuração, na mesma ordem da aba.
   async function carregarMotivos() {
@@ -128,7 +147,10 @@ export default function Aprovacao() {
   }, [variantes])
 
   const filtradas = variantes.filter(
-    (v) => (canal === 'todos' || v.canal === canal) && (angulo === 'todos' || v.angulo === angulo),
+    (v) =>
+      (canal === 'todos' || v.canal === canal) &&
+      (angulo === 'todos' || v.angulo === angulo) &&
+      (tipo === 'todos' || v.tipo_criativo === tipo),
   )
 
   function textoAtual(v: Variante) {
@@ -226,6 +248,19 @@ export default function Aprovacao() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Select value={tipo} onValueChange={(v) => setTipo(v || 'todos')}>
+            <SelectTrigger className="w-[190px] h-9">
+              <SelectValue placeholder="Tipo de post" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos os tipos</SelectItem>
+              {tipos.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Select value={canal} onValueChange={(v) => setCanal(v || 'todos')}>
             <SelectTrigger className="w-[190px] h-9">
               <SelectValue placeholder="Canal" />
