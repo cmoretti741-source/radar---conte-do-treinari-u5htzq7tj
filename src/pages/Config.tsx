@@ -40,6 +40,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Pencil, Plus, Search, Trash2, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { GradeRedeTipos } from '@/components/config/GradeRedeTipos'
 import { EditorReceita } from '@/components/config/EditorReceita'
+import { EditorGeracaoImagem } from '@/components/config/EditorGeracaoImagem'
 
 type Registro = Record<string, any>
 
@@ -572,8 +573,14 @@ export default function Config() {
         </div>
       )}
 
+      {/* GERAÇÃO DE IMAGEM (pedido do Carlos, 08/12): o que era fixo no código
+          — templates de prompt, cores, tipografia, modelo/aspect_ratio/speed —
+          editável aqui como dado. A fonte de verdade é a coleção
+          config_geracao_imagem, lida pelos 3 caminhos de geração. */}
+      {aba === 'geracao_imagem' && <EditorGeracaoImagem />}
+
       {/* A grade de vínculo mora AQUI, dentro do cadastro de rede: ele abre
-          "Canais" e vê o que cada rede aceita, sem procurar em outro menu. */}
+          "Canais" e vê o que cada rede aceita publicar, sem procurar em outro menu. */}
       {aba === 'canais' && (
         <div className="pt-4 border-t space-y-3">
           <div>

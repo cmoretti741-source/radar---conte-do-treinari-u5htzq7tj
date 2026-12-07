@@ -31,6 +31,78 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
   // oficial: POST /ideogram/v4.0 aceita {prompt, aspect_ratio, rendering_speed}.
   const MODELO = String(corpo.modelo || 'ideogram/v4.0')
 
+  // ------------------------------------------------------------------
+  // CONFIG DE GERAÇÃO DE IMAGEM (aba "Geração de imagem" em /painel/config) —
+  // a MESMA fonte de verdade do gerar_imagem_briefing.js e de
+  // src/lib/higgsfield.ts. Template gravado manda; sem registro, o fallback é
+  // o bloco hardcode de sempre (com o endurecimento de ornamentos).
+  // ------------------------------------------------------------------
+  function lerCfgImagem() {
+    try {
+      const cfgs = $app.findRecordsByFilter('config_geracao_imagem', '', '', 1, 0)
+      if (cfgs.length === 0) return null
+      const rec = cfgs[0]
+      return {
+        template_com_cena: String(rec.getString('template_com_cena') || ''),
+        template_tipografico: String(rec.getString('template_tipografico') || ''),
+        template_texto: String(rec.getString('template_texto') || ''),
+        template_fecho: String(rec.getString('template_fecho') || ''),
+        cor_fundo: String(rec.getString('cor_fundo') || ''),
+        cor_destaque: String(rec.getString('cor_destaque') || ''),
+        cor_texto: String(rec.getString('cor_texto') || ''),
+        tipografia_peso: String(rec.getString('tipografia_peso') || ''),
+        tipografia_estilo: String(rec.getString('tipografia_estilo') || ''),
+        tipografia_caixa_alta: rec.getBool('tipografia_caixa_alta'),
+        tipografia_descricao: String(rec.getString('tipografia_descricao') || ''),
+        posicao_texto: String(rec.getString('posicao_texto') || ''),
+        aspect_ratio: String(rec.getString('aspect_ratio') || ''),
+        rendering_speed_com_cena: String(rec.getString('rendering_speed_com_cena') || ''),
+        rendering_speed_tipografico: String(rec.getString('rendering_speed_tipografico') || ''),
+      }
+    } catch (_) {
+      return null
+    }
+  }
+  const cfgImagem = lerCfgImagem()
+
+  function preencherPlaceholders(tpl, valores) {
+    let saida = String(tpl === null || tpl === undefined ? '' : tpl)
+    const nomes = Object.keys(valores)
+    for (let i = 0; i < nomes.length; i++) {
+      saida = saida.split('{' + nomes[i] + '}').join(String(valores[nomes[i]]))
+    }
+    return saida
+  }
+
+  function montarPromptPadrao(cena, textoLamina, temCena) {
+    const partes = []
+    if (temCena) {
+      partes.push(
+        'Editorial vertical 4:5 Instagram post. Scene: ' +
+          cena +
+          '. Brand palette: deep black #1a1a1a, warm gold #c8a165 and off-white; cinematic soft light.',
+      )
+    } else {
+      partes.push(
+        'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
+          'smooth even lighting, no photographic scene, no decorative lines, shapes or ornaments ' +
+          'in the background, minimal subtle warm gold #c8a165 accents.',
+      )
+    }
+    partes.push(
+      'Render the exact Portuguese text "' +
+        textoLamina +
+        '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
+        'high contrast against a calm area of the background. Spell every word and accent ' +
+        'exactly as written, complete words, sharp and legible, no cropped text.',
+    )
+    partes.push(
+      'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
+        'no phone, no link, no signature.',
+    )
+    return partes.join(' ')
+  }
+
   function texto(res) {
     try {
       if (typeof res.body === 'string') return res.body
@@ -79,31 +151,41 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
     // Espelho do prompt estrutural em inglês de montarPromptImagem
     // (src/lib/higgsfield.ts e gerar_imagem_briefing.js): instrução toda em
     // inglês, a ÚNICA coisa em português é o texto EXATO da lâmina entre aspas.
-    const partes = []
-    if (temCena) {
-      partes.push(
-        'Editorial vertical 4:5 Instagram post. Scene: ' +
-          cena +
-          '. Brand palette: deep black #1a1a1a, warm gold #c8a165 and off-white; cinematic soft light.',
-      )
-    } else {
-      partes.push(
-        'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
-          'smooth even lighting, no photographic scene, minimal subtle warm gold #c8a165 accents.',
-      )
+    if (!cfgImagem) return montarPromptPadrao(cena, textoLamina, temCena)
+    const TIPOLinha = [
+      cfgImagem.tipografia_peso,
+      cfgImagem.tipografia_estilo,
+      cfgImagem.tipografia_caixa_alta ? 'all caps' : '',
+      cfgImagem.tipografia_descricao,
+    ]
+      .filter(function (p) {
+        return String(p || '') !== ''
+      })
+      .join(' ')
+    const valores = {
+      cena: cena,
+      texto: textoLamina,
+      tipografia: TIPOLinha,
+      posicao_texto: cfgImagem.posicao_texto,
+      cor_fundo: cfgImagem.cor_fundo,
+      cor_destaque: cfgImagem.cor_destaque,
+      cor_texto: cfgImagem.cor_texto,
+      aspect_ratio: cfgImagem.aspect_ratio || '4:5',
     }
+    const partes = []
     partes.push(
-      'Render the exact Portuguese text "' +
-        textoLamina +
-        '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
-        'high contrast against a calm area of the background. Spell every word and accent ' +
-        'exactly as written, complete words, sharp and legible, no cropped text.',
+      preencherPlaceholders(
+        temCena ? cfgImagem.template_com_cena : cfgImagem.template_tipografico,
+        valores,
+      ),
     )
-    partes.push(
-      'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
-        'no phone, no link, no signature.',
-    )
-    return partes.join(' ')
+    partes.push(preencherPlaceholders(cfgImagem.template_texto, valores))
+    partes.push(cfgImagem.template_fecho)
+    return partes
+      .filter(function (p) {
+        return String(p || '') !== ''
+      })
+      .join(' ')
   }
 
   // Uma lâmina por chamada, ou a lista que vier no corpo.
@@ -140,8 +222,10 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
         headers: { ...auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt: prompt,
-          aspect_ratio: '4:5',
-          rendering_speed: temCena ? 'DEFAULT' : 'QUALITY',
+          aspect_ratio: (cfgImagem && cfgImagem.aspect_ratio) || '4:5',
+          rendering_speed: temCena
+            ? (cfgImagem && cfgImagem.rendering_speed_com_cena) || 'DEFAULT'
+            : (cfgImagem && cfgImagem.rendering_speed_tipografico) || 'QUALITY',
         }),
         timeout: 40,
       })

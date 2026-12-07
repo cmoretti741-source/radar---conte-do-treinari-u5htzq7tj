@@ -33,6 +33,20 @@ export type ColecaoDef = {
 }
 
 export const COLECOES: ColecaoDef[] = [
+  // A aba "Geração de imagem" NÃO passa pelo formulário genérico: ela é um
+  // editor próprio (EditorGeracaoImagem) sobre a coleção config_geracao_imagem.
+  // Aqui entra só a entrada de menu; os campos ficam no editor.
+  {
+    chave: 'geracao_imagem',
+    rotulo: 'Geração de imagem',
+    singular: 'configuração de geração de imagem',
+    descricao:
+      'Templates de prompt, cores e tipografia da marca e parâmetros da chamada de imagem. ' +
+      'Editável aqui, sem mexer no código.',
+    campoExibicao: 'nome',
+    temCliente: false,
+    campos: [{ nome: 'nome', rotulo: 'Nome', tipo: 'text' }],
+  },
   {
     chave: 'fontes',
     rotulo: 'Fontes',
@@ -315,6 +329,30 @@ export const COLECOES: ColecaoDef[] = [
           'Instrução fixa que se aplica sempre que um criativo deste tipo é gerado. Inclua a seção "## Montagem" com como a peça é montada e o que ela não pode ter. Ao aprovar uma notícia, este texto vira as "Instruções para o criativo" dela. Obrigatória para aprovar.',
       },
       { nome: 'disponivel_na_versao', rotulo: 'Disponível nesta versão', tipo: 'bool' },
+      // EXCEÇÃO DE GERAÇÃO DE IMAGEM (pedido do Carlos, 08/12): opcional por
+      // campo — preenchido, sobrepõe o global da aba "Geração de imagem"
+      // (colecao config_geracao_imagem) só para este tipo.
+      {
+        nome: 'img_modelo',
+        rotulo: 'Imagem — modelo (exceção)',
+        tipo: 'text',
+        largura: 'metade',
+        ajuda: 'Opcional. Se preenchido, este tipo usa este modelo no lugar do global.',
+      },
+      {
+        nome: 'img_aspect_ratio',
+        rotulo: 'Imagem — proporção (exceção)',
+        tipo: 'text',
+        largura: 'metade',
+        ajuda: 'Opcional. Ex.: 1:1 ou 9:16. Vazio = usa o global (4:5).',
+      },
+      {
+        nome: 'img_rendering_speed',
+        rotulo: 'Imagem — velocidade (exceção)',
+        tipo: 'text',
+        largura: 'metade',
+        ajuda: 'Opcional. DEFAULT ou QUALITY. Vazio = usa o global.',
+      },
     ],
     dependentes: [
       { colecao: 'variantes', campo: 'tipo_criativo', descricao: 'variante(s) usam este tipo' },

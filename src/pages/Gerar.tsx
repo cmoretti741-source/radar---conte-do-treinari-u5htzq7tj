@@ -540,6 +540,9 @@ export default function Gerar() {
         gancho,
         veiculo: v.expand?.noticia?.fonte || '',
         tituloNoticia: v.expand?.noticia?.titulo || '',
+        // A exceção de imagem (modelo/proporção/velocidade) é por TIPO de
+        // criativo — o id vem do expand da variante.
+        tipoId: v.expand?.tipo_criativo?.id || '',
       })
 
       const arquivos: Array<{ nome: string; dados: Uint8Array }> = []

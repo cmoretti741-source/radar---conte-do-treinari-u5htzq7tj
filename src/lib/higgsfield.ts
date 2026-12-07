@@ -18,7 +18,25 @@
 // só aparece dentro do fluxo de brief do Ads Studio), então a alternativa
 // prevista no pedido — "ou Ideogram 4.0" — é a que vale.
 //
+// FONTE DE VERDADE (08/12): templates de prompt, cores, tipografia e os
+// parâmetros da chamada (modelo/aspect_ratio/rendering_speed) agora vivem na
+// coleção config_geracao_imagem, editáveis em /painel/config → aba
+// "Geração de imagem" (src/lib/configImagem.ts). Aqui só há a montagem do JSON
+// do pacote: lê a config, aplica a exceção do tipo de criativo e cai no
+// TEMPLATE_PADRAO (o template hardcoded de antes) se o registro não existir.
+//
 // Espelho obrigatório: gerar_imagem_briefing.js (backend) — altere os DOIS.
+
+import pb from './pocketbase/client'
+import {
+  carregarConfigImagem,
+  montarPromptImagemConfig,
+  modeloRenderizacaoTexto,
+  pegaExcecaoTipo,
+  fundirComExcecao,
+  type ConfigImagem,
+  type ExcecaoTipo,
+} from './configImagem'
 
 export type ItemHiggsfield = {
   lamina: number
@@ -74,53 +92,28 @@ export function geraImagem(l: {
   return String(l?.texto || '') !== '' || String(l?.imagem || '') !== ''
 }
 
-// Modelo de renderização de texto: o mesmo para tipográfica e cena, porque é
-// o único de texto-em-cena exposto na API da conta. O nome legível fica no
-// instrucoes-higgsfield.json; o endpoint vai junto, pronto para enviar.
+// Modelo de renderização de texto (legível, vai no instrucoes-higgsfield.json).
+// O endpoint de verdade é o modelo_padrao da config, que vai em modelo_endpoint.
 export const MODELO_TEXTO_CENA = 'Ideogram 4.0'
 export const MODELO_TEXTO_TIPOGRAFICO = 'Ideogram 4.0'
 export const ENDPOINT_IMAGEM = 'ideogram/v4.0'
 
-// Monta o prompt da lâmina: instrução estrutural em INGLÊS, com o texto EXATO
-// da lâmina entre aspas em português — e nada mais em português. Cena vertical
-// 4:5 com a identidade Treinari, tipografia por atributos (sem nome de fonte),
-// lower third, contraste alto. Sem faixa preta, sem filete, sem logo, sem
-// marca d'água. Espelho de montarPromptImagem em gerar_imagem_briefing.js.
-export function montarPromptImagem(cena: string, textoLamina: string, temCena: boolean): string {
-  const partes: string[] = []
-
-  if (temCena && cena !== '') {
-    partes.push(
-      'Editorial vertical 4:5 Instagram post. Scene: ' +
-        cena +
-        '. Brand palette: deep black #1a1a1a, warm gold #c8a165 and off-white; cinematic soft light.',
-    )
-  } else {
-    partes.push(
-      'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
-        'smooth even lighting, no photographic scene, minimal subtle warm gold #c8a165 accents.',
-    )
+async function lerExcecaoTipo(tipoId: string): Promise<ExcecaoTipo> {
+  if (!tipoId) return {}
+  try {
+    const tipo: any = await pb.collection('tipos_criativo').getOne(tipoId)
+    return pegaExcecaoTipo(tipo)
+  } catch (_) {
+    return {}
   }
-
-  if (textoLamina !== '') {
-    partes.push(
-      'Render the exact Portuguese text "' +
-        textoLamina +
-        '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
-        'high contrast against a calm area of the background. Spell every word and accent ' +
-        'exactly as written, complete words, sharp and legible, no cropped text.',
-    )
-  }
-
-  partes.push(
-    'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
-      'no phone, no link, no signature.',
-  )
-
-  return partes.join(' ')
 }
 
-export function montarInstrucoesHiggsfield(
+// Monta o JSON das instruções do Higgsfield a partir do briefing gravado.
+// Prompt da lâmina: montado pela CONFIG (template_com_cena / template_tipografico
+// + template_texto + template_fecho), com a exceção do tipo de criativo
+// sobreposta ao global. Sem registro na config, o fallback é o template
+// hardcode de sempre (TEMPLATE_PADRAO, dentro de configImagem.ts).
+export async function montarInstrucoesHiggsfield(
   briefing: any,
   meta: {
     tipo: string
@@ -128,10 +121,14 @@ export function montarInstrucoesHiggsfield(
     gancho: string
     veiculo?: string
     tituloNoticia?: string
+    tipoId?: string
   },
-): InstrucoesHiggsfield | null {
+): Promise<InstrucoesHiggsfield | null> {
   const laminas: any[] = (briefing && briefing.laminas) || []
   if (laminas.length === 0) return null
+  const config: ConfigImagem = await carregarConfigImagem()
+  const excecao = await lerExcecaoTipo(String(meta.tipoId || ''))
+  const efetivo = fundirComExcecao(config, excecao)
 
   const cenas: ItemHiggsfield[] = laminas.map((l: any, i: number) => {
     const gera = geraImagem(l)
@@ -142,11 +139,11 @@ export function montarInstrucoesHiggsfield(
       papel: String(l?.papel || ''),
       texto,
       prompt_imagem: gera
-        ? montarPromptImagem(comCena ? String(l.imagem) : '', texto, comCena)
+        ? montarPromptImagemConfig(comCena ? String(l.imagem || '') : '', texto, comCena, efetivo)
         : '',
       gera_imagem: gera,
-      modelo_renderizacao_texto: comCena ? MODELO_TEXTO_CENA : MODELO_TEXTO_TIPOGRAFICO,
-      modelo_endpoint: ENDPOINT_IMAGEM,
+      modelo_renderizacao_texto: modeloRenderizacaoTexto(comCena),
+      modelo_endpoint: efetivo.modelo_padrao,
       ...(l?.fala ? { fala: String(l.fala) } : {}),
       ...(l?.duracao ? { duracao_segundos: Number(l.duracao) } : {}),
     }

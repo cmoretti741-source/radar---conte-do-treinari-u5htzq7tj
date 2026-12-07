@@ -95,6 +95,80 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     return e.badRequestError('A variante não tem briefing com lâminas.')
   }
 
+  // ------------------------------------------------------------------
+  // CONFIG DE GERAÇÃO DE IMAGEM (aba "Geração de imagem" em /painel/config).
+  //
+  // Templates de prompt, cores da marca, tipografia, posição do texto, modelo,
+  // aspect_ratio e rendering_speed viram DADO na coleção config_geracao_imagem.
+  // A exceção POR TIPO DE CRIATIVO (tipos_criativo.imagem_*) sobrepõe o global
+  // quando preenchida. Sem registro, o fallback é o template hardcode de
+  // sempre — o comportamento não muda no lançamento.
+  // ------------------------------------------------------------------
+  function lerCamposConfig(rec) {
+    return {
+      template_com_cena: String(rec.getString('template_com_cena') || ''),
+      template_tipografico: String(rec.getString('template_tipografico') || ''),
+      template_texto: String(rec.getString('template_texto') || ''),
+      template_fecho: String(rec.getString('template_fecho') || ''),
+      cor_fundo: String(rec.getString('cor_fundo') || ''),
+      cor_destaque: String(rec.getString('cor_destaque') || ''),
+      cor_texto: String(rec.getString('cor_texto') || ''),
+      tipografia_peso: String(rec.getString('tipografia_peso') || ''),
+      tipografia_estilo: String(rec.getString('tipografia_estilo') || ''),
+      tipografia_caixa_alta: rec.getBool('tipografia_caixa_alta'),
+      tipografia_descricao: String(rec.getString('tipografia_descricao') || ''),
+      posicao_texto: String(rec.getString('posicao_texto') || ''),
+      modelo_padrao: String(rec.getString('modelo_padrao') || ''),
+      aspect_ratio: String(rec.getString('aspect_ratio') || ''),
+      rendering_speed_com_cena: String(rec.getString('rendering_speed_com_cena') || ''),
+      rendering_speed_tipografico: String(rec.getString('rendering_speed_tipografico') || ''),
+    }
+  }
+
+  let cfgImagem = null
+  try {
+    const cfgs = $app.findRecordsByFilter('config_geracao_imagem', '', '', 1, 0)
+    if (cfgs.length > 0) cfgImagem = lerCamposConfig(cfgs[0])
+  } catch (_) {
+    cfgImagem = null
+  }
+
+  let excecaoTipo = null
+  try {
+    const tipoId = variante.getString('tipo_criativo')
+    if (tipoId !== '') {
+      const t = $app.findRecordById('tipos_criativo', tipoId)
+      const exc = {
+        modelo_padrao: String(t.getString('imagem_modelo') || ''),
+        aspect_ratio: String(t.getString('imagem_aspect_ratio') || ''),
+        rendering_speed_com_cena: String(t.getString('imagem_rendering_speed_com_cena') || ''),
+        rendering_speed_tipografico: String(
+          t.getString('imagem_rendering_speed_tipografico') || '',
+        ),
+      }
+      if (
+        exc.modelo_padrao !== '' ||
+        exc.aspect_ratio !== '' ||
+        exc.rendering_speed_com_cena !== '' ||
+        exc.rendering_speed_tipografico !== ''
+      )
+        excecaoTipo = exc
+    }
+  } catch (_) {
+    excecaoTipo = null
+  }
+
+  // Preenche {placeholder} — apenas os nomes conhecidos; o que sobra fica cru
+  // (a tela de configuração valida antes de salvar).
+  function preencherPlaceholders(tpl, valores) {
+    let saida = String(tpl === null || tpl === undefined ? '' : tpl)
+    const nomes = Object.keys(valores)
+    for (let i = 0; i < nomes.length; i++) {
+      saida = saida.split('{' + nomes[i] + '}').join(String(valores[nomes[i]]))
+    }
+    return saida
+  }
+
   // Convenção do projeto: "tipografico: ..." é fundo sólido, sem cena — mas
   // a lâmina tipográfica TAMBÉM vira imagem (peça tipográfica no Higgsfield).
   // Espelho de geraImagem em src/lib/higgsfield.ts: toda lâmina com texto ou
@@ -115,13 +189,12 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   }
 
   // ------------------------------------------------------------------
-  // Prompt estrutural em INGLÊS (espelho de montarPromptImagem em
-  // src/lib/higgsfield.ts): cena vertical 4:5 com a identidade Treinari,
-  // o texto EXATO da lâmina entre aspas em português — a ÚNICA coisa em
-  // português no prompt — tipografia por atributos (sem nome de fonte),
-  // lower third, contraste alto. Sem faixa preta, sem filete.
+  // Prompt estrutural em INGLÊS com o template da config (aba "Geração de
+  // imagem"). Fallback: o bloco hardcode de sempre (idêntico ao TEMPLATE_PADRAO
+  // de src/lib/configImagem.ts). Espelho de montarPromptImagem em
+  // src/lib/higgsfield.ts.
   // ------------------------------------------------------------------
-  function montarPromptImagem(cena, textoLamina) {
+  function montarPromptImagemPadrao(cena, textoLamina) {
     const partes = []
     if (cena !== '') {
       partes.push(
@@ -132,7 +205,8 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     } else {
       partes.push(
         'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
-          'smooth even lighting, no photographic scene, minimal subtle warm gold #c8a165 accents.',
+          'smooth even lighting, no photographic scene, no decorative lines, shapes or ornaments ' +
+          'in the background, minimal subtle warm gold #c8a165 accents.',
       )
     }
     if (textoLamina !== '') {
@@ -150,7 +224,6 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     )
     return partes.join(' ')
   }
-
   // ------------------------------------------------------------------
   // 1) Credencial: provedor cadastrado tem prioridade; sem ele, usa as
   //    chaves do Higgsfield nos secrets (estado medido em 04/12).
@@ -283,6 +356,36 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     return valor
   }
 
+  // ------------------------------------------------------------------
+  // 2) Parâmetros EFETIVOS da chamada: exceção do tipo > config global >
+  //    gabarito do provedor > valores hardcode de sempre. A config vira a
+  //    fonte de verdade editável; o gabarito (Motores) continua valendo se a
+  //    config não tiver o campo.
+  // ------------------------------------------------------------------
+  const ASPECT =
+    (excecaoTipo && excecaoTipo.aspect_ratio) ||
+    (cfgImagem && cfgImagem.aspect_ratio) ||
+    (gabarito && gabarito.aspect_ratio ? String(gabarito.aspect_ratio) : '') ||
+    '4:5'
+  const SPEED_COM_CENA =
+    (excecaoTipo && excecaoTipo.rendering_speed_com_cena) ||
+    (cfgImagem && cfgImagem.rendering_speed_com_cena) ||
+    (gabarito && gabarito.rendering_speed_com_cena
+      ? String(gabarito.rendering_speed_com_cena)
+      : '') ||
+    'DEFAULT'
+  const SPEED_TIPOGRAFICO =
+    (excecaoTipo && excecaoTipo.rendering_speed_tipografico) ||
+    (cfgImagem && cfgImagem.rendering_speed_tipografico) ||
+    (gabarito && gabarito.rendering_speed_tipografico
+      ? String(gabarito.rendering_speed_tipografico)
+      : '') ||
+    'QUALITY'
+  if (modelo === '' && excecaoTipo && excecaoTipo.modelo_padrao !== '')
+    modelo = excecaoTipo.modelo_padrao
+  if (modelo === '' && cfgImagem && cfgImagem.modelo_padrao !== '') modelo = cfgImagem.modelo_padrao
+  if (modelo === '') modelo = 'ideogram/v4.0'
+
   const URL_SUBMISSAO =
     gabarito && gabarito.url
       ? preencherTexto(gabarito.url, { modelo: modelo })
@@ -291,15 +394,6 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     gabarito && gabarito.url_status
       ? gabarito.url_status
       : 'https://api.higgsfield.ai/requests/{{request_id}}/status'
-  const ASPECT = gabarito && gabarito.aspect_ratio ? String(gabarito.aspect_ratio) : '4:5'
-  const SPEED_COM_CENA =
-    gabarito && gabarito.rendering_speed_com_cena
-      ? String(gabarito.rendering_speed_com_cena)
-      : 'DEFAULT'
-  const SPEED_TIPOGRAFICO =
-    gabarito && gabarito.rendering_speed_tipografico
-      ? String(gabarito.rendering_speed_tipografico)
-      : 'QUALITY'
   const MAX_CENAS_GAB =
     gabarito && Number(gabarito.max_cenas) > 0 ? Number(gabarito.max_cenas) : MAX_CENAS
   const CAMINHOS_ARQUIVO =
@@ -310,7 +404,55 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   const auth = { Authorization: 'Key ' + keyId + ':' + keySecret }
 
   // ------------------------------------------------------------------
-  // 2) Lista de cenas, NA ORDEM das lâminas.
+  // 2b) Prompt com TEMPLATE da config. Fallback: o bloco hardcode de sempre
+  //     (identical ao TEMPLATE_PADRAO de src/lib/configImagem.ts).
+  // ------------------------------------------------------------------
+  const TIPOLinha = cfgImagem
+    ? [
+        cfgImagem.tipografia_peso,
+        cfgImagem.tipografia_estilo,
+        cfgImagem.tipografia_caixa_alta ? 'all caps' : '',
+        cfgImagem.tipografia_descricao,
+      ]
+        .filter(function (p) {
+          return String(p || '') !== ''
+        })
+        .join(' ')
+    : ''
+  function variaveisDoPrompt(cenaDescrita, textoLamina) {
+    return {
+      cena: cenaDescrita,
+      texto: textoLamina,
+      tipografia: TIPOLinha,
+      posicao_texto: cfgImagem ? cfgImagem.posicao_texto : '',
+      cor_fundo: cfgImagem ? cfgImagem.cor_fundo : '',
+      cor_destaque: cfgImagem ? cfgImagem.cor_destaque : '',
+      cor_texto: cfgImagem ? cfgImagem.cor_texto : '',
+      aspect_ratio: ASPECT,
+    }
+  }
+
+  function montarPromptImagem(cena, textoLamina) {
+    if (!cfgImagem) return montarPromptImagemPadrao(cena, textoLamina)
+    const valores = variaveisDoPrompt(cena, textoLamina)
+    const partes = []
+    partes.push(
+      preencherPlaceholders(
+        cena !== '' ? cfgImagem.template_com_cena : cfgImagem.template_tipografico,
+        valores,
+      ),
+    )
+    if (textoLamina !== '') partes.push(preencherPlaceholders(cfgImagem.template_texto, valores))
+    partes.push(cfgImagem.template_fecho)
+    return partes
+      .filter(function (p) {
+        return String(p || '') !== ''
+      })
+      .join(' ')
+  }
+
+  // ------------------------------------------------------------------
+  // 3) Lista de cenas, NA ORDEM das lâminas.
   // ------------------------------------------------------------------
   const cenas = []
   for (let i = 0; i < laminas.length; i++) {

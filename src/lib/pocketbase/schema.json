@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T21:09:22.297Z",
+  "generatedAt": "2026-12-07T22:54:38.728Z",
   "collections": [
     {
       "name": "users",
@@ -555,6 +555,24 @@
         {
           "name": "receita_versao",
           "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "img_modelo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "img_aspect_ratio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "img_rendering_speed",
+          "type": "text",
           "required": false,
           "system": false
         }
@@ -2209,6 +2227,142 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_extracoes_erros_ts ON extracoes_erros (timestamp DESC)"]
+    },
+    {
+      "name": "config_geracao_imagem",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "template_com_cena",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "template_tipografico",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "template_texto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "template_fecho",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cor_fundo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cor_destaque",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cor_texto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipografia_peso",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipografia_estilo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipografia_caixa_alta",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipografia_descricao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "posicao_texto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "modelo_padrao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aspect_ratio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rendering_speed_com_cena",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rendering_speed_tipografico",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_cfgimg_nome ON config_geracao_imagem (nome)"]
     }
   ]
 }
