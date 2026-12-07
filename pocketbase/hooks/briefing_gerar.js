@@ -264,6 +264,12 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   const cores = marca.visual_cores || ''
   const ehEu = vozVar === 'eu'
   const querImagem = tipoCena !== 'tipografico' && papeisComImagem.length > 0
+  // Quantas cenas a IA deve descrever: uma por peça que leva imagem (mesmo
+  // critério de levaImagem, mais abaixo). Era referenciado no prompt sem
+  // definição — "quantasCenas is not defined" derrubava o caminho principal.
+  const quantasCenas = papeis.filter(function (p) {
+    return papeisComImagem.map(chave).indexOf(chave(p)) >= 0
+  }).length
 
   // Proporção vem da saída do tipo, não da marca: o Reel é 9:16 por definição.
   const dimensao = saida.indexOf('x') > 0 ? saida : '1080x1350'
