@@ -39,6 +39,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useToast } from '@/hooks/use-toast'
 import { Pencil, Plus, Search, Trash2, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { GradeRedeTipos } from '@/components/config/GradeRedeTipos'
+import { EditorReceita } from '@/components/config/EditorReceita'
 
 type Registro = Record<string, any>
 
@@ -113,6 +114,8 @@ function motivoSalvamento(
 export default function Config() {
   const { toast } = useToast()
   const [aba, setAba] = useState<string>('fontes')
+  // Receita do tipo em edição (aba Tipos de criativo).
+  const [receitaEmFoco, setReceitaEmFoco] = useState<Registro | null>(null)
   const [registros, setRegistros] = useState<Registro[]>([])
   const [carregando, setCarregando] = useState(true)
   const [busca, setBusca] = useState('')
@@ -514,6 +517,16 @@ export default function Config() {
                     />
                   </div>
                 )}
+                {aba === 'tipos_criativo' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setReceitaEmFoco(r)}
+                  >
+                    Receita
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => abrirEdicao(r)} title="Editar">
                   <Pencil className="h-4 w-4" />
                 </Button>
@@ -531,6 +544,33 @@ export default function Config() {
           </Card>
         ))}
       </div>
+
+      {/* Editor da RECEITA do tipo (pedido do Carlos, 07/12): instrução por
+          peça, limites e proibições como dado editável — salvar aumenta a
+          versão, e peça já gerada guarda a versão com que nasceu. */}
+      {receitaEmFoco && (
+        <div className="pt-4 border-t space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-medium text-sm">
+                Receita de “{String(receitaEmFoco.nome || '')}”
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                É o que a IA recebe para montar cada peça deste tipo.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setReceitaEmFoco(null)}>
+              Fechar
+            </Button>
+          </div>
+          <EditorReceita
+            tipo={receitaEmFoco}
+            onSalvo={async () => {
+              await carregar()
+            }}
+          />
+        </div>
+      )}
 
       {/* A grade de vínculo mora AQUI, dentro do cadastro de rede: ele abre
           "Canais" e vê o que cada rede aceita, sem procurar em outro menu. */}

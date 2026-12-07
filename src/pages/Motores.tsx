@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/hooks/use-toast'
+import { EditorGabarito } from '@/components/config/EditorGabarito'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -213,6 +214,14 @@ export default function Motores() {
     }
   }
 
+  function nomeDoProvedor(id: string) {
+    return provedores.find((p) => p.id === id)?.nome || '—'
+  }
+
+  function nomeDaAcao(id: string) {
+    return acoes.find((a) => a.id === id)?.nome || '—'
+  }
+
   // ------------------------------------------------------------- matriz
   function abrirAcoes(p: Registro) {
     setProvedorEmFoco(p)
@@ -373,6 +382,10 @@ export default function Motores() {
     return m
   }, [acoes, matriz, provedores])
 
+  // Linhas de provedor × ação que têm gabarito editável (só as que declaram
+  // suportar: gabarito de ação não declarada não é usado pelo adaptador).
+  const linhasGabarito = matriz.filter((x) => !!x.suporta)
+
   const padraoPorAcao = useMemo(() => {
     const m: Record<string, Registro> = {}
     padroes.forEach((p) => (m[p.acao] = p))
@@ -413,7 +426,10 @@ export default function Motores() {
               <CheckCircle2 className="mr-1 h-4 w-4" /> Onde gerar o quê
             </TabsTrigger>
             <TabsTrigger value="tipos">
-              <Layers className="mr-1 h-4 w-4" /> Ações por tipo
+              <Layers className="mr-1 h-4 w-4" /> Ações por papel
+            </TabsTrigger>
+            <TabsTrigger value="gabaritos">
+              <Cpu className="mr-1 h-4 w-4" /> Gabaritos
             </TabsTrigger>
           </TabsList>
 
@@ -619,6 +635,36 @@ export default function Motores() {
                   </Card>
                 )
               })}
+            </div>
+          </TabsContent>
+
+          {/* ============================================ GABARITOS */}
+          <TabsContent value="gabaritos" className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Como cada provedor é chamado: endereço, método, corpo e por onde vem o resultado. É
+              isto que permite trocar de fornecedor sem publicar código. Chave e token nunca entram
+              aqui — só o marcador que o sistema troca na hora da chamada.
+            </p>
+
+            {linhasGabarito.length === 0 && (
+              <Card>
+                <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                  Nenhuma ação declarada com provedor ainda. Declare em “Declarar ações” e volte
+                  aqui.
+                </CardContent>
+              </Card>
+            )}
+
+            <div className="grid gap-3">
+              {linhasGabarito.map((l) => (
+                <EditorGabarito
+                  key={l.id}
+                  linha={l}
+                  nomeProvedor={nomeDoProvedor(l.provedor)}
+                  nomeAcao={nomeDaAcao(l.acao)}
+                  onSalvo={carregar}
+                />
+              ))}
             </div>
           </TabsContent>
         </Tabs>
