@@ -188,6 +188,124 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   // cfg.modelo / corpo.modelo, mas o padrão nunca volta a ser o soul/v2.
   if (modelo === '') modelo = 'ideogram/v4.0'
 
+  // ------------------------------------------------------------------
+  // 1b) GABARITO DA CHAMADA — pedido do Carlos, 07/12.
+  //
+  // Endereço, método, autenticação, o que vai no corpo, por onde vem o
+  // resultado e os tetos de espera passam a ser DADO (provedor_acao.requisicao),
+  // editável na tela de Motores. Sem gabarito cadastrado, o adaptador usa os
+  // valores que já estavam no código — a migração entra sem depender de deploy.
+  //
+  // O que NÃO é gabarito e continua no código, de propósito: a MONTAGEM do
+  // prompt (é desenho de produto, não parâmetro de fornecedor) e as regras de
+  // segurança (R-31, R-33).
+  // ------------------------------------------------------------------
+  function lerJson(valor) {
+    if (valor === null || valor === undefined || valor === '') return null
+    try {
+      const o = JSON.parse(String(valor))
+      return o && typeof o === 'object' ? o : null
+    } catch (_) {
+      return null
+    }
+  }
+
+  // A ação de imagem é encontrada pela CHAVE ('imagem'), nunca por id fixo:
+  // id muda entre cópias do banco. Depois, o provedor que declara suportar.
+  let gabarito = null
+  try {
+    const acoes = $app.findRecordsByFilter('acoes_midia', "chave = 'imagem'", '', 1, 0)
+    if (acoes.length > 0) {
+      const linhas = $app.findRecordsByFilter(
+        'provedor_acao',
+        "suporta = true && acao = '" + acoes[0].id + "'",
+        '',
+        4,
+        0,
+      )
+      // Prioriza o gabarito do provedor que está em uso nesta chamada.
+      for (let i = 0; i < linhas.length; i++) {
+        const l = linhas[i]
+        let nomeP = ''
+        try {
+          nomeP = $app.findRecordById('provedores', l.getString('provedor')).getString('nome')
+        } catch (_) {
+          nomeP = ''
+        }
+        if (origemChave.indexOf(nomeP) >= 0 || nomeP.toLowerCase().indexOf('higgsfield') >= 0) {
+          gabarito = lerJson(l.get('requisicao'))
+          if (gabarito) break
+        }
+      }
+      if (!gabarito && linhas.length > 0) gabarito = lerJson(linhas[0].get('requisicao'))
+    }
+  } catch (_) {
+    gabarito = null
+  }
+
+  // Troca {{chave}} no gabarito. Só as chaves conhecidas viram valor; o resto
+  // vai vazio — nunca sobra um {{...}} cru no que é enviado ao provedor.
+  //
+  // ARMADILHA MEDIDA 07/12: substituir dentro do JSON já serializado quebra o
+  // corpo quando o valor tem aspas — o texto da lâmina tem. Por isso o corpo é
+  // preenchido na ESTRUTURA (objeto), e só depois serializado uma única vez.
+  function preencherTexto(texto, valores) {
+    let saida = String(texto === null || texto === undefined ? '' : texto)
+    const nomes = Object.keys(valores)
+    for (let i = 0; i < nomes.length; i++) {
+      const marca = '{{' + nomes[i] + '}}'
+      saida = saida.split(marca).join(String(valores[nomes[i]]))
+    }
+    return saida.replace(/\{\{[^}]*\}\}/g, '')
+  }
+
+  function preencherObjeto(valor, valores) {
+    if (typeof valor === 'string') {
+      // Valor inteiro é um único marcador: devolve o valor CRU, preservando
+      // número/booleano do gabarito.
+      const so = valor.match(/^\{\{([^}]+)\}\}$/)
+      if (so && valores[so[1]] !== undefined) return valores[so[1]]
+      return preencherTexto(valor, valores)
+    }
+    if (Array.isArray(valor)) {
+      const saida = []
+      for (let i = 0; i < valor.length; i++) saida.push(preencherObjeto(valor[i], valores))
+      return saida
+    }
+    if (valor && typeof valor === 'object') {
+      const saida = {}
+      const chaves = Object.keys(valor)
+      for (let i = 0; i < chaves.length; i++)
+        saida[chaves[i]] = preencherObjeto(valor[chaves[i]], valores)
+      return saida
+    }
+    return valor
+  }
+
+  const URL_SUBMISSAO =
+    gabarito && gabarito.url
+      ? preencherTexto(gabarito.url, { modelo: modelo })
+      : 'https://api.higgsfield.ai/' + modelo
+  const URL_STATUS =
+    gabarito && gabarito.url_status
+      ? gabarito.url_status
+      : 'https://api.higgsfield.ai/requests/{{request_id}}/status'
+  const ASPECT = gabarito && gabarito.aspect_ratio ? String(gabarito.aspect_ratio) : '4:5'
+  const SPEED_COM_CENA =
+    gabarito && gabarito.rendering_speed_com_cena
+      ? String(gabarito.rendering_speed_com_cena)
+      : 'DEFAULT'
+  const SPEED_TIPOGRAFICO =
+    gabarito && gabarito.rendering_speed_tipografico
+      ? String(gabarito.rendering_speed_tipografico)
+      : 'QUALITY'
+  const MAX_CENAS_GAB =
+    gabarito && Number(gabarito.max_cenas) > 0 ? Number(gabarito.max_cenas) : MAX_CENAS
+  const CAMINHOS_ARQUIVO =
+    gabarito && Array.isArray(gabarito.caminho_arquivo) && gabarito.caminho_arquivo.length > 0
+      ? gabarito.caminho_arquivo
+      : ['images[0].url', 'result.url', 'result.image_url', 'url']
+
   const auth = { Authorization: 'Key ' + keyId + ':' + keySecret }
 
   // ------------------------------------------------------------------
@@ -217,9 +335,9 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     })
   }
 
-  if (cenas.length > MAX_CENAS) {
+  if (cenas.length > MAX_CENAS_GAB) {
     return e.badRequestError(
-      'O briefing pede ' + cenas.length + ' cenas e o teto por chamada é ' + MAX_CENAS + '.',
+      'O briefing pede ' + cenas.length + ' cenas e o teto por chamada é ' + MAX_CENAS_GAB + '.',
     )
   }
 
@@ -230,7 +348,7 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       url: 'https://api.higgsfield.ai/estimate/' + modelo,
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: cenas[0].prompt, aspect_ratio: '4:5' }),
+      body: JSON.stringify({ prompt: cenas[0].prompt, aspect_ratio: ASPECT }),
       timeout: 25,
     })
     if (resEst.statusCode === 403) {
@@ -297,20 +415,29 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     const cena = cenas[c]
     const item = { lamina: cena.indice, papel: cena.papel, ok: false }
     try {
+      // Corpo e endereço vêm do gabarito; sem gabarito, o payload conhecido.
+      // QUALITY rende o texto com mais fidelidade na lâmina tipográfica (fundo
+      // liso, texto é todo o conteúdo); DEFAULT basta quando a cena fotográfica
+      // domina a lâmina.
+      const velocidade = cena.tem_cena ? SPEED_COM_CENA : SPEED_TIPOGRAFICO
+      const corpoEnvio =
+        gabarito && gabarito.corpo
+          ? preencherObjeto(gabarito.corpo, {
+              prompt: cena.prompt,
+              aspect_ratio: ASPECT,
+              rendering_speed: velocidade,
+            })
+          : { prompt: cena.prompt, aspect_ratio: ASPECT, rendering_speed: velocidade }
+
       const res = $http.send({
-        url: 'https://api.higgsfield.ai/' + modelo,
-        method: 'POST',
+        url: URL_SUBMISSAO,
+        method: gabarito && gabarito.metodo ? String(gabarito.metodo) : 'POST',
         headers: { ...auth, 'Content-Type': 'application/json' },
-        // Ideogram 4.0 (doc oficial): {prompt, aspect_ratio, rendering_speed}.
-        // QUALITY rende o texto com mais fidelidade na lâmina tipográfica
-        // (fundo liso, texto é todo o conteúdo); DEFAULT basta quando a cena
-        // fotográfica domina a lâmina.
-        body: JSON.stringify({
-          prompt: cena.prompt,
-          aspect_ratio: '4:5',
-          rendering_speed: cena.tem_cena ? 'DEFAULT' : 'QUALITY',
-        }),
-        timeout: 40,
+        body: JSON.stringify(corpoEnvio),
+        timeout:
+          gabarito && Number(gabarito.timeout_submissao_s) > 0
+            ? Number(gabarito.timeout_submissao_s)
+            : 40,
       })
       item.submit = res.statusCode
       if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -351,8 +478,16 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
         const urlStatus =
           item.status_url !== '' && item.status_url.indexOf('https://api.higgsfield.ai') === 0
             ? item.status_url
-            : 'https://api.higgsfield.ai/requests/' + item.request_id + '/status'
-        const res = $http.send({ url: urlStatus, method: 'GET', headers: auth, timeout: 25 })
+            : preencherTexto(URL_STATUS, { request_id: item.request_id })
+        const res = $http.send({
+          url: urlStatus,
+          method: 'GET',
+          headers: auth,
+          timeout:
+            gabarito && Number(gabarito.timeout_status_s) > 0
+              ? Number(gabarito.timeout_status_s)
+              : 25,
+        })
         if (res.statusCode === 200) {
           try {
             j = JSON.parse(texto(res))
@@ -366,22 +501,38 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       item.ultimo_status = String(j.status || j.state || '')
       const baixo = item.ultimo_status.toLowerCase()
 
-      // MEDIDO 04/12: a URL vem em images[].url na RAIZ, não em result.
+      // MEDIDO 04/12: a URL vem em images[].url na RAIZ, não em result. Os
+      // caminhos vêm do gabarito, na ordem; o primeiro que resolver vence.
+      function pegar(obj, caminho) {
+        let atual = obj
+        const partes = String(caminho || '').split('.')
+        for (let p = 0; p < partes.length; p++) {
+          let passo = partes[p]
+          let indice = -1
+          const colch = passo.indexOf('[')
+          if (colch >= 0) {
+            indice = Number(String(passo.substring(colch + 1)).replace(']', ''))
+            passo = passo.substring(0, colch)
+          }
+          if (passo !== '') {
+            if (atual === null || atual === undefined) return ''
+            atual = atual[passo]
+          }
+          if (indice >= 0) {
+            if (!atual || atual.length === undefined || atual.length <= indice) return ''
+            atual = atual[indice]
+          }
+        }
+        if (atual === null || atual === undefined) return ''
+        if (typeof atual === 'string') return atual
+        if (atual && atual.url) return String(atual.url)
+        return ''
+      }
       let candidato = ''
-      if (j.images && j.images.length > 0) {
-        const im0 = j.images[0]
-        candidato = typeof im0 === 'string' ? im0 : im0 && im0.url ? im0.url : ''
+      for (let k = 0; k < CAMINHOS_ARQUIVO.length; k++) {
+        candidato = pegar(j, CAMINHOS_ARQUIVO[k])
+        if (candidato !== '') break
       }
-      if (candidato === '' && j.result) {
-        candidato =
-          j.result.url ||
-          j.result.image_url ||
-          (j.result.images &&
-            j.result.images[0] &&
-            (j.result.images[0].url || j.result.images[0])) ||
-          ''
-      }
-      if (candidato === '') candidato = j.url || j.image_url || ''
 
       if (candidato !== '') {
         item.url = String(candidato)

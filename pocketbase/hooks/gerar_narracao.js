@@ -15,6 +15,11 @@
 // AUTORIZAÇÃO: sessão normal, OU o header X-Diag com o secret DIAG_ONCE.
 // O segundo caminho existe só para verificação automatizada; quando o secret
 // for apagado, ele deixa de existir sozinho.
+//
+// GABARITO DA CHAMADA (pedido do Carlos, 07/12): endereço, método, cabeçalhos,
+// corpo, modelo e teto de caracteres vêm de provedor_acao.requisicao — dado
+// editável na tela de Motores. Sem gabarito cadastrado, o adaptador usa os
+// valores que já estavam no código (migração entra sem depender de deploy).
 routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
   const diagEsperado = String($secrets.get('DIAG_ONCE') || '')
   const diagRecebido = String(e.request.header.get('X-Diag') || '')
@@ -66,12 +71,23 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
 
   if (clienteId === '') return e.badRequestError('A variante não tem tipo de criativo com cliente.')
 
-  let acao
+  // A ação é achada pela CHAVE ('narracao'), nunca por id fixo: id muda entre
+  // cópias do banco (foi assim que o Outdoor parou de achar a ação).
+  let acao = null
   try {
-    acao = $app.findRecordById('acoes_midia', 'acaonarracao001')
+    const achadas = $app.findRecordsByFilter('acoes_midia', "chave = 'narracao'", '', 1, 0)
+    acao = achadas.length > 0 ? achadas[0] : null
   } catch (_) {
-    return e.badRequestError('A ação de narração não existe no cadastro.')
+    acao = null
   }
+  if (!acao) {
+    try {
+      acao = $app.findRecordById('acoes_midia', 'acaonarracao001')
+    } catch (_) {
+      acao = null
+    }
+  }
+  if (!acao) return e.badRequestError('A ação de narração não existe no cadastro.')
 
   let padrao = null
   try {
@@ -98,6 +114,57 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
 
   const nivel = provedor.getString('nivel')
   const nomeProv = provedor.getString('nome')
+
+  // ------------------------------------------------------------------
+  // 1b) GABARITO: o que este provedor exige para esta ação.
+  // ------------------------------------------------------------------
+  let gabarito = null
+  try {
+    const linhas = $app.findRecordsByFilter(
+      'provedor_acao',
+      "suporta = true && acao = '" + acao.id + "' && provedor = '" + provedor.id + "'",
+      '',
+      1,
+      0,
+    )
+    if (linhas.length > 0) gabarito = comoObjeto(linhas[0].get('requisicao'))
+  } catch (_) {
+    gabarito = null
+  }
+
+  // Preenche os marcadores {{...}}. String inteira vira valor cru (preserva
+  // número/booleano); no meio de texto, vira texto. Sobra nunca chega ao
+  // provedor: marcador desconhecido vira vazio.
+  function preencherTexto(texto, valores) {
+    let saida = String(texto === null || texto === undefined ? '' : texto)
+    const nomes = Object.keys(valores)
+    for (let i = 0; i < nomes.length; i++) {
+      const marca = '{{' + nomes[i] + '}}'
+      saida = saida.split(marca).join(String(valores[nomes[i]]))
+    }
+    return saida.replace(/\{\{[^}]*\}\}/g, '')
+  }
+
+  function preencherObjeto(valor, valores) {
+    if (typeof valor === 'string') {
+      const so = valor.match(/^\{\{([^}]+)\}\}$/)
+      if (so && valores[so[1]] !== undefined) return valores[so[1]]
+      return preencherTexto(valor, valores)
+    }
+    if (Array.isArray(valor)) {
+      const saida = []
+      for (let i = 0; i < valor.length; i++) saida.push(preencherObjeto(valor[i], valores))
+      return saida
+    }
+    if (valor && typeof valor === 'object') {
+      const saida = {}
+      const chaves = Object.keys(valor)
+      for (let i = 0; i < chaves.length; i++)
+        saida[chaves[i]] = preencherObjeto(valor[chaves[i]], valores)
+      return saida
+    }
+    return valor
+  }
 
   // ------------------------------------------------------------------
   // 2) Texto: corpo > papel "narracao" do briefing > texto da variante.
@@ -127,7 +194,8 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
 
   // Limite de segurança: o plano tem 40.000 caracteres/mês; um disparo
   // acidental com texto gigante queimaria a cota inteira de uma vez.
-  const LIMITE_CARACTERES = 2000
+  const LIMITE_CARACTERES =
+    gabarito && Number(gabarito.limite_caracteres) > 0 ? Number(gabarito.limite_caracteres) : 2000
   if (texto.length > LIMITE_CARACTERES) {
     return e.badRequestError(
       'O texto tem ' +
@@ -143,7 +211,7 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
   // ------------------------------------------------------------------
   const cfg = comoObjeto(provedor.get('config')) || {}
   const voiceId = String(cfg.voice_id || '')
-  const modelId = String(cfg.model_id || 'eleven_multilingual_v2')
+  const modelId = String(cfg.model_id || (gabarito && gabarito.modelo) || 'eleven_multilingual_v2')
   if (voiceId === '')
     return e.badRequestError('O provedor "' + nomeProv + '" está sem voice_id na configuração.')
 
@@ -178,35 +246,66 @@ routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
     return e.badRequestError('Não existe adaptador para o provedor "' + nomeProv + '".')
   }
 
-  // A API aceita speed de 0.7 a 1.2 e recusa o resto com 400.
-  // Fora da faixa: usa 1.0 em vez de derrubar a geração inteira.
+  // A API aceita speed de 0.7 a 1.2 e recusa o resto com 400. Fora da faixa:
+  // usa 1.0 em vez de derrubar a geração inteira.
   let velocidade = ajustes.speed === undefined ? 1.0 : Number(ajustes.speed)
   if (!(velocidade >= 0.7 && velocidade <= 1.2)) velocidade = 1.0
+
+  // Valores que o gabarito pode referenciar. O que a API exige e o dono não
+  // declarou fica no padrão do código — gabarito parcial não quebra a chamada.
+  const valores = {
+    chave: chave,
+    texto: texto,
+    modelo: modelId,
+    voice_id: voiceId,
+    voz: {
+      stability: ajustes.stability === undefined ? 0.5 : ajustes.stability,
+      similarity_boost: ajustes.similarity_boost === undefined ? 0.75 : ajustes.similarity_boost,
+      style: ajustes.style === undefined ? 0.0 : ajustes.style,
+      use_speaker_boost: ajustes.use_speaker_boost === undefined ? true : ajustes.use_speaker_boost,
+      speed: velocidade,
+    },
+  }
+
+  const urlChamada =
+    gabarito && gabarito.url
+      ? preencherTexto(gabarito.url, valores)
+      : 'https://api.elevenlabs.io/v1/text-to-speech/' + voiceId
+
+  const metodo = gabarito && gabarito.metodo ? String(gabarito.metodo) : 'POST'
+
+  const cabecalhos =
+    gabarito && gabarito.cabecalhos
+      ? preencherObjeto(gabarito.cabecalhos, { chave: chave })
+      : {
+          'xi-api-key': chave,
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg',
+        }
+
+  const corpoEnvio =
+    gabarito && gabarito.corpo
+      ? preencherObjeto(gabarito.corpo, valores)
+      : {
+          text: texto,
+          model_id: modelId,
+          voice_settings: {
+            stability: valores.voz.stability,
+            similarity_boost: valores.voz.similarity_boost,
+            style: valores.voz.style,
+            use_speaker_boost: valores.voz.use_speaker_boost,
+            speed: velocidade,
+          },
+        }
 
   let resp
   try {
     resp = $http.send({
-      url: 'https://api.elevenlabs.io/v1/text-to-speech/' + voiceId,
-      method: 'POST',
-      headers: {
-        'xi-api-key': chave,
-        'Content-Type': 'application/json',
-        Accept: 'audio/mpeg',
-      },
-      body: JSON.stringify({
-        text: texto,
-        model_id: modelId,
-        voice_settings: {
-          stability: ajustes.stability === undefined ? 0.5 : ajustes.stability,
-          similarity_boost:
-            ajustes.similarity_boost === undefined ? 0.75 : ajustes.similarity_boost,
-          style: ajustes.style === undefined ? 0.0 : ajustes.style,
-          use_speaker_boost:
-            ajustes.use_speaker_boost === undefined ? true : ajustes.use_speaker_boost,
-          speed: velocidade,
-        },
-      }),
-      timeout: 60,
+      url: urlChamada,
+      method: metodo,
+      headers: cabecalhos,
+      body: JSON.stringify(corpoEnvio),
+      timeout: gabarito && Number(gabarito.timeout_s) > 0 ? Number(gabarito.timeout_s) : 60,
     })
   } catch (err) {
     return e.badRequestError('Falha de rede ao chamar ' + nomeProv + ': ' + String(err))

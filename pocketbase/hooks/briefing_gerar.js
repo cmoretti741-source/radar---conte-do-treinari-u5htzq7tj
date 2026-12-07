@@ -6,6 +6,8 @@
 //  tipos_criativo.papeis           -> a sequência de peças, na ordem
 //  tipos_criativo.papeis_com_imagem-> quais peças levam cena gerada por IA
 //  tipos_criativo.saida            -> formato de entrega (1080x1350, 1080x1920, texto)
+//  tipos_criativo.receita          -> a RECEITA (07/12): instrução por papel,
+//                                     tetos de palavra e proibições, como DADO
 //
 // Isso torna o briefing DADO, não código: um tipo novo entra pela Configuração.
 //
@@ -157,6 +159,73 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   // passam a valer de verdade. A seção "## Montagem" da skill é a montagem.
   const skill = String(tipo.getString('skill') || '').trim()
 
+  // ---------------------------------------------------------------------
+  // RECEITA DO TIPO (pedido do Carlos, 07/12)
+  //
+  // Até aqui, a instrução de cada peça e os tetos de palavra estavam ESCRITOS
+  // AQUI, no código. Como o Radar é produto único (vários clientes no mesmo
+  // sistema), cada cliente com regra própria exigia publicação de código para
+  // todos. A receita passou a ser DADO do tipo, editável na Configuração.
+  //
+  // Compatibilidade: campo vazio = usa o padrão do código abaixo. Assim a
+  // migração entra sem depender de ordem de deploy, e apagar a receita de um
+  // tipo não derruba a geração.
+  // ---------------------------------------------------------------------
+  function lerObjeto(valor) {
+    if (valor === null || valor === undefined || valor === '') return null
+    try {
+      const o = JSON.parse(String(valor))
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : null
+    } catch (_) {
+      return null
+    }
+  }
+
+  const receita = lerObjeto(tipo.get ? tipo.get('receita') : null) || {}
+  const receitaVersao = Number(tipo.get ? tipo.get('receita_versao') : 0) || 0
+
+  // A instrução de um papel pode VARIAR por voz ("eu" x "nós"): a assinatura do
+  // perfil pessoal é foto real, a da empresa é a marca. Na receita, o valor é
+  // string (vale para as duas vozes) ou objeto {eu: '...', nos: '...'}.
+  const vozDaVariante = variante.getString('voz') === 'nos' ? 'nos' : 'eu'
+
+  function resolveInstrucao(valor) {
+    if (valor === null || valor === undefined) return ''
+    if (typeof valor === 'string') return valor.trim()
+    if (typeof valor === 'object' && !Array.isArray(valor)) {
+      const porVoz = valor[vozDaVariante]
+      if (typeof porVoz === 'string' && porVoz.trim() !== '') return porVoz.trim()
+      return ''
+    }
+    return ''
+  }
+
+  function instrucaoDaReceita(papel) {
+    const mapa = receita.instrucao_por_papel
+    if (!mapa || typeof mapa !== 'object') return ''
+    const alvo = chave(papel)
+    const nomes = Object.keys(mapa)
+    for (let i = 0; i < nomes.length; i++) {
+      if (chave(nomes[i]) === alvo) return resolveInstrucao(mapa[nomes[i]])
+    }
+    return ''
+  }
+
+  const dist =
+    receita.distribuicao && typeof receita.distribuicao === 'object' ? receita.distribuicao : {}
+  function numero(nomeCampo, padrao) {
+    const v = Number(dist[nomeCampo])
+    return isNaN(v) || v <= 0 ? padrao : v
+  }
+  const MAX_PALAVRAS_PECA = numero('max_palavras_peca', 25)
+  const MAX_PALAVRAS_TELA = numero('max_palavras_tela', 8)
+  const MAX_CARACTERE_FRASE = numero('max_palavras_frase', 120)
+  const DURACAO_PADRAO = numero('duracao_padrao_s', 8)
+  const DURACAO_ABERTURA = numero('duracao_abertura_s', 3)
+  const DURACAO_FECHO = numero('duracao_fecho_s', 6)
+
+  const proibicoesReceita = Array.isArray(receita.proibicoes) ? receita.proibicoes : []
+
   const ehVideo = saida === '1080x1920'
   const ehTexto = saida === 'texto'
   // Unidade é o que a montagem tem: blocos (texto/vídeo), peças (uma ou duas) ou
@@ -199,28 +268,21 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   // Proporção vem da saída do tipo, não da marca: o Reel é 9:16 por definição.
   const dimensao = saida.indexOf('x') > 0 ? saida : '1080x1350'
 
-  function montarCena(tema, comPessoa) {
-    let base = String(tema)
-    if (estilo === 'foto_tratada_escura') {
-      base += ' Luz industrial fria, contraste alto, tratamento escuro.'
-    } else if (estilo === 'ilustracao_limpa') {
-      base += ' Ilustracao vetorial limpa, sem textura, paleta reduzida.'
-    } else {
-      base += ' Luz industrial fria, sem sol direto. Parece registro real, nao peca publicitaria.'
-    }
-    base += ' Plano medio, profundidade de campo, camera na altura do olho.'
-    if (comPessoa && ehEu) {
-      base += ' FOTO REAL DO CARLOS a inserir — nao gerar pessoa por IA.'
-    } else {
-      base += ' Sem pessoas, sem logo, sem texto.'
-    }
-    base += ' ' + dimensao + '.'
-    return base
+  function montarCena(objeto, comPessoa) {
+    const partes = []
+    partes.push(String(objeto || '').trim())
+    if (!ehEu || !comPessoa) partes.push('ambiente de fabrica real, sem pessoas')
+    if (estilo) partes.push('estilo ' + estilo)
+    if (cores) partes.push('cores ' + cores)
+    if (dimensao) partes.push('enquadramento ' + dimensao)
+    return partes
+      .filter(function (p) {
+        return String(p).trim() !== ''
+      })
+      .join(', ')
   }
 
-  // ---------------------------------------------------------------------
   // Corpo do texto em ideias. O texto já foi aprovado: aqui só distribuímos.
-  // ---------------------------------------------------------------------
   const paragrafos = textoCorpo
     .split(/\n+/)
     .map(function (p) {
@@ -250,19 +312,39 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
         return p.length > 0
       })
     if (palavras.length <= n) return palavras.join(' ')
-    return palavras
-      .slice(0, n)
-      .join(' ')
-      .replace(/[,;:.]$/, '')
+    return palavras.slice(0, n).join(' ')
   }
 
   // Parágrafos que já viraram alguma peça. Usado para o fecho não repetir.
   const usados = []
 
   // Quantas peças de conteúdo (as que não são capa nem CTA) existem.
+  // Papéis que recebem um PARÁGRAFO do corpo aprovado, em ordem. Vem da receita
+  // quando ela define; sem receita, usa a lista que já estava no código.
+  const PAPEIS_CONTEUDO_PADRAO = [
+    'leitura',
+    'consequencia',
+    'virada',
+    'mecanismo',
+    'contraponto',
+    'problema',
+    'fecho',
+    'fechamento',
+    'narracao',
+  ]
+  function papeisDeConteudo() {
+    const daReceita = receita.papeis_conteudo
+    if (!Array.isArray(daReceita) || daReceita.length === 0) return PAPEIS_CONTEUDO_PADRAO
+    const saidaR = []
+    for (let i = 0; i < daReceita.length; i++) {
+      const c = chave(daReceita[i])
+      if (c !== '') saidaR.push(c)
+    }
+    return saidaR.length > 0 ? saidaR : PAPEIS_CONTEUDO_PADRAO
+  }
+
   const papeisConteudo = papeis.filter(function (p) {
-    const k = chave(p)
-    return ['capa', 'cta', 'fecho', 'assinatura', 'titulo', 'filme', 'frase'].indexOf(k) < 0
+    return papeisDeConteudo().indexOf(chave(p)) >= 0
   })
 
   const ideias = []
@@ -275,28 +357,19 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   // ---------------------------------------------------------------------
   let cenasIA = []
   if (querImagem) {
-    const quantas = Math.max(1, papeisComImagem.length)
+    const quantas = Math.max(papeisComImagem.length, 2)
     try {
       const pedido =
-        'Voce descreve CENAS para geracao de imagem de ' +
-        (ehVideo ? 'video curto' : 'criativo') +
-        ' B2B industrial.\n' +
-        'Devolva exatamente ' +
+        'Descreva ' +
         quantas +
-        ' linha(s), uma por cena, sem numeracao, sem comentario.\n' +
-        'Cada linha: OBJETO CONCRETO + LUGAR + LUZ + ENQUADRAMENTO + TOM DOCUMENTAL.\n' +
-        'PROIBIDO: pessoa, rosto, mao, logo, texto na imagem, conceito abstrato, metafora.\n' +
-        'PROIBIDO comecar com "Cena de" ou "Imagem de". Comece pelo objeto.\n' +
-        'Maximo 45 palavras por linha. Portugues do Brasil.\n\n' +
-        'FORMATO DE ENTREGA: ' +
-        dimensao +
-        '.\n\n' +
-        'CONTEXTO (use o assunto, nao copie a frase):\n' +
-        'Titulo: ' +
+        ' imagens para um criativo de Instagram sobre o tema abaixo. ' +
+        'Cada linha: objeto concreto + lugar + luz + enquadramento. ' +
+        'Nunca conceito, nunca metafora, nunca pessoa. Uma linha por imagem, sem numeracao.\n\n' +
+        'Tema: ' +
         tituloNoticia +
         '\n' +
-        'Resumo: ' +
-        resumoNoticia +
+        'Angulo: ' +
+        angulo +
         '\n' +
         'Gancho do post: ' +
         gancho +
@@ -349,7 +422,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       // acontecia: subtitulo e "leitura" saiam identicos.
       // Usa o primeiro paragrafo que sobrou depois dos papeis de conteudo.
       const sobra = paragrafos[papeisConteudo.length]
-      if (sobra && sobra.trim() !== gancho) return fraseCurta(sobra.trim(), 120)
+      if (sobra && sobra.trim() !== gancho) return fraseCurta(sobra.trim(), MAX_CARACTERE_FRASE)
       return ''
     },
     contexto: function () {
@@ -404,6 +477,8 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     },
   }
 
+  // Reserva do código: usada quando o tipo ainda não tem receita cadastrada.
+  // A receita do tipo, quando existe, vence este mapa (ver instrucaoDaReceita).
   const INSTRUCAO_POR_PAPEL = {
     capa: 'A imagem nao leva texto. Capa reprovada se servisse a qualquer outro consultor do mesmo tema.',
     contexto: 'Uma ideia por peca. Se precisar de "e" ou "mas", sao duas pecas.',
@@ -429,19 +504,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
 
   function textoDoPapel(papel, indiceConteudo) {
     const k = chave(papel)
-    if (
-      [
-        'leitura',
-        'consequencia',
-        'virada',
-        'mecanismo',
-        'contraponto',
-        'problema',
-        'fecho',
-        'fechamento',
-        'narracao',
-      ].indexOf(k) >= 0
-    ) {
+    if (papeisDeConteudo().indexOf(k) >= 0) {
       // Papéis de conteúdo: cada um pega o próximo parágrafo na ordem, para não
       // repetir a mesma ideia em peças diferentes.
       const par = paragrafos[indiceConteudo]
@@ -472,10 +535,19 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
         '## Como este tipo de criativo e escrito (regras do dono)\n' +
         skill +
         '\n\n' +
+        (proibicoesReceita.length > 0
+          ? '## Proibicoes do dono\n' +
+            proibicoesReceita
+              .map(function (r, i) {
+                return i + 1 + '. ' + String(r)
+              })
+              .join('\n') +
+            '\n\n'
+          : '') +
         '## Pecas, na ordem\n' +
         papeis
           .map(function (p, i) {
-            return i + 1 + '. ' + p
+            return i + 1 + '. ' + p + (instrucaoDaReceita(p) ? ' — ' + instrucaoDaReceita(p) : '')
           })
           .join('\n') +
         '\n\n' +
@@ -498,7 +570,9 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
             'Siga a estrutura da Skill (paragrafos de 2 a 3 linhas) e NAO aplique limite ' +
             'de palavras por bloco. '
           : 'Cada "texto" respeita o limite de palavras que a Skill define para aquela ' +
-            'peca. Se a Skill nao define, use no maximo 25 palavras, exceto nos papeis ' +
+            'peca. Se a Skill nao define, use no maximo ' +
+            MAX_PALAVRAS_PECA +
+            ' palavras, exceto nos papeis ' +
             'de estrutura (titulo, subtitulo, contexto, cta, assinatura). ') +
         'Para pecas sem texto (filme), devolva string vazia. Portugues do Brasil.'
       const rDist = $ai.chat({
@@ -551,17 +625,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     const k = chave(papel)
     const levaImagem = papeisComImagem.map(chave).indexOf(k) >= 0
 
-    const textual = [
-      'leitura',
-      'consequencia',
-      'virada',
-      'mecanismo',
-      'contraponto',
-      'problema',
-      'fecho',
-      'fechamento',
-      'narracao',
-    ]
+    const textual = papeisDeConteudo()
     if (textual.indexOf(k) >= 0) conteudoUsado++
 
     // O que a IA distribuiu (seguindo a Skill) vence a distribuicao por
@@ -601,7 +665,8 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       texto: texto,
       imagem: imagem,
       gera_imagem: geraImagemLamina,
-      instrucao: INSTRUCAO_POR_PAPEL[k] || '',
+      // Receita do tipo vence o mapa do código; sem receita, cai no mapa.
+      instrucao: instrucaoDaReceita(papel) || INSTRUCAO_POR_PAPEL[k] || '',
     }
 
     // Vídeo: cada bloco ganha a FALA (o que ele diz) e a TELA (o que aparece).
@@ -610,8 +675,13 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     // prometia — antes saía o parágrafo inteiro repetido na tela.
     if (ehVideo) {
       peca.fala = texto
-      peca.texto = ateNPalavras(texto, 8)
-      peca.duracao = k === 'gancho' ? 3 : k === 'fechamento' || k === 'fecho' ? 6 : 8
+      peca.texto = ateNPalavras(texto, MAX_PALAVRAS_TELA)
+      peca.duracao =
+        k === 'gancho'
+          ? DURACAO_ABERTURA
+          : k === 'fechamento' || k === 'fecho'
+            ? DURACAO_FECHO
+            : DURACAO_PADRAO
     }
 
     pecas.push(peca)
@@ -668,17 +738,26 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     angulo: angulo,
     voz: vozVar,
     fonte_noticia: { veiculo: fonteNoticia, titulo: tituloNoticia, resumo: resumoNoticia },
-    regras: [
-      'A IA de imagem gera a lamina inteira: cena, texto exato entre aspas, tipografia e posicao.',
-      'Nunca gerar rosto de pessoa por IA. Carlos, quando aparece, e foto real.',
-      'Uma ideia por peca.',
-      'Nenhum numero que nao esteja na noticia.',
-      'Capa que anunciasse o assunto em vez do resultado esta reprovada.',
-    ],
+    // Regras do briefing: as que o dono mantém na receita entram PRIMEIRO (são
+    // dele), e as de desenho vêm depois. Sem receita, sai igual ao de antes.
+    regras: proibicoesReceita
+      .filter(function (r) {
+        return String(r || '').trim() !== ''
+      })
+      .concat([
+        'A IA de imagem gera a lamina inteira: cena, texto exato entre aspas, tipografia e posicao.',
+        'Nunca gerar rosto de pessoa por IA. Carlos, quando aparece, e foto real.',
+        'Uma ideia por peca.',
+        'Nenhum numero que nao esteja na noticia.',
+        'Capa que anunciasse o assunto em vez do resultado esta reprovada.',
+      ]),
     // De onde saiu a montagem: a tela mostra e o Carlos sabe se a Skill do
     // tipo foi aplicada nesta geracao.
     skill_aplicada: skill !== '' && Object.keys(distribuicao).length > 0,
     skill_nome: tipo.getString('nome'),
+    // Com que versão da receita esta peça foi montada: mudar a receita amanhã
+    // não reescreve o que já foi aprovado — só quem sabe qual versão valia.
+    receita_versao: receitaVersao,
     laminas: pecasFinais,
   }
 
