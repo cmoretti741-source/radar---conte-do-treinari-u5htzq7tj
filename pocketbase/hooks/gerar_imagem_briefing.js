@@ -211,9 +211,9 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     }
     if (textoLamina !== '') {
       partes.push(
-        'Render the exact Portuguese text "' +
+        'Render the exact Portuguese text ' +
           textoLamina +
-          '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
+          ' in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
           'high contrast against a calm area of the background. Spell every word and accent ' +
           'exactly as written, complete words, sharp and legible, no cropped text.',
       )
@@ -422,7 +422,10 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   function variaveisDoPrompt(cenaDescrita, textoLamina) {
     return {
       cena: cenaDescrita,
-      texto: textoLamina,
+      // O texto EXATO da lâmina entre aspas — a única coisa em português no
+      // prompt. Mesma regra de aspasTextoLamina em src/lib/configImagem.ts: as
+      // aspas entram AQUI, e o template_texto da config NÃO tem aspas.
+      texto: '"' + String(textoLamina || '').trim() + '"',
       tipografia: TIPOLinha,
       posicao_texto: cfgImagem ? cfgImagem.posicao_texto : '',
       cor_fundo: cfgImagem ? cfgImagem.cor_fundo : '',

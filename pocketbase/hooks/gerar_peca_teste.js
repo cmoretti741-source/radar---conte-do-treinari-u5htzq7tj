@@ -89,10 +89,13 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
           'in the background, minimal subtle warm gold #c8a165 accents.',
       )
     }
+    // Mesma regra de aspas do gerar_imagem_briefing.js e de
+    // src/lib/configImagem.ts (aspasTextoLamina): o template NÃO tem aspas —
+    // o código é quem envolve o texto em aspas duplas.
     partes.push(
-      'Render the exact Portuguese text "' +
+      'Render the exact Portuguese text ' +
         textoLamina +
-        '" in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
+        ' in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
         'high contrast against a calm area of the background. Spell every word and accent ' +
         'exactly as written, complete words, sharp and legible, no cropped text.',
     )
@@ -164,7 +167,9 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
       .join(' ')
     const valores = {
       cena: cena,
-      texto: textoLamina,
+      // Texto EXATO da lâmina entre aspas: o template_texto da config NÃO tem
+      // aspas — as aspas entram aqui (aspasTextoLamina em src/lib/configImagem.ts).
+      texto: '"' + textoLamina + '"',
       tipografia: TIPOLinha,
       posicao_texto: cfgImagem.posicao_texto,
       cor_fundo: cfgImagem.cor_fundo,

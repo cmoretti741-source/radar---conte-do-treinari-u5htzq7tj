@@ -386,7 +386,12 @@ export default function Config() {
       </div>
 
       {
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        /* A aba Geração de imagem NÃO tem CRUD genérico: a coleção é de registro
+           único e a edição acontece só no EditorGeracaoImagem, logo abaixo. */
+        <div
+          className="flex flex-wrap items-start justify-between gap-3"
+          hidden={aba === 'geracao_imagem'}
+        >
           <p className="text-sm text-slate-600 max-w-2xl">{def.descricao}</p>
           <div className="flex gap-2 shrink-0">
             <div className="relative">
@@ -447,7 +452,7 @@ export default function Config() {
 
       {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
 
-      {!carregando && erroCarga && (
+      {!carregando && erroCarga && aba !== 'geracao_imagem' && (
         <Card className="border-red-200 bg-red-50">
           <CardContent className="py-6 space-y-2">
             <p className="text-sm font-medium text-red-900">Não consegui carregar esta lista</p>
@@ -462,7 +467,7 @@ export default function Config() {
         </Card>
       )}
 
-      {!carregando && !erroCarga && filtrados.length === 0 && (
+      {!carregando && !erroCarga && aba !== 'geracao_imagem' && filtrados.length === 0 && (
         <Card>
           <CardContent className="py-10 text-center space-y-2">
             <p className="text-sm text-slate-700 font-medium">
@@ -477,7 +482,7 @@ export default function Config() {
         </Card>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-2" hidden={aba === 'geracao_imagem'}>
         {filtrados.map((r) => (
           <Card key={r.id}>
             <CardContent className="p-3 flex items-center justify-between gap-3">

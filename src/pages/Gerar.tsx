@@ -534,7 +534,10 @@ export default function Gerar() {
       // imagem no formato cena + texto entre aspas + tipografia + posição,
       // além do modelo de renderização de texto recomendado.
       // Sem briefing gravado, o pacote AVISA (não sai vazio em silêncio).
-      const instrucoes = montarInstrucoesHiggsfield(briefing, {
+      // montarInstrucoesHiggsfield é async (lê a config_geracao_imagem e a
+      // exceção do tipo) — sem o await, o pacote saía com uma Promise no
+      // lugar do JSON de cenas do Higgsfield.
+      const instrucoes = await montarInstrucoesHiggsfield(briefing, {
         tipo: tipoNome,
         canal: canalNome,
         gancho,
