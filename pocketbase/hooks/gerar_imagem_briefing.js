@@ -210,11 +210,12 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     }
   }
 
-  // A ação de imagem é encontrada pela CHAVE ('imagem'), nunca por id fixo:
-  // id muda entre cópias do banco. Depois, o provedor que declara suportar.
+  // A ação de imagem é encontrada pela CHAVE ('imagem_cena'), nunca por id
+  // fixo: id muda entre cópias do banco. MEDIDO 07/12: a chave é "imagem_cena";
+  // procurar por "imagem" devolvia zero e o gabarito nunca era encontrado.
   let gabarito = null
   try {
-    const acoes = $app.findRecordsByFilter('acoes_midia', "chave = 'imagem'", '', 1, 0)
+    const acoes = $app.findRecordsByFilter('acoes_midia', "chave = 'imagem_cena'", '', 1, 0)
     if (acoes.length > 0) {
       const linhas = $app.findRecordsByFilter(
         'provedor_acao',
