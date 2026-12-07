@@ -298,21 +298,29 @@ export default function BriefingCriativo({ variante }: { variante: any }) {
         body: { variante: variante.id, preservar: pecasPreservadas },
       })
       if (r?.briefing) setRascunho(r.briefing)
+      // A IA pode ter falhado SEM derrubar a rota: o briefing sai pelo caminho
+      // de reserva e o hook devolve o motivo em aviso_ia — mostrar, não calar.
+      const aviso: string = String(r?.aviso_ia || '')
+      if (aviso) setErro(aviso)
       toast({
-        title: 'Briefing gerado',
-        description:
-          pecasPreservadas.length > 0
+        title: aviso ? 'Briefing gerado com reserva' : 'Briefing gerado',
+        description: aviso
+          ? aviso
+          : pecasPreservadas.length > 0
             ? `${pecasPreservadas.length} ${unidade} que você escreveu foram mantidas.`
             : 'Confira e ajuste o que quiser antes de aprovar.',
       })
     } catch (err: any) {
-      // Erro explícito do servidor: "tipo sem montagem" precisa chegar legível,
-      // não como "não consegui gerar". Fica preso ao card, não só no toast —
-      // toast some e o Carlos não sabe por que o botão não fez nada.
-      const msg =
-        err?.response?.message ||
-        err?.message ||
-        'A geração usa crédito de IA e pode estar indisponível.'
+      // "Something went wrong." é a mensagem PADRÃO do SDK do PocketBase para
+      // erro de rede sem corpo — era o que o Carlos via quando a geração de
+      // briefing passava do prazo da conexão (duas chamadas de IA em série,
+      // ~205s no log de 07/12; hoje é uma chamada só, mas se cair de novo o
+      // aviso orienta em português em vez do texto cru em inglês).
+      const bruta = String(err?.response?.message || err?.message || '')
+      const generica = bruta === '' || bruta === 'Something went wrong.'
+      const msg = generica
+        ? 'A geração demorou mais do que a conexão aceita e caiu. Espere um minuto e tente de novo — se o briefing tiver sido gravado no servidor, ele aparece ao recarregar a página (sem gastar IA outra vez).'
+        : bruta || 'A geração usa crédito de IA e pode estar indisponível.'
       setErro(msg)
       toast({ title: 'Não consegui gerar', description: msg })
     } finally {

@@ -354,49 +354,17 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
 
   // ---------------------------------------------------------------------
   // Cenas: uma por peça que leva imagem, descritas por IA (objeto e lugar).
+  //
+  // A chamada de IA das cenas FOI FUNDIDA com a da distribuição (07/12):
+  // eram duas chamadas "reasoning" em série, ~100s cada, e o total passava
+  // dos ~200s que a conexão aceita — o navegador recebia "Something went
+  // wrong." e o briefing nunca chegava (mesmo defeito das cenas em série
+  // corrigido na v0.0.363, agora no briefing). Hoje é UMA chamada, modelo
+  // "fast", que devolve peças E cenas no mesmo JSON; se falhar, o briefing
+  // sai mesmo assim pela distribuição por parágrafo e pelas cenas fixas.
   // ---------------------------------------------------------------------
   let cenasIA = []
-  if (querImagem) {
-    const quantas = Math.max(papeisComImagem.length, 2)
-    try {
-      const pedido =
-        'Descreva ' +
-        quantas +
-        ' imagens para um criativo de Instagram sobre o tema abaixo. ' +
-        'Cada linha: objeto concreto + lugar + luz + enquadramento. ' +
-        'Nunca conceito, nunca metafora, nunca pessoa. Uma linha por imagem, sem numeracao.\n\n' +
-        'Tema: ' +
-        tituloNoticia +
-        '\n' +
-        'Angulo: ' +
-        angulo +
-        '\n' +
-        'Gancho do post: ' +
-        gancho +
-        '\n'
-      const r = $ai.chat({
-        model: 'reasoning',
-        messages: [{ role: 'user', content: pedido }],
-      })
-      let txt = ''
-      if (r && r.choices && r.choices[0] && r.choices[0].message) {
-        txt = String(r.choices[0].message.content || '')
-      }
-      cenasIA = txt
-        .split(/\n+/)
-        .map(function (l) {
-          return l
-            .replace(/^[-*\d.\s)]+/, '')
-            .replace(/^Cena \d+\s*[:\-]\s*/i, '')
-            .trim()
-        })
-        .filter(function (l) {
-          return l.length > 20
-        })
-    } catch (_) {
-      cenasIA = []
-    }
-  }
+  let motivoFalhaIA = ''
 
   let indiceCena = 0
   function cenaDoPapel(alternativa) {
@@ -527,14 +495,15 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   // cai na distribuicao por paragrafo de antes — nunca fica sem peca.
   // ---------------------------------------------------------------------
   let distribuicao = {}
-  if (skill !== '' && paragrafos.length > 0 && papeis.length > 1) {
+  const podePedirIA = skill !== '' || querImagem
+  if (podePedirIA && paragrafos.length > 0 && papeis.length > 1) {
     try {
       const pedidoDist =
         'Voce monta um criativo a partir de um texto JA APROVADO. Nao reescreva o texto, ' +
         'nao invente fato, nao crie numero. Apenas escolha e condense o que ja existe.\n\n' +
-        '## Como este tipo de criativo e escrito (regras do dono)\n' +
-        skill +
-        '\n\n' +
+        (skill !== ''
+          ? '## Como este tipo de criativo e escrito (regras do dono)\n' + skill + '\n\n'
+          : '') +
         (proibicoesReceita.length > 0
           ? '## Proibicoes do dono\n' +
             proibicoesReceita
@@ -557,8 +526,18 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
         '## Gancho aprovado\n' +
         gancho +
         '\n\n' +
+        (querImagem
+          ? '## Cenas\n' +
+            'Descreva ' +
+            quantasCenas +
+            ' imagens para este criativo de Instagram. ' +
+            'Cada entrada do array "cenas": objeto concreto + lugar + luz + enquadramento. ' +
+            'Nunca conceito, nunca metafora, nunca pessoa. Na ordem das pecas que levam imagem.\n\n'
+          : '') +
         'Devolva APENAS um JSON valido, sem comentario, sem bloco de codigo:\n' +
-        '{"pecas":[{"n":1,"texto":"..."}]}\n' +
+        (querImagem
+          ? '{"pecas":[{"n":1,"texto":"..."}],"cenas":["objeto concreto, lugar, luz, enquadramento"]}\n'
+          : '{"pecas":[{"n":1,"texto":"..."}]}\n') +
         'Uma entrada por peca, na ordem acima. ' +
         // TEXTO vs PECA DE FEED: o teto de 25 palavras existe para lamina, onde
         // texto longo nao se le. Aplicado a um artigo, ele picava o paragrafo no
@@ -575,8 +554,12 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
             ' palavras, exceto nos papeis ' +
             'de estrutura (titulo, subtitulo, contexto, cta, assinatura). ') +
         'Para pecas sem texto (filme), devolva string vazia. Portugues do Brasil.'
+      // Modelo "fast", nao "reasoning": duas reasoning em serie passavam de
+      // 200s e a conexao caia antes da resposta (broken pipe no log de
+      // 07/12, "Something went wrong." no navegador). A tarefa aqui e
+      // escolher/condensar texto e descrever cenas — nao planejamento longo.
       const rDist = $ai.chat({
-        model: 'reasoning',
+        model: 'fast',
         messages: [{ role: 'user', content: pedidoDist }],
       })
       let txtDist = ''
@@ -600,9 +583,33 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
             distribuicao[n] = String(item.texto === undefined ? '' : item.texto).trim()
           }
         }
+        // Cenas no MESMO JSON: uma por peça que leva imagem, na ordem.
+        if (querImagem && Array.isArray(obj.cenas)) {
+          cenasIA = obj.cenas
+            .map(function (l) {
+              return String(l || '')
+                .replace(/^[-*\d.\s)]+/, '')
+                .replace(/^Cena \d+\s*[:\-]\s*/i, '')
+                .trim()
+            })
+            .filter(function (l) {
+              return l.length > 20
+            })
+        }
       }
-    } catch (_) {
+    } catch (errIA) {
+      // Falha da IA NÃO derruba o briefing: cai na distribuição por parágrafo
+      // e nas cenas fixas. O motivo real volta em português para o card
+      // (aviso_ia) — nunca um "Something went wrong" cru.
       distribuicao = {}
+      cenasIA = []
+      motivoFalhaIA =
+        'A IA não respondeu à montagem (' +
+        String((errIA && (errIA.message || errIA.error)) || errIA || 'erro desconhecido').substring(
+          0,
+          160,
+        ) +
+        '). O briefing saiu pelo caminho de reserva, sem a distribuição pela Skill.'
     }
   }
 
@@ -755,6 +762,10 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     // tipo foi aplicada nesta geracao.
     skill_aplicada: skill !== '' && Object.keys(distribuicao).length > 0,
     skill_nome: tipo.getString('nome'),
+    // Por que a distribuição pela Skill não aconteceu, quando não aconteceu
+    // (IA fora do ar, sem crédito, JSON malformado). Vai em português para o
+    // card — nunca "Something went wrong" cru.
+    aviso_ia: motivoFalhaIA,
     // Com que versão da receita esta peça foi montada: mudar a receita amanhã
     // não reescreve o que já foi aprovado — só quem sabe qual versão valia.
     receita_versao: receitaVersao,
@@ -765,8 +776,15 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
   try {
     $app.save(variante)
   } catch (err) {
-    return e.badRequestError('Nao consegui salvar o briefing: ' + String(err))
+    return e.badRequestError(
+      'Não consegui salvar o briefing: ' + String(err && err.message ? err.message : err),
+    )
   }
 
-  return e.json(200, { ok: true, briefing: briefing })
+  return e.json(200, {
+    ok: true,
+    briefing: briefing,
+    // Motivo de falha da IA, se houve — o card mostra em português.
+    aviso_ia: motivoFalhaIA,
+  })
 })
