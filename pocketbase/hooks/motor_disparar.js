@@ -160,7 +160,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
   // Antes daqui o motor gerava para TODO canal ativo, escolhendo o formato por
   // uma tabela fixa no código (instagram=carrossel, linkedin=artigo...). A
   // grade que o Carlos edita em Configuração > Canais não era consultada —
-  // ele desmarcava um tipo e o motor gerava do mesmo jeito.
+  // ele desmarcou um tipo e o motor gerava do mesmo jeito.
   //
   // Agora: cada canal só entra se o tipo que ele receberia estiver ligado
   // naquele par (rede, tipo) em `rede_tipos`. Não é validação depois: é o
@@ -329,7 +329,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         const frases = s.split(prosa ? /(?<=[.!?])[ \t]+/ : /(?<=[.!?])\s+/)
         const ficam = []
         for (let f = 0; f < frases.length; f++) {
-          expr.lastIndex = 0
+          expr.lastIndex = expr.lastIndex = 0
           if (expr.test(frases[f])) continue
           ficam.push(frases[f])
         }
@@ -554,7 +554,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
 
     const itens = []
     const blocos = xml.split(/<item[\s>]/i)
-    for (let b = 1; b < blocos.length; b++) {
+    for (let b = 0; b < blocos.length; b++) {
       const bloco = blocos[b]
       function pega(tag) {
         const m = bloco.match(new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)</' + tag + '>', 'i'))
@@ -726,7 +726,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     const tabela = {
       instagram: { angulo: 'opiniao', publico: 'dono_industria', formato: 'carrossel' },
       linkedin: { angulo: 'autoridade', publico: 'gestor_operacoes', formato: 'artigo' },
-      facebook: { angulo: 'prova', publico: 'dono_industria', formato: 'estatico' },
+      facebook: { angulo: 'prova', publico: 'dono_industria', formato: 'artigo' },
       youtube: { angulo: 'opiniao', publico: 'dono_industria', formato: 'artigo' },
     }
     if (post && (post.formato !== '' || post.pilar !== '')) {
@@ -867,23 +867,15 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     // para não comer número no meio de frase ("subiu 3 pontos" é dado).
     s = s.replace(/^\s*\d{1,2}\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/gm, '')
 
-    // "1." SOZINHO NA LINHA (medido 01/12 num Reels: o texto começava com "1.").
-    // É o resto da numeração de roteiro: o rótulo saiu, o número ficou na sua
-    // própria linha. Aqui o número com pontuação e NADA mais na linha some.
-    // Cuidado: só remove a linha quando ela é SÓ o número; "2.500 peças" não entra.
-    s = s.replace(new RegExp('^[ \\t]*\\d{1,2}\\s*[.)]\\s*$', 'gm'), '')
-
     // "1. Reduza o custo" no COMEÇO da linha: numeração de roteiro com o texto
     // na mesma linha. Sai o número, fica a frase. Exige espaço depois do ponto
     // e maiúscula, para não comer "2.500 peças por turno".
     s = s.replace(new RegExp('^[ \\t]*\\d{1,2}[.)]\\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])', 'gm'), '')
-
-    // PREFIXO DE BLOCO DA SKILL (v0.0.357): "B1 -", "B2 –", "B3:" no começo da
-    // linha — a IA copia a numeração de bloco da skill para o texto (medido
-    // 06/12: "B1 – DEVE MUDAR A DÍVIDA..."). Sai o prefixo, fica o conteúdo;
-    // se a linha inteira for só o rótulo, ROTULO_ALTO abaixo a remove.
-    s = s.replace(/^\s*B\d{1,2}\s*[:\u2013\-]\s*/gim, '')
-
+    // "Gancho (0-3s):" — rótulo com faixa de tempo entre parênteses.
+    s = s.replace(
+      /\b(?:gancho|problema|virada|fechamento|contexto|leitura|consequ[eê]ncia|assinatura|cta|prova|in[ií]cio)\s*\([^)]{1,12}\)\s*[:\u2013\-]\s*/gi,
+      '',
+    )
     // RÓTULO NO MEIO DO TEXTO (medido 02/12): "Slide 2 – O erro que...",
     // "Gancho (0-3s): Se o motor...", "Problema (3-10s): ...". A limpeza acima
     // só olhava o COMEÇO DA LINHA, e o texto vem em bloco único — então o
@@ -895,21 +887,20 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
         return /^\s*\n/.test(m0) || m0.indexOf('\n') >= 0 ? '\n' : '. '
       },
     )
-    // "Gancho (0-3s):" — rótulo com faixa de tempo entre parênteses.
-    s = s.replace(
-      /\b(?:gancho|problema|virada|fechamento|contexto|leitura|consequ[eê]ncia|assinatura|cta|prova|in[ií]cio)\s*\([^)]{1,12}\)\s*[:\u2013\-]\s*/gi,
-      '',
-    )
     // "Erro #1:" e "Passo 2:" — numeração de roteiro.
     s = s.replace(/\b(?:erro|passo|dica|item)\s*#?\s*\d{1,2}\s*[:\u2013\-]\s*/gi, '')
+    // "E1 – Capa:", "B2 – O dado:" — prefixo letra+número + traço + rótulo de
+    // bloco, em caixa alta OU mista. A passada de rótulos acima já tira o
+    // rótulo; aqui sai o prefixo que fica para trás, no começo da linha ou
+    // depois de frase. Exige espaço/quebra antes para não comer sigla de
+    // dado ("H1" dentro de uma palavra técnica permanece).
+    s = s.replace(/(^|[.!?]\s+|\n)[ \t]*[A-Za-z]\d{1,2}\s*[:\u2013\u2014\-]\s*/g, '$1')
     // Em PROSA, `\s{2,}` casaria `\n\n` e desmontaria o parágrafo: só espaço
     // e tab duplicados viram espaço. Nos demais formatos, como sempre.
     s = s.replace(prosa ? /[ \t]{2,}/g : /\s{2,}/g, ' ')
     s = s.replace(/\s+([.,;])/g, '$1')
-
     // Sobra de rótulo virou só pontuação
     s = s.replace(/^\s*[:\-\u2013,;.]+\s*/gm, '')
-
     // Linhas vazias: no formato comum somem (lâmina é uma linha); em PROSA a
     // linha em branco separa parágrafos e é preservada. Resíduo que é só
     // pontuação (:, -, –) continua saindo nos dois casos.
@@ -1147,7 +1138,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       'não corte de custo',
     )
     // "sem ao volume de trabalho" — artigo órfão.
-    s = s.replace(/(\\bsem)\s+(?:ao|do|da|de)\s+volume\b/gi, '$1 impacto no volume')
+    s = s.replace(/\bsem\s+(?:ao|do|da|de)\s+volume\b/gi, 'sem impacto no volume')
 
     // Repetição que a troca pode criar.
     s = s.replace(
@@ -1327,7 +1318,7 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
       /\b(redu(ç|c)(ã|a)o\s+de\s+custo)\s+para\s+(?:reduzir|cortar)\s+(?:o\s+)?custo\b/gi,
       'redução de custo',
     )
-    resultado = resultado.replace(/(\\bsem)\s+(?:ao|do|da|de)\s+volume\b/gi, '$1 impacto no volume')
+    resultado = resultado.replace(/\bsem\s+(?:ao|do|da|de)\s+volume\b/gi, 'sem impacto no volume')
     // CONCORDÂNCIA que as trocas quebram (medido 01/12 no motor real):
     // "adequação do capacidade operacional", "vai ajuste a capacidade".
     resultado = resultado.replace(/\bdo\s+capacidade\b/gi, 'da capacidade')
