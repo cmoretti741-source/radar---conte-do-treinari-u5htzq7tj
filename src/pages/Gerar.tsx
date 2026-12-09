@@ -454,14 +454,6 @@ export default function Gerar() {
         return
       }
 
-      if (r.geradas === 0) {
-        toast({
-          title: 'Nada a gerar',
-          description: r.mensagem || 'Nenhuma lâmina do briefing pede cena.',
-        })
-        return
-      }
-
       const falhas = Number(r.falhas || 0)
       const usd = r?.estimativa_por_imagem?.usd
       const custo = usd ? ` · ~US$ ${(Number(usd) * r.geradas).toFixed(3)}` : ''
@@ -469,11 +461,18 @@ export default function Gerar() {
       if (falhas > 0) {
         // O motivo REAL de cada falha, em português, vem do hook
         // (motivos_falha) — não mais um "veja o detalhe" genérico.
+        // Antes do "Nada a gerar": com 0/7, este é o caso que importa e a
+        // mensagem genérica engolia o motivo que o hook já devolvia.
         const motivos: string[] = Array.isArray(r.motivos_falha) ? r.motivos_falha : []
         toast({
           title: `${r.geradas} de ${r.cenas_pedidas} cenas geradas`,
           description: motivos.slice(0, 3).join(' · ') || 'Falha na geração — tente de novo.',
           variant: 'destructive',
+        })
+      } else if (r.geradas === 0) {
+        toast({
+          title: 'Nada a gerar',
+          description: r.mensagem || 'Nenhuma lâmina do briefing pede cena.',
         })
       } else {
         toast({

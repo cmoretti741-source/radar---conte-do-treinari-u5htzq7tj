@@ -528,6 +528,14 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
   const INTERVALO_MS = Number(corpo.intervalo_ms || 3000)
   const PRAZO_MS = Number(corpo.prazo_ms || 150000)
 
+  // TETO ABSOLUTO de segurança da rodada: mesmo que TENTATIVAS x INTERVALO_MS
+  // passe disso, o loop de rodízio PARA e devolve o que houve até ali (com o
+  // motivo por cena). É o que impede a requisição de ficar ~22 min presa e o
+  // navegador receber "Something went wrong." — o prazo da conexão é menor
+  // que isso e a rodada inteira se perdia, com cenas_geradas: 0.
+  const TETO_RODADA_MS = 240000
+  const inicioRodada = new Date().getTime()
+
   // Motivos de erro em PORTUGUÊS — o que o Higgsfield devolve de errado vira
   // uma frase que o usuário entende no toast (critério 3 do pedido).
   function motivoEmPortugues(statusHttp, corpoResposta) {
@@ -692,11 +700,37 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     }
     const faltam = resultados.filter((r) => !r.ok && !r.erro && r.url === undefined).length
     if (faltam === 0 || new Date().getTime() - inicio > PRAZO_MS) break
+    // TETO da rodada: sair fora do while-busy e devolver o que houve, com o
+    // motivo por cena. Sem isto, a requisição fica presa dezenas de minutos
+    // e a conexão cai antes de qualquer motivo chegar ao toast.
+    if (new Date().getTime() - inicioRodada > TETO_RODADA_MS) break
     if (pendentes > 0) {
       const alvo = new Date().getTime() + INTERVALO_MS
       while (new Date().getTime() < alvo) {}
     }
   }
+
+  // O que NÃO veio a URL até aqui, mas saiu da rodada SEM motivo: era o caso
+  // "cenas_geradas: 0" sem explicação nenhuma. A frase fecha o buraco —
+  // com números que o usuário consegue conferir.
+  for (let c = 0; c < resultados.length; c++) {
+    const item = resultados[c]
+    if (item.ok || item.erro) continue
+    if (item.url !== undefined && item.url !== '') continue
+    item.erro =
+      'A cena não ficou pronta no prazo da rodada (' +
+      Math.round((new Date().getTime() - inicioRodada) / 1000) +
+      's no Higgsfield). Tente de novo — as cenas já submetidas continuam no Higgsfield.'
+  }
+
+  // Motivos de falha em português — entram na resposta E no registro. O final
+  // vale é recalculado DEPOIS do 3c (download/gravação também falha).
+  function motivosDeFalha() {
+    return resultados
+      .filter((r) => !r.ok && r.erro)
+      .map((r) => 'lâmina ' + String(r.lamina) + ': ' + r.erro)
+  }
+  let motivosFalha = motivosDeFalha()
 
   // 3c. Baixar e guardar, NA ORDEM das lâminas (o pareamento da montagem usa).
   for (let c = 0; c < resultados.length; c++) {
@@ -752,13 +786,19 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       gerado_em: new Date().toISOString(),
     })
     historico.gerados_local = lista
+    motivosFalha = motivosDeFalha()
+    if (motivosFalha.length > 0) {
+      // Motivo REAL de cada falha, DENTRO do registro: quem lê a variante
+      // depois (ou o banco, que truncava o JSON) vê o porquê do 0/7 sem
+      // depender do toast da rodada. Primeiros 3 motivos — o mesmo resumo
+      // que o toast mostra, em campo de leitura fácil.
+      historico.motivos_falha = motivosFalha
+    }
     variante.set('drive_arquivos', historico)
     $app.save(variante)
   } catch (_) {}
+  motivosFalha = motivosDeFalha()
 
-  const motivosFalha = resultados
-    .filter((r) => !r.ok && r.erro)
-    .map((r) => 'lâmina ' + String(r.lamina) + ': ' + r.erro)
   return e.json(200, {
     ok: true,
     variante: varianteId,
