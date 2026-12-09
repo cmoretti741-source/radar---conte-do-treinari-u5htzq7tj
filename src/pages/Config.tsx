@@ -434,9 +434,10 @@ export default function Config() {
         >
           <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-brand" />
           <p className="text-xs text-primary">
-            <span className="font-semibold">A skill orienta o estilo:</span> ela define o
-            estilo/formato deste tipo, mas não prevalece sobre as Regras de texto — que são
-            soberanas e valem para todos os tipos.
+            <span className="font-semibold">Skill e receita orientam o estilo:</span> a skill e a
+            receita do tipo (instrução por peça e tetos) definem o estilo/formato e a distribuição
+            pelas peças do cadastro, mas não prevalecem sobre as Regras de texto — que são soberanas
+            e valem para todos os tipos. Em caso de conflito, a Regra de texto vence.
           </p>
         </div>
       )}
