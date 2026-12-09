@@ -20,12 +20,57 @@ routerAdd('POST', '/backend/v1/gerar/peca_teste', (e) => {
   const viaTeste = testeEsperada !== '' && String(corpo.chave || '') === testeEsperada
   if (!viaTeste && !(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
 
-  const keyId = String($secrets.get('HIGGSFIELD_KEY_ID') || '')
-  const keySecret = String($secrets.get('HIGGSFIELD_KEY_SECRET') || '')
+  // ------------------------------------------------------------------
+  // 1) CREDENCIAL SÓ DO COFRE (#3 do pacote de 09/12).
+  //
+  // ANTES: lia `provedores.config.key_id / key_secret` primeiro — o cadastro
+  // editável na tela de Motores e LEGÍVEL por qualquer usuário logado. Chave
+  // digitada ali virava segredo em texto num banco que o cliente lê.
+  //
+  // AGORA: o nome da credencial vem do provedor (`chave_ref`), o VALOR vem
+  // sempre de $secrets. O config continua valendo para o que não é segredo
+  // (modelo, voice_id). Nada de chave em banco, em nenhum caminho.
+  // ------------------------------------------------------------------
+  let keyId = ''
+  let keySecret = ''
+  let modelo = String(corpo.modelo || '')
+  let origemChave = 'secrets'
+  let refId = 'HIGGSFIELD_KEY_ID'
+  let refSecret = 'HIGGSFIELD_KEY_SECRET'
+
+  try {
+    const provs = $app.findRecordsByFilter('provedores', 'ativo = true', '', 50, 0)
+    for (let i = 0; i < provs.length; i++) {
+      const nome = String(provs[i].getString('nome') || '').toLowerCase()
+      if (nome.indexOf('higgsfield') < 0) continue
+      // O cadastro do provedor declara o NOME do segredo, nunca o valor.
+      const ref = String(provs[i].getString('chave_ref') || '')
+      if (ref !== '') {
+        refId = ref
+        refSecret = ref + '_SECRET'
+      }
+      origemChave = 'provedor:' + provs[i].getString('nome')
+    }
+  } catch (_) {}
+
+  // O adaptador da peça de TESTE nunca leu do banco: aqui já era só cofre.
+  keyId = String($secrets.get(refId) || '')
+  keySecret = String($secrets.get(refSecret) || '')
+
+  // Compatibilidade: se o provedor declarar um par que não existe no cofre,
+  // cai no par conhecido do Higgsfield antes de desistir.
   if (keyId === '' || keySecret === '') {
-    return e.badRequestError('Credencial do Higgsfield ausente.')
+    keyId = String($secrets.get('HIGGSFIELD_KEY_ID') || '')
+    keySecret = String($secrets.get('HIGGSFIELD_KEY_SECRET') || '')
+    origemChave = 'secrets'
+  }
+  if (keyId === '' || keySecret === '') {
+    return e.badRequestError(
+      'Credencial do Higgsfield ausente no cofre (' + refId + ' / ' + refSecret + ').',
+    )
   }
   const auth = { Authorization: 'Key ' + keyId + ':' + keySecret }
+
   // Ideogram 4.0: modelo de texto-em-cena (o soul/v2/standard é fotográfico e
   // não sabe escrever — era a causa do texto "maluco"). Verificado na doc
   // oficial: POST /ideogram/v4.0 aceita {prompt, aspect_ratio, rendering_speed}.

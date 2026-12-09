@@ -227,13 +227,22 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
     return partes.join(' ')
   }
   // ------------------------------------------------------------------
-  // 1) Credencial: provedor cadastrado tem prioridade; sem ele, usa as
-  //    chaves do Higgsfield nos secrets (estado medido em 04/12).
+  // 1) CREDENCIAL SÓ DO COFRE (#3 do pacote de 09/12).
+  //
+  // ANTES: lia `provedores.config.key_id / key_secret` primeiro — o cadastro
+  // editável na tela de Motores e LEGÍVEL por qualquer usuário logado. Chave
+  // digitada ali virava segredo em texto num banco que o cliente lê.
+  //
+  // AGORA: o nome da credencial vem do provedor (`chave_ref`), o VALOR vem
+  // sempre de $secrets. O config continua valendo para o que não é segredo
+  // (modelo, voice_id). Nada de chave em banco, em nenhum caminho.
   // ------------------------------------------------------------------
   let keyId = ''
   let keySecret = ''
   let modelo = String(corpo.modelo || '')
   let origemChave = 'secrets'
+  let refId = 'HIGGSFIELD_KEY_ID'
+  let refSecret = 'HIGGSFIELD_KEY_SECRET'
 
   try {
     const provs = $app.findRecordsByFilter('provedores', 'ativo = true', '', 50, 0)
@@ -241,22 +250,32 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       const nome = String(provs[i].getString('nome') || '').toLowerCase()
       if (nome.indexOf('higgsfield') < 0) continue
       const cfg = comoObjeto(provs[i].get('config')) || {}
-      if (String(cfg.key_id || '') !== '' && String(cfg.key_secret || '') !== '') {
-        keyId = String(cfg.key_id)
-        keySecret = String(cfg.key_secret)
-        origemChave = 'provedor:' + provs[i].getString('nome')
+      // O cadastro do provedor declara o NOME do segredo, nunca o valor.
+      const ref = String(provs[i].getString('chave_ref') || '')
+      if (ref !== '') {
+        refId = ref
+        refSecret = ref + '_SECRET'
       }
       if (modelo === '' && String(cfg.modelo || '') !== '') modelo = String(cfg.modelo)
+      origemChave = 'provedor:' + provs[i].getString('nome')
       break
     }
   } catch (_) {}
 
+  keyId = String($secrets.get(refId) || '')
+  keySecret = String($secrets.get(refSecret) || '')
+
+  // Compatibilidade: se o provedor declarar um par que não existe no cofre,
+  // cai no par conhecido do Higgsfield antes de desistir.
   if (keyId === '' || keySecret === '') {
     keyId = String($secrets.get('HIGGSFIELD_KEY_ID') || '')
     keySecret = String($secrets.get('HIGGSFIELD_KEY_SECRET') || '')
+    origemChave = 'secrets'
   }
   if (keyId === '' || keySecret === '') {
-    return e.badRequestError('Nenhuma credencial do Higgsfield disponível (provedor ou secrets).')
+    return e.badRequestError(
+      'Credencial do Higgsfield ausente no cofre (' + refId + ' / ' + refSecret + ').',
+    )
   }
   // Modelo ÚNICO de texto-em-cena exposto na API da conta (verificado na doc
   // oficial): Ideogram 4.0. O provedor cadastrado ainda pode sobrescrever via
@@ -403,7 +422,18 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       ? gabarito.caminho_arquivo
       : ['images[0].url', 'result.url', 'result.image_url', 'url']
 
-  const auth = { Authorization: 'Key ' + keyId + ':' + keySecret }
+  // Cabeçalho de autenticação: o GABARITO diz o FORMATO ("Key {{key_id}}:{{key_secret}}"),
+  // e os VALORES entram sempre do cofre. Assim o campo "autenticação" da tela de
+  // Motores funciona de verdade e continua sem segredo: o que fica gravado é o
+  // marcador, nunca a chave.
+  let valorAuth = 'Key ' + keyId + ':' + keySecret
+  if (gabarito && gabarito.autenticacao) {
+    valorAuth = preencherTexto(String(gabarito.autenticacao), {
+      key_id: keyId,
+      key_secret: keySecret,
+    })
+  }
+  const auth = { Authorization: valorAuth }
 
   // ------------------------------------------------------------------
   // 2b) Prompt com TEMPLATE da config. Fallback: o bloco hardcode de sempre
