@@ -1,4 +1,4 @@
-// GUARDA DO CATALOGO — impede a chave de VOLTAR para o banco (#3 de 09/12).
+// GUARDA DO CATALOGO - impede a chave de VOLTAR para o banco (#3 de 09/12).
 //
 // O adaptador ja nao le credencial do banco (patch em gerar_imagem_briefing.js)
 // e a migration 0083 limpou o que existia. Este hook fecha a porta de entrada,
@@ -7,53 +7,65 @@
 // POR QUE E HOOK DE MODELO, E NAO DE REQUISICAO (medido 09/12)
 //   `onRecordUpdateRequest` com lista de colecoes NAO disparou para
 //   `provedores` no deploy: o administrador gravou a chave e recebeu 200. O
-//   hook de modelo (`onRecordUpdate`) roda em toda gravacao, venha de onde vier
-//   — API, hook ou painel —, e valida o DADO, que e o que importa aqui. Como o
-//   alvo e "este dado nao pode existir", e o lugar certo.
+//   hook de modelo (`onRecordUpdate`) roda em toda gravacao, venha de onde vier,
+//   e valida o DADO - que e o que importa aqui.
 //
-// O QUE ELE RECUSA
-//   Campo de nome de credencial com VALOR literal — inclusive do administrador,
-//   de proposito: nao e sobre permissao, e sobre o que pode existir num banco
-//   que o cliente le.
+// DUAS CAMADAS, porque uma so nao pega tudo (medido 09/12):
+//   1. CHAVE PELO NOME: campo com nome de credencial e valor literal. Pega
+//      `config.key_id`, `config.api_key` e afins.
+//   2. CHAVE PELO FORMATO: campo de texto cujo valor tem cara de credencial,
+//      mesmo com nome inocente. Pega `autenticacao: "Key 998877:abcdef"`, que
+//      passou pela camada 1 porque o nome nao estava na lista.
 //
 // O QUE ELE ACEITA
 //   Marcador de gabarito: "Key {{key_id}}:{{key_secret}}" e instrucao de
-//   montagem, nao segredo — o valor entra na chamada, vindo do cofre.
-//
-// NOMES EXATOS, nunca substring: `acoes_midia.chave` guarda "imagem_cena" e
-// `provedores.chave_ref` guarda o NOME do segredo.
+//   montagem, nao segredo - o valor entra na chamada, vindo do cofre. Basta o
+//   texto conter "{{" para passar.
 //
 // 'password' FICA FORA DA LISTA: a troca de senha passa por /users e o
 // PocketBase guarda hash, nao texto. Bloquear ali quebraria o login do dono.
 //
-// CAMPOS VERIFICADOS: so os que guardam JSON livre (config, requisicao). Sao os
-// unicos onde uma credencial caberia; um campo de texto comum tem validacao
-// propria e bloquear por nome dele daria falso positivo.
+// CAMPOS VERIFICADOS: so os que guardam JSON livre (config, requisicao).
 onRecordUpdate((e) => {
   const JSON_LIVRES = ['config', 'requisicao']
 
-  function varre(valor, profundidade) {
+  const NOMES = [
+    'key_id',
+    'key_secret',
+    'api_key',
+    'apikey',
+    'apikey',
+    'secret',
+    'senha',
+    'authorization',
+    'bearer',
+    'chave_api',
+    'chave_secreta',
+    'autenticacao',
+    'token',
+  ]
+
+  // Formato de credencial em texto: "Key xxx:yyy", "Bearer xxx", "sk-...",
+  // ou um par comprido separado por dois-pontos.
+  function pareceCredencial(t) {
+    const s = String(t || '').trim()
+    if (s === '') return false
+    if (s.indexOf('{{') >= 0) return false
+    if (/^(key|bearer|token)\s+\S{8,}/i.test(s)) return true
+    if (/^sk-[A-Za-z0-9_-]{8,}/.test(s)) return true
+    if (/^[A-Za-z0-9_\-]{12,}:[A-Za-z0-9_\-]{12,}$/.test(s)) return true
+    return false
+  }
+
+  function varre(valor, profundidade, nomeDoCampo) {
     if (profundidade > 8 || valor === null || valor === undefined) return false
     if (Array.isArray(valor)) {
       for (let i = 0; i < valor.length; i++) {
-        if (varre(valor[i], profundidade + 1)) return true
+        if (varre(valor[i], profundidade + 1, nomeDoCampo)) return true
       }
       return false
     }
     if (typeof valor === 'object') {
-      const NOMES = [
-        'key_id',
-        'key_secret',
-        'api_key',
-        'apikey',
-        'apiKey',
-        'secret',
-        'senha',
-        'authorization',
-        'bearer',
-        'chave_api',
-        'chave_secreta',
-      ]
       const chaves = Object.keys(valor)
       for (let i = 0; i < chaves.length; i++) {
         const k = String(chaves[i])
@@ -66,14 +78,17 @@ onRecordUpdate((e) => {
             return true
           }
         }
-        if (varre(v, profundidade + 1)) return true
+        if (varre(v, profundidade + 1, k)) return true
       }
       return false
+    }
+    // folha: texto solto dentro de um dos campos livres
+    if (typeof valor === 'string') {
+      return pareceCredencial(valor)
     }
     return false
   }
 
-  // JSONField volta como array de bytes no JSVM: converter antes de olhar.
   function comoObjeto(valor) {
     if (valor === null || valor === undefined || valor === '') return null
     if (typeof valor === 'string') {
@@ -105,7 +120,7 @@ onRecordUpdate((e) => {
       const bruto = e.record.get(campo)
       if (bruto === null || bruto === undefined || bruto === '') continue
       const obj = comoObjeto(bruto)
-      if (obj && varre(obj, 0)) {
+      if (obj && varre(obj, 0, campo)) {
         suspeito = true
         break
       }
