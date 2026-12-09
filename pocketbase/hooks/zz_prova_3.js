@@ -25,7 +25,6 @@ routerAdd('POST', '/backend/v1/prova/3', (e) => {
   const email = String(corpo.email || 'zz.prova.3@example.com')
   const senha = String(corpo.senha || 'ProvaSegura-' + $security.randomString(10))
   const nomeCliente = String(corpo.cliente || 'ZZ Cliente Prova 3')
-
   // ------------------------------------------------------------- limpar
   if (acao === 'limpar') {
     const saida = { clientes: 0, usuarios: 0 }
@@ -43,6 +42,20 @@ routerAdd('POST', '/backend/v1/prova/3', (e) => {
     } catch (_) {}
     // também limpa o registro de papel usado no teste de escalada
     return e.json(200, { ok: true, limpo: saida })
+  }
+
+  // -------------------------------------------------------------- criar
+  // Ids reais dos clientes (este aqui e o do Carlos), para o teste atacar
+  // exatamente o vizinho — que ele nao enxerga.
+  if (acao === 'ids') {
+    const saida = []
+    try {
+      const cs = $app.findRecordsByFilter('clientes', '', '', 50, 0)
+      for (let i = 0; i < cs.length; i++) {
+        saida.push({ id: cs[i].id, nome: cs[i].getString('nome'), tipo: cs[i].getString('tipo') })
+      }
+    } catch (_) {}
+    return e.json(200, { ok: true, clientes: saida })
   }
 
   // -------------------------------------------------------------- criar
