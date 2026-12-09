@@ -34,18 +34,20 @@ const PADRAO_INSTRUCAO: Record<string, string> = {
   contexto: 'Uma ideia por peca. Se precisar de "e" ou "mas", sao duas pecas.',
   leitura: 'Aqui entra a opiniao — e o que diferencia esta peca.',
   consequencia: 'Sem numero inventado. Se nao ha numero real, escreva sem numero.',
-  virada: 'Acao concreta, nao conselho generico.',
+  virada:
+    'Acao concreta, nao conselho generico. (No carrossel v5 esta peca nao existe mais — o cta absorve a acao + a chamada.)',
   contraponto: 'Traga a objecao mais provavel e responda de frente.',
   gancho: 'Tres primeiros segundos. Se nao para o dedo, o resto nao existe.',
   problema: 'Objeto concreto do chao de fabrica, nao conceito.',
   fechamento: 'A frase que ele repete na reuniao de segunda.',
-  cta: 'CTA e chamada em TEXTO na peca. Proibido numero de telefone, link ou @ na imagem.',
+  cta: 'Fecha com ACAO CONCRETA + CHAMADA em TEXTO. Proibido numero de telefone, link ou @ na imagem.',
   filme: 'Tres segundos, camera em movimento sobre o objeto. Sem fala, sem texto.',
   frase: 'Ate 8 palavras. Precisa fazer sentido sozinha no feed.',
   narracao: 'Quinze segundos, no maximo 40 palavras, voz de quem opera.',
   titulo: 'Afirmacao especifica, nunca pergunta generica.',
   mecanismo: 'Como o custo aparece na pratica, passo a passo, sem jargao.',
-  assinatura: 'Se a peca pede o Carlos, e FOTO REAL, nunca gerada por IA.',
+  assinatura:
+    'PECA ELIMINADA no carrossel v5 — nunca usar. Sem foto do Carlos (real ou gerada por IA) e sem nome "Carlos Moretti"/"Treinari" renderizado em imagem.',
 }
 
 const PADRAO_DISTRIBUICAO = {

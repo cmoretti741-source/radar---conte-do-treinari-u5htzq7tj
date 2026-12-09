@@ -310,7 +310,7 @@ export const COLECOES: ColecaoDef[] = [
         tipo: 'text',
         obrigatorio: true,
         ajuda:
-          'A sequência de peças, separada por vírgula. Ex. carrossel: capa,contexto,leitura,consequencia,virada,assinatura,cta. É o esqueleto da montagem.',
+          'A sequência de peças, separada por vírgula. Ex. carrossel v5: capa,contexto,leitura,consequencia,cta (máximo 5 lâminas, sem assinatura). É o esqueleto da montagem.',
       },
       {
         nome: 'papeis_com_imagem',

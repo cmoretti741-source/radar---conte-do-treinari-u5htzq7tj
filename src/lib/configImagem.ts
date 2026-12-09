@@ -95,17 +95,23 @@ export const TEMPLATE_PADRAO: ConfigImagem = {
     'Editorial vertical {aspect_ratio} Instagram post. Scene: {cena}. ' +
     'Brand palette: deep black {cor_fundo}, warm gold {cor_destaque} and off-white; ' +
     'cinematic soft light.',
+  // v5 do carrossel (pedido do Carlos, 09/12): lâmina somente texto com
+  // entrelinha ampla (1,4–1,6), margens generosas e muito respiro. Espelhado
+  // na migração 0081 e no fallback de montarPromptImagemPadrao do
+  // gerar_imagem_briefing.js.
   template_tipografico:
     'Editorial vertical {aspect_ratio} Instagram post. Flat solid {cor_fundo} background, ' +
     'smooth even lighting, no photographic scene, no decorative lines, shapes or ornaments ' +
-    'in the background.',
+    'in the background. Generous line spacing between 1.4 and 1.6, wide margins, ' +
+    'few words per line, lots of breathing room — typographic layout only.',
   template_texto:
     'Render the exact Portuguese text {texto} in {tipografia}, {posicao_texto}, ' +
     'high contrast against a calm area of the background. Spell every word and accent ' +
-    'exactly as written, complete words, sharp and legible, no cropped text.',
+    'exactly as written, complete words, sharp and legible, no cropped text, generous ' +
+    'line spacing.',
   template_fecho:
     'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
-    'no phone, no link, no signature.',
+    'no phone, no link, no signature, no person, no face, no brand name rendered as text.',
   cor_fundo: '#1a1a1a',
   cor_destaque: '#c8a165',
   cor_texto: 'white',

@@ -409,6 +409,9 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       return ideias[1] || 'O custo de ignorar'
     },
     virada: function () {
+      // v5 do carrossel: a peça virada NÃO existe mais — o cta absorve a
+      // ação concreta + chamada. Mantido só para tipos antigos que ainda
+      // listem virada no cadastro.
       return ideias[2] || 'O que fazer diferente'
     },
     mecanismo: function () {
@@ -432,10 +435,16 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
       return ideias[2] || 'Minha leitura como quem esta no chao de fabrica'
     },
     assinatura: function () {
-      return ehEu ? 'Carlos Moretti' : 'Treinari'
+      // v5 do carrossel: a peça assinatura NÃO existe mais — SEM foto do
+      // Carlos (real ou gerada por IA) e SEM nome "Carlos Moretti"/"Treinari"
+      // em texto de imagem. Mantido só para tipos antigos que ainda listem
+      // assinatura; devolve vazio para não renderizar nada.
+      return ''
     },
     cta: function () {
-      return 'Falar no WhatsApp'
+      // v5 do carrossel: o cta absorve a virada — AÇÃO CONCRETA + CHAMADA.
+      const acao = ideias[2] || ideias[1] || ''
+      return acao !== '' ? acao + ' Chama no WhatsApp.' : 'Chama no WhatsApp.'
     },
     frase: function () {
       return gancho
@@ -458,17 +467,21 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
     contexto: 'Uma ideia por peca. Se precisar de "e" ou "mas", sao duas pecas.',
     leitura: 'Aqui entra a opiniao — e o que diferencia esta peca.',
     consequencia: 'Sem numero inventado. Se nao ha numero real, escreva sem numero.',
-    virada: 'Acao concreta, nao conselho generico.',
+    virada:
+      'Acao concreta, nao conselho generico. (No carrossel v5 esta peca nao existe mais — o cta absorve a acao + a chamada.)',
     contraponto: 'Traga a objecao mais provavel e responda de frente.',
     gancho: 'Tres primeiros segundos. Se nao para o dedo, o resto nao existe.',
     problema: 'Objeto concreto do chao de fabrica, nao conceito.',
     fechamento: 'A frase que ele repete na reuniao de segunda.',
-    assinatura: ehEu
-      ? 'Se a peca pede o Carlos, e FOTO REAL, nunca gerada por IA.'
-      : 'Voz "nos": assinatura Treinari.',
+    // v5 do carrossel: assinatura ELIMINADA — nunca usar. SEM foto do Carlos
+    // (real ou gerada por IA), SEM nome "Carlos Moretti"/"Treinari" em texto
+    // de imagem.
+    assinatura:
+      'PECA ELIMINADA no carrossel v5 — nunca usar. Sem foto do Carlos (real ou gerada por IA) e sem nome "Carlos Moretti"/"Treinari" renderizado em imagem.',
     // Nunca o numero do WhatsApp na propria imagem: a lamina leva a chamada
     // em texto, e o contato vive fora da peca (legenda, bio, comentario).
-    cta: 'CTA e chamada em TEXTO na peca. Proibido numero de telefone, link ou @ na imagem.',
+    // v5 do carrossel: o cta absorve a virada — acao concreta + chamada.
+    cta: 'Fecha com ACAO CONCRETA + CHAMADA em TEXTO. Proibido numero de telefone, link ou @ na imagem.',
     filme: 'Tres segundos, camera em movimento sobre o objeto. Sem fala, sem texto.',
     frase: 'Ate 8 palavras. Precisa fazer sentido sozinha no feed.',
     narracao: 'Quinze segundos, no maximo 40 palavras, voz de quem opera.',
@@ -558,7 +571,7 @@ routerAdd('POST', '/backend/v1/briefing/gerar', (e) => {
             'peca. Se a Skill nao define, use no maximo ' +
             MAX_PALAVRAS_PECA +
             ' palavras, exceto nos papeis ' +
-            'de estrutura (titulo, subtitulo, contexto, cta, assinatura). ') +
+            'de estrutura (titulo, subtitulo, contexto, cta). ') +
         'Para pecas sem texto (filme), devolva string vazia. Portugues do Brasil.'
       // Modelo "fast", nao "reasoning": duas reasoning em serie passavam de
       // 200s e a conexao caia antes da resposta (broken pipe no log de

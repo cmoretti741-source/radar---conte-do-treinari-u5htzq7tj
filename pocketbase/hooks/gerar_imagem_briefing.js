@@ -206,7 +206,8 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
       partes.push(
         'Editorial vertical 4:5 Instagram post. Flat solid deep black #1a1a1a background, ' +
           'smooth even lighting, no photographic scene, no decorative lines, shapes or ornaments ' +
-          'in the background, minimal subtle warm gold #c8a165 accents.',
+          'in the background. Generous line spacing between 1.4 and 1.6, wide margins, ' +
+          'few words per line, lots of breathing room — typographic layout only.',
       )
     }
     if (textoLamina !== '') {
@@ -215,12 +216,13 @@ routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
           textoLamina +
           ' in bold condensed white sans-serif, all caps, large, lower third of the frame, ' +
           'high contrast against a calm area of the background. Spell every word and accent ' +
-          'exactly as written, complete words, sharp and legible, no cropped text.',
+          'exactly as written, complete words, sharp and legible, no cropped text, generous ' +
+          'line spacing.',
       )
     }
     partes.push(
       'No other text anywhere in the image: no logo, no numbers, no watermark, no address, ' +
-        'no phone, no link, no signature.',
+        'no phone, no link, no signature, no person, no face, no brand name rendered as text.',
     )
     return partes.join(' ')
   }
