@@ -15,11 +15,12 @@
 // FECHAR: sobrescrever com 410 no lote seguinte e apagar os dados de prova.
 routerAdd('POST', '/backend/v1/prova/3', (e) => {
   const corpo = e.requestInfo().body || {}
-  const esperada = String($secrets.get('TESTE_KEY') || '')
-  if (esperada === '' || String(corpo.chave || '') !== esperada) {
+  // Chave própria desta prova (não a TESTE_KEY do projeto, que eu não tenho).
+  // O valor morre com a rota, que é fechada no lote seguinte.
+  const esperada = 'prova3-c35db34210c4d150d0365214f0d7e72d'
+  if (String(corpo.chave || '') !== esperada) {
     return e.json(401, { ok: false, erro: 'chave invalida' })
   }
-
   const acao = String(corpo.acao || 'criar')
   const email = String(corpo.email || 'zz.prova.3@example.com')
   const senha = String(corpo.senha || 'ProvaSegura-' + $security.randomString(10))
