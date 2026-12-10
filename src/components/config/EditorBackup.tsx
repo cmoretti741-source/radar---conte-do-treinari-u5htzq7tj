@@ -55,6 +55,7 @@ type ConfigBackup = {
   manter_ultimos?: number
   ativo?: boolean
   ultimo_backup_em?: string
+  ultimo_backup_auto_em?: string
   ultimo_backup_registros?: number
   ultimo_backup_arquivo?: string
   observacao?: string
@@ -365,6 +366,9 @@ export function EditorBackup() {
         <CardContent className="text-xs text-slate-600 space-y-1">
           <p>
             Quando: <strong>{quando(reg?.ultimo_backup_em)}</strong>
+          </p>
+          <p>
+            Último backup automático: <strong>{quando(reg?.ultimo_backup_auto_em)}</strong>
           </p>
           <p>
             Registros:{' '}
