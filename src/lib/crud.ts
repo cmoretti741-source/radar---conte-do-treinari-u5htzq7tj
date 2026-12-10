@@ -47,6 +47,20 @@ export const COLECOES: ColecaoDef[] = [
     temCliente: false,
     campos: [{ nome: 'nome', rotulo: 'Nome', tipo: 'text' }],
   },
+  // BACKUP (pedido do Carlos, 10/12): onde a cópia do banco fica. Não passa
+  // pelo formulário genérico — é editor próprio, como a geração de imagem,
+  // porque a coleção é de registro único e o campo principal é o link de uma
+  // pasta do Drive. Entra aqui só para aparecer no menu das abas.
+  {
+    chave: 'backup',
+    rotulo: 'Backup',
+    singular: 'configuração de backup',
+    descricao:
+      'A pasta do Google Drive que recebe a cópia do banco. Aqui só se escolhe o destino; restaurar é procedimento.',
+    campoExibicao: 'nome',
+    temCliente: false,
+    campos: [{ nome: 'nome', rotulo: 'Nome', tipo: 'text' }],
+  },
   {
     chave: 'fontes',
     rotulo: 'Fontes',

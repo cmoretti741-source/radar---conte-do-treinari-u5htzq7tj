@@ -41,6 +41,7 @@ import { Pencil, Plus, Search, Trash2, AlertTriangle, ShieldCheck } from 'lucide
 import { GradeRedeTipos } from '@/components/config/GradeRedeTipos'
 import { EditorReceita } from '@/components/config/EditorReceita'
 import { EditorGeracaoImagem } from '@/components/config/EditorGeracaoImagem'
+import { EditorBackup } from '@/components/config/EditorBackup'
 
 type Registro = Record<string, any>
 
@@ -143,6 +144,11 @@ export default function Config() {
 
   const def = acharColecao(aba) as ColecaoDef
 
+  // Abas de EDITOR PRÓPRIO: nenhuma delas tem CRUD genérico, então a busca, a
+  // lista e o "Novo" não devem aparecer. Antes só a geração de imagem estava
+  // aqui; o Backup entrou em 10/12 com o mesmo desenho (registro único).
+  const abaDeEditor = aba === 'geracao_imagem' || aba === 'backup'
+
   useEffect(() => {
     ;(async () => {
       try {
@@ -160,6 +166,12 @@ export default function Config() {
   }, [aba])
 
   async function carregar() {
+    // Abas de editor próprio cuidam da própria carga: sem isto, `def` é
+    // indefinido e a tela quebra ao abrir a aba.
+    if (abaDeEditor) {
+      setCarregando(false)
+      return
+    }
     setCarregando(true)
     setErroCarga('')
     try {
@@ -388,10 +400,7 @@ export default function Config() {
       {
         /* A aba Geração de imagem NÃO tem CRUD genérico: a coleção é de registro
            único e a edição acontece só no EditorGeracaoImagem, logo abaixo. */
-        <div
-          className="flex flex-wrap items-start justify-between gap-3"
-          hidden={aba === 'geracao_imagem'}
-        >
+        <div className="flex flex-wrap items-start justify-between gap-3" hidden={abaDeEditor}>
           <p className="text-sm text-slate-600 max-w-2xl">{def.descricao}</p>
           <div className="flex gap-2 shrink-0">
             <div className="relative">
@@ -453,7 +462,7 @@ export default function Config() {
 
       {carregando && <p className="text-sm text-slate-500">Carregando…</p>}
 
-      {!carregando && erroCarga && aba !== 'geracao_imagem' && (
+      {!carregando && erroCarga && !abaDeEditor && (
         <Card className="border-red-200 bg-red-50">
           <CardContent className="py-6 space-y-2">
             <p className="text-sm font-medium text-red-900">Não consegui carregar esta lista</p>
@@ -468,7 +477,7 @@ export default function Config() {
         </Card>
       )}
 
-      {!carregando && !erroCarga && aba !== 'geracao_imagem' && filtrados.length === 0 && (
+      {!carregando && !erroCarga && !abaDeEditor && filtrados.length === 0 && (
         <Card>
           <CardContent className="py-10 text-center space-y-2">
             <p className="text-sm text-slate-700 font-medium">
@@ -483,7 +492,7 @@ export default function Config() {
         </Card>
       )}
 
-      <div className="space-y-2" hidden={aba === 'geracao_imagem'}>
+      <div className="space-y-2" hidden={abaDeEditor}>
         {filtrados.map((r) => (
           <Card key={r.id}>
             <CardContent className="p-3 flex items-center justify-between gap-3">
@@ -584,6 +593,11 @@ export default function Config() {
           editável aqui como dado. A fonte de verdade é a coleção
           config_geracao_imagem, lida pelos 3 caminhos de geração. */}
       {aba === 'geracao_imagem' && <EditorGeracaoImagem />}
+
+      {/* BACKUP (pedido do Carlos, 10/12): onde a cópia do banco fica. Editor
+          próprio, como a geração de imagem: a coleção é de registro único e o
+          campo aceita o LINK da pasta, com o ID extraído pelo servidor. */}
+      {aba === 'backup' && <EditorBackup />}
 
       {/* A grade de vínculo mora AQUI, dentro do cadastro de rede: ele abre
           "Canais" e vê o que cada rede aceita publicar, sem procurar em outro menu. */}
