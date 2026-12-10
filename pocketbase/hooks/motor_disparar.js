@@ -17,54 +17,35 @@ routerAdd('POST', '/backend/v1/disparar', (e) => {
     chaveCron = ''
   }
   const recebida = String(cab.chave || e.request.header.get('X-Radar-Key') || '')
-  // O MODO "sanear" não gera nada: recebe texto e devolve o texto limpo. Por
-  // isso aceita TESTE_KEY, que é o jeito de eu conferir o saneador REAL sem
-  // ter a CRON_KEY do agendador. Qualquer outro modo exige CRON_KEY.
-  const ehSanear = String(cab.modo || '') === 'sanear'
-  let chaveTeste = ''
-  if (ehSanear) {
-    try {
-      chaveTeste = String($secrets.get('TESTE_KEY') || '')
-    } catch (_) {
-      chaveTeste = ''
-    }
-  }
-  const autorizado =
-    (chaveCron !== '' && recebida === chaveCron) ||
-    (ehSanear && chaveTeste !== '' && recebida === chaveTeste)
-  if (!autorizado) {
-    return e.unauthorizedError('Chave invalida.')
+  // AUTORIZACAO (10/12/2026): DUAS portas, e so duas — a chave do agendador
+  // (CRON_KEY) e a sessao do painel. Saiu o modo "sanear" por chave:
+  //
+  //   O modo sanear nao gerava nada, mas para isso exigia a TESTE_KEY, e a
+  //   chave e a mesma em qualquer chamada. Um atalho seguro para uma operacao
+  //   inocente e um motivo a mais para a chave existir — e a chave e o que o
+  //   bloqueio 1 esta fechando. O saneador continua testavel PELA TELA, que
+  //   usa o motor com sessao.
+  //
+  // Quem chama esta rota hoje: o agendador (CRON_KEY, no header X-Radar-Key) e
+  // a tela Disparar (sessao). Nada mais.
+  const viaCron = chaveCron !== '' && recebida === chaveCron
+  const viaSessao = !!(e.auth && e.auth.id)
+  if (!viaCron && !viaSessao) {
+    return e.unauthorizedError('Precisa estar autenticado.')
   }
 
   // ---------------------------------------------------------------------
-  // MODO "sanear" — o motor expõe o PRÓPRIO saneador para conferência.
+  // MODO "sanear" — sem chave fixa (10/12/2026).
   //
-  // MOTIVO (02/12): o saneador existia em dois lugares — aqui e na rota
-  // /teste/sanear. São arquivos de hook diferentes, e o Skip não deixa um
-  // importar o outro (`require('./local')` não funciona). Resultado: eu
-  // corrigia o motor, testava pela rota, e a rota mostrava a versão velha —
-  // o teste mentia e eu quase relatei "corrigido" sobre código não corrigido.
+  // O saneador continua existindo aqui e continua testavel. O que saiu foi a
+  // PORTA: antes ele exigia a TESTE_KEY; agora usa a MESMA autorizacao da
+  // rota (sessao do painel ou CRON_KEY), ja verificada acima. Quem quer
+  // conferir o saneador abre o painel; a chave de teste deixa de existir.
   //
-  // Agora existe UMA implementação só: a daqui. O /teste/sanear só chama este
-  // modo e devolve a resposta. Não há como as duas divergirem.
-  //
-  // Este modo NÃO gera card, NÃO chama IA e NÃO grava nada: recebe texto e
-  // devolve o texto limpo. Por isso aceita TESTE_KEY — o risco de abrir essa
-  // chave aqui é nulo comparado a liberá-la para gerar conteúdo.
+  // Este modo NAO gera card, NAO chama IA e NAO grava nada.
   // ---------------------------------------------------------------------
   if (String(cab.modo || '') === 'sanear') {
-    let chaveT = ''
-    try {
-      chaveT = String($secrets.get('TESTE_KEY') || '')
-    } catch (_) {
-      chaveT = ''
-    }
-    if (chaveT === '' || recebida !== chaveT) {
-      return e.unauthorizedError('Chave invalida.')
-    }
-    // As funções limparTextoMotor/sanearMotor estão declaradas mais abaixo,
-    // dentro deste mesmo handler — por isso o modo precisa vir DEPOIS delas.
-    // Aqui só sinalizamos; a execução acontece no bloco marcado adiante.
+    // Estado de sanear autorizado pela autorizacao da rota.
     cab.__modoSanear = true
   }
 
