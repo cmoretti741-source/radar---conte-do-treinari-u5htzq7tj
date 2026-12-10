@@ -23,7 +23,7 @@
  * chamados por string. Se um nome mudar, a tela mostra o erro do conector em
  * vez de marcar como entregue — nunca falha em silêncio.
  */
-import { execute, listConnectors, connect } from './skipConnectors'
+import { executeAsOwner, listConnectors, connect } from './skipConnectors'
 
 export type ArquivoCriativo = { nome: string; mime: string; conteudo: string }
 
@@ -152,7 +152,8 @@ export async function conectarDrive(returnUrl?: string): Promise<void> {
   await connect('googledrive', returnUrl)
 }
 
-type RespostaDrive = { id?: string; name?: string; webViewLink?: string }
+type RespostaDrive = { id?: string; name: string; webViewLink?: string }
+type ConnectorResult = { successful: boolean; data: unknown; error: string | null }
 
 function extrair(res: { successful: boolean; data: unknown; error: string | null }): RespostaDrive {
   if (!res.successful) throw new Error(res.error || 'O Drive recusou a operação.')
@@ -169,14 +170,17 @@ function esc(s: string): string {
   return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 }
 
-/** Cria uma pasta e devolve o id. Se já existir com o mesmo nome no pai, procura. */
+/** Cria uma pasta e devolve o id. Se já existir com o mesmo nome no pai, procura.
+ *  Também na conta do DONO (executeAsOwner, v0.0.412): a entrega de criativos
+ *  e o backup gravam na conta dele, para todo visitante.
+ */
 export async function garantirPasta(nome: string, paiId?: string): Promise<string> {
   const args: Record<string, unknown> = { name: nome }
   if (paiId) args.parents = [paiId]
 
   let erroCriacao: unknown = null
   try {
-    const res = await execute('GOOGLEDRIVE_CREATE_FOLDER', args)
+    const res = await executeAsOwner('GOOGLEDRIVE_CREATE_FOLDER', args)
     const r = extrair(res)
     if (r.id) return r.id
     erroCriacao = new Error('O Drive não devolveu o id da pasta.')
@@ -186,7 +190,7 @@ export async function garantirPasta(nome: string, paiId?: string): Promise<strin
 
   // Pasta já existente: procura pelo nome dentro do pai.
   try {
-    const busca = await execute('GOOGLEDRIVE_FIND_FILE', {
+    const busca = await executeAsOwner('GOOGLEDRIVE_FIND_FILE', {
       q: paiId
         ? `name = '${esc(nome)}' and '${paiId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
         : `name = '${esc(nome)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
@@ -232,21 +236,42 @@ export async function prepararPastaCriativo(opts: {
   return { caminho: partes.join('/'), folderId: idAtual, partes }
 }
 
-/** Sobe um arquivo de texto/JSON para uma pasta. */
+/**
+ * Sobe um arquivo de texto/JSON para uma pasta.
+ *
+ * A pasta pode estar em qualquer uma das DUAS contas em que este app age:
+ * a do usuário logado (rota injetada /api/skip/connectors/execute) ou a do
+ * DONO, Carlos (rota /backend/v1/connectors/owner, v0.0.412) — é a conta dele
+ * que recebe a entrega de criativos e o backup, para todo visitante.
+ *
+ * Tentativa única, sem fallback às cegas: se a pasta não existir na conta
+ * tentada, o Drive recusa com o motivo e ele sobe para a tela — tentar as duas
+ * sem saber de onde veio o id gravado criaria pastas duplicadas.
+ */
 export async function subirArquivoTexto(opts: {
   folderId: string
   nome: string
   conteudo: string
   mime?: string
 }): Promise<{ id: string; nome: string }> {
-  const res = await execute('GOOGLEDRIVE_CREATE_FILE', {
+  const args = {
     name: opts.nome,
     mimeType: opts.mime || 'text/plain',
     parents: [opts.folderId],
     content: opts.conteudo,
-  })
-  const r = extrair(res)
-  return { id: r.id || '', nome: opts.nome }
+  }
+  // Conta do DONO, Carlos (v0.0.412): é a conta dele que recebe o backup e a
+  // entrega, para todo visitante. A rota do dono aceita apenas GOOGLEDRIVE_*;
+  // se a rota ainda não existir no backend (deploy antigo), o erro sobe — o
+  // próximo deploy resolve.
+  const res = await executeAsOwner('GOOGLEDRIVE_CREATE_FILE', args)
+  if (res.successful) {
+    const r = extrair(res)
+    return { id: r.id || '', nome: opts.nome }
+  }
+  // A conta do dono não atendeu (não habilitada para o app, pasta em outra
+  // conta, permissão): o motivo sobe — nunca falha em silêncio.
+  throw new Error(res.error || 'O Drive recusou a operação.')
 }
 
 /**
@@ -272,7 +297,8 @@ export async function subirArquivoBinario(opts: {
   }
 
   const base64 = await blobParaBase64(blob)
-  const res = await execute('GOOGLEDRIVE_CREATE_FILE', {
+  // Conta do DONO (v0.0.412): mídia do pacote de criativo vai para a conta dele.
+  const res = await executeAsOwner('GOOGLEDRIVE_CREATE_FILE', {
     name: opts.nome,
     mimeType: opts.mime,
     parents: [opts.folderId],
