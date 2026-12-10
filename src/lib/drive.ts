@@ -23,7 +23,8 @@
  * chamados por string. Se um nome mudar, a tela mostra o erro do conector em
  * vez de marcar como entregue — nunca falha em silêncio.
  */
-import { executeAsOwner, listConnectors, connect } from './skipConnectors'
+import { listConnectors, connect } from './skipConnectors'
+import { executeAsOwner } from './connectorsDono'
 
 export type ArquivoCriativo = { nome: string; mime: string; conteudo: string }
 
