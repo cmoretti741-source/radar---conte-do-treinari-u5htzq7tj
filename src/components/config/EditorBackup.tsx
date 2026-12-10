@@ -14,7 +14,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
-import { AlertTriangle, CheckCircle2, FolderOpen, Loader2, Save } from 'lucide-react'
+import { subirArquivoTexto } from '@/lib/drive'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  DatabaseBackup,
+  FolderOpen,
+  Loader2,
+  Save,
+} from 'lucide-react'
 
 // Aba "Backup" da Configuracao (pedido do Carlos, 10/12).
 //
@@ -28,6 +36,15 @@ import { AlertTriangle, CheckCircle2, FolderOpen, Loader2, Save } from 'lucide-r
 // O campo aceita o LINK da pasta do Drive, porque e isso que a pessoa tem na
 // mao. O hook caminho_backup.js extrai o ID e grava ao lado; o que a API usa e
 // o ID, o que a pessoa ve e o link.
+//
+// BOTAO "Fazer um backup agora" (pedido do Carlos): dispara a copia na hora,
+// reusando o mecanismo que ja existia — nada novo inventado:
+//   1. o dump do banco vem da rota do sistema POST /backend/v1/backup/exportar
+//      (pocketbase/hooks/backup_exportar.js), que roda com a SESSAO do usuario;
+//   2. a entrega na pasta vai pelo conector do Drive do DONO, no navegador
+//      (src/lib/drive.ts), porque o backend nao tem a credencial do Drive.
+// Antes disso o dump so existia para prova manual e nada gravava
+// ultimo_backup_* — o card "Ultima copia" mostrava sempre "nunca".
 
 type ConfigBackup = {
   id?: string
@@ -79,6 +96,7 @@ export function EditorBackup() {
   const [frequencia, setFrequencia] = useState('manual')
   const [manter, setManter] = useState('12')
   const [ativo, setAtivo] = useState(true)
+  const [copiando, setCopiando] = useState(false)
 
   useEffect(() => {
     ;(async () => {
@@ -142,6 +160,69 @@ export function EditorBackup() {
       })
     } finally {
       setSalvando(false)
+    }
+  }
+
+  /** Roda o backup AGORA: exporta o banco e entrega o JSON na pasta gravada.
+   *  Cada passo que falha para tudo com mensagem em portugues — a copia ou
+   *  acontece inteira ou nao acontece, metade de um backup e pior que nada.
+   */
+  async function fazerBackupAgora() {
+    const pastaId = reg?.drive_folder_id || extrairId(caminho)
+    if (pastaId === '') {
+      toast({
+        title: 'Não dá para copiar sem destino',
+        description:
+          'Cole o link da pasta do Drive em "Link da pasta no Drive" e clique em Salvar caminho.',
+      })
+      return
+    }
+    setCopiando(true)
+    try {
+      const r: any = await pb.send('/backend/v1/backup/exportar', { method: 'POST' })
+      if (!r || r.ok !== true) {
+        throw new Error('O sistema respondeu, mas não devolveu a cópia do banco.')
+      }
+      const quando = new Date(r.quando || Date.now())
+      const p = (n: number) => String(n).padStart(2, '0')
+      const nome = `backup-radar_${quando.getFullYear()}-${p(quando.getMonth() + 1)}-${p(
+        quando.getDate(),
+      )}_${p(quando.getHours())}${p(quando.getMinutes())}.json`
+      await subirArquivoTexto({
+        folderId: pastaId,
+        nome,
+        conteudo: JSON.stringify(
+          {
+            tipo: 'backup-radar',
+            quando: r.quando,
+            colecoes: r.colecoes,
+            total_registros: r.total_registros,
+            dados: r.dados,
+          },
+          null,
+          2,
+        ),
+        mime: 'application/json',
+      })
+      // Relê o registro para o card "Última cópia" mostrar a cópia que acabou de subir.
+      const lista = await pb.collection('config_backup').getFullList<ConfigBackup>({
+        requestKey: null,
+      })
+      setReg(lista[0] || null)
+      toast({
+        title: 'Backup feito',
+        description: `${r.total_registros ?? '—'} registros copiados para a pasta do Drive (${nome}).`,
+      })
+    } catch (err: any) {
+      toast({
+        title: 'O backup não foi feito',
+        description:
+          err?.response?.message ||
+          err?.message ||
+          'Não consegui copiar. Verifique sua conexão e se o Google Drive está conectado, e tente de novo.',
+      })
+    } finally {
+      setCopiando(false)
     }
   }
 
@@ -245,7 +326,7 @@ export function EditorBackup() {
             </Label>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Button size="sm" onClick={salvar} disabled={salvando}>
               {salvando ? (
                 <Loader2 className="h-4 w-4 mr-1 animate-spin" />
@@ -253,6 +334,20 @@ export function EditorBackup() {
                 <Save className="h-4 w-4 mr-1" />
               )}
               Salvar caminho
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={fazerBackupAgora}
+              disabled={copiando}
+              aria-label="Fazer um backup agora"
+            >
+              {copiando ? (
+                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              ) : (
+                <DatabaseBackup className="h-4 w-4 mr-1" />
+              )}
+              Fazer um backup agora
             </Button>
             {reg?.drive_folder_id && (
               <Badge variant="outline" className="font-normal text-[10px]">
