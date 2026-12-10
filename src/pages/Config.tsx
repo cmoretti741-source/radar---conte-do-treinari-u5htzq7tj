@@ -613,33 +613,42 @@ export default function Config() {
         </div>
       )}
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-slate-700">O que já funciona</CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-slate-600 space-y-1">
-          <p>· Coleta de notícia nas fontes ativas, filtrando pelos termos</p>
-          <p>· Geração de texto por canal ativo (uma variante por canal)</p>
-          <p>
-            · Briefing de criativo montado por tipo (carrossel, Reel, estático, artigo), editável
-            peça por peça
-          </p>
-          <p>· Disparo manual e agendado (2ª, 4ª e 6ª às 09h de Brasília)</p>
-        </CardContent>
-      </Card>
+      {/* Os dois cards abaixo descrevem o SISTEMA de conteúdo; eles não têm
+          nada a ver com a aba Backup, que é um editor próprio. Escondidos lá. */}
+      {!abaDeEditor && (
+        <>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-slate-700">
+                O que já funciona
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-slate-600 space-y-1">
+              <p>· Coleta de notícia nas fontes ativas, filtrando pelos termos</p>
+              <p>· Geração de texto por canal ativo (uma variante por canal)</p>
+              <p>
+                · Briefing de criativo montado por tipo (carrossel, Reel, estático, artigo),
+                editável peça por peça
+              </p>
+              <p>· Disparo manual e agendado (2ª, 4ª e 6ª às 09h de Brasília)</p>
+              <p>· Backup do banco exportado pela rota do sistema, com destino escolhido aqui</p>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-slate-700">
-            O que ainda não está ligado
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-slate-600 space-y-1">
-          <p>· Publicação por API no Instagram (depende de permissão da Meta)</p>
-          <p>· Publicação por API no LinkedIn</p>
-          <p>· Coleta de métrica depois de publicar</p>
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-slate-700">
+                O que ainda não está ligado
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-slate-600 space-y-1">
+              <p>· Publicação por API no Instagram (depende de permissão da Meta)</p>
+              <p>· Publicação por API no LinkedIn</p>
+              <p>· Coleta de métrica depois de publicar</p>
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       {/* Formulario */}
       <Dialog open={formAberto} onOpenChange={setFormAberto}>
