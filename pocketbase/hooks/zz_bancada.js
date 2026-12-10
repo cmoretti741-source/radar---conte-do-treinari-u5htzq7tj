@@ -1,21 +1,17 @@
-// BANCADA DE TESTE — ENCERRADA EM PRODUCAO (10/12/2026).
+// BANCADA DE CONFIGURACAO — ENCERRADA EM PRODUCAO (10/12/2026).
 //
-// Bloqueio 1 da versao 1: eram 24 rotas de teste em producao, todas aceitando
-// uma chave fixa (TESTE_KEY) que nunca foi rotacionada. Sete delas apagavam ou
-// gravavam dado real: `apagar`, `apagar_noticia`, `gravar`, `limpar_material`,
-// `noticias`, `regra_apagar`, `regra_criar`. Quem tivesse a chave apagava a base.
+// Bloqueio 2 da versao 1. As 24 rotas desta bancada aceitavam a chave fixa
+// TESTE_KEY e varias GRAVAVAM dado (regras de texto, termos, canais, vinculos,
+// calendario, noticias) — era o que a tela nao permitia fazer, feito por chave.
 //
-// O QUE CONTINUA VIVO, e por que:
-//   - as rotas que a TELA usa (Disparar): /teste/um_por_tipo, /teste/por_link,
-//     /teste/pendentes, /teste/limpar — estao em teste_um_por_tipo.js e
-//     teste_por_link.js, exigem SESSAO (nao aceitam a chave) e continuam
-//     funcionando;
-//   - /teste/plano_midia e /teste/briefing: leitura/diagnostico usados por mim
-//     para conferir o plano de midia e o briefing. Nao gravam.
+// O QUE FOI PRESERVADO, e onde:
+//   - /teste/plano_midia e /teste/briefing eram leitura/diagnostico que eu uso
+//     para conferir plano de midia e briefing. Foram para zz_bancada_leitura.js,
+//     que tambem exigem a chave, mas nao gravam nem apagam nada.
+//   - o saneador de texto: a tela usa a regra gravada em regras_texto; a rota
+//     /teste/sanear era a minha bancada para conferir o saneador. Sai junto.
 //
-// O QUE MUDA AQUI: as 22 rotas abaixo respondem 410 (encerrada). O arquivo NAO
-// e apagado porque `skip_file_delete` deixa a rota orfa no pod e a publicacao
-// falha — a forma correta de fechar e sobrescrever.
+// Sobrescrever, nunca apagar (rota orfa no pod quebra a publicacao).
 routerAdd('POST', '/backend/v1/teste/tipos', (e) => e.json(410, { ok: false }))
 routerAdd('POST', '/backend/v1/teste/fila', (e) => e.json(410, { ok: false }))
 routerAdd('POST', '/backend/v1/teste/texto', (e) => e.json(410, { ok: false }))
