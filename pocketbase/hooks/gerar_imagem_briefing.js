@@ -32,21 +32,18 @@
 // Regras: R-31 (só aprovada gera mídia), R-33 (falha não troca de provedor),
 // nada publica, credencial nunca no código.
 routerAdd('POST', '/backend/v1/gerar/imagem_briefing', (e) => {
-  // Autorização: sessão normal OU o header X-Diag com o secret DIAG_ONCE.
-  // O segundo caminho é o mesmo padrão de /gerar/narracao e existe só para
-  // verificação automatizada; quando o secret for apagado, ele deixa de
-  // existir sozinho.
+  // Autorização: SOMENTE sessão de usuário autenticado (10/12/2026).
+  //
+  // Antes havia dois atalhos: o header X-Diag com o secret DIAG_ONCE e a chave
+  // fixa TESTE_KEY no corpo. Os dois eram caminhos de automação minha e, na
+  // prática, uma segunda porta para uma rota que GASTA crédito do Higgsfield.
+  // Quem tivesse a chave gerava imagem em nome do dono, sem deixar rastro de
+  // quem pediu. Fechados junto com os segredos que os sustentavam (bloqueio 1).
+  //
+  // A tela sempre usou a sessão; nada nela muda.
   const corpo = e.requestInfo().body || {}
-  const diagEsperado = String($secrets.get('DIAG_ONCE') || '')
-  const diagRecebido = String(e.request.header.get('X-Diag') || '')
-  const viaDiag = diagEsperado !== '' && diagRecebido === diagEsperado
-  // Mesmo caminho da bancada (zz_bancada): TESTE_KEY no corpo. Serve para a
-  // verificacao automatizada; a tela usa a sessao normal.
-  const testeEsperada = String($secrets.get('TESTE_KEY') || '')
-  const viaTeste = testeEsperada !== '' && String(corpo.chave || '') === testeEsperada
 
-  if (!viaDiag && !viaTeste && !(e.auth && e.auth.id))
-    return e.unauthorizedError('Precisa estar autenticado.')
+  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
   const varianteId = String(corpo.variante || '')
   if (!varianteId) return e.badRequestError('Informe a variante.')
 

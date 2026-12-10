@@ -21,11 +21,10 @@
 // editável na tela de Motores. Sem gabarito cadastrado, o adaptador usa os
 // valores que já estavam no código (migração entra sem depender de deploy).
 routerAdd('POST', '/backend/v1/gerar/narracao', (e) => {
-  const diagEsperado = String($secrets.get('DIAG_ONCE') || '')
-  const diagRecebido = String(e.request.header.get('X-Diag') || '')
-  const viaDiag = diagEsperado !== '' && diagRecebido === diagEsperado
-
-  if (!viaDiag && !(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
+  // Autorização: SOMENTE sessão de usuário autenticado (10/12/2026).
+  // O header X-Diag com DIAG_ONCE era atalho de verificação minha; fechado
+  // junto com o segredo. A tela já usava a sessão.
+  if (!(e.auth && e.auth.id)) return e.unauthorizedError('Precisa estar autenticado.')
 
   const body = e.requestInfo().body || {}
   const varianteId = String(body.variante || '')
